@@ -2002,3 +2002,104 @@ export interface Invitation {
 export type ViewPreference = 'adventure' | 'classic';
 
 export const VIEW_PREFERENCES: readonly ViewPreference[] = ['adventure', 'classic'] as const;
+
+// ───────────────────────────── 上线版契约（L1，2026-11-30）─────────────────────────────
+// 全部是新增类型与常量，向后兼容：现有字段不改名、不删除、不改类型。
+// 后端（L2）尚未接入；这里先定下各任务之间交换的数据形状，规则见 CONTRACT.md「上线版契约」。
+
+/** 账号的年龄段：注册时只问出生年月，算出年龄段后不保存出生日。under_13 不开放注册。 */
+export type AgeBand = 'under_13' | '13_17' | '18_plus';
+
+export const AGE_BANDS: readonly AgeBand[] = ['under_13', '13_17', '18_plus'] as const;
+
+/** 账号角色：student = 学生；organizer = 主办方；reviewer = 审核人（核验发布者、审核任务、标记 Reviewed）；admin = 管理员。 */
+export type AccountRole = 'student' | 'organizer' | 'reviewer' | 'admin';
+
+export const ACCOUNT_ROLES: readonly AccountRole[] = ['student', 'organizer', 'reviewer', 'admin'] as const;
+
+/** 一条同意记录：同意了哪份文件的哪个版本、何时。条款更新后旧记录保留，要求重新同意。 */
+export interface ConsentRecord {
+  /** terms = 使用条款；privacy = 隐私政策；sync_sensitive = 同意把身份标签等敏感字段同步到云端；share_outcomes = 同意匿名分享结果。 */
+  document: 'terms' | 'privacy' | 'sync_sensitive' | 'share_outcomes';
+  /** 文件版本，如 "2026-12-01"。 */
+  version: string;
+  accepted_on: ISODate;
+  /** 撤回日期；未撤回为 null。 */
+  withdrawn_on: ISODate | null;
+}
+
+/**
+ * 登录后的账号（L2）。不保存姓名、学校、出生日；`profile_id` 指向学生自己的 StudentProfile。
+ * 不登录时没有 Account，全部学生功能照常在本机使用。
+ */
+export interface Account {
+  id: string;
+  age_band: AgeBand;
+  roles: AccountRole[];
+  consents: ConsentRecord[];
+  /** 学生账号对应的档案 id；主办方 / 审核人账号可以为 null。 */
+  profile_id: string | null;
+  created_on: ISODate;
+}
+
+/** 机会在目录里的状态（A3）：active = 正常显示；archived = 已截止或已停办，移到「往届」，Journal 里照常显示并标「已截止」。 */
+export type OpportunityStatus = 'active' | 'archived';
+
+export const OPPORTUNITY_STATUSES: readonly OpportunityStatus[] = ['active', 'archived'] as const;
+
+/** 录入草稿里一个字段的确认状态（A1）：draft = 未确认（包括 AI 起草的内容）；confirmed = 已由人对照官网确认。 */
+export type IntakeFieldState = 'draft' | 'confirmed';
+
+/**
+ * 机会录入草稿（A1）。`fields` 的键是 Opportunity 的字段路径（如 "cost.fee_usd"），
+ * 有任何字段仍是 draft 时不能导出成 Opportunity。官网没写的字段确认为 null，不留猜测。
+ */
+export interface IntakeDraft {
+  official_url: string;
+  /** manual = 纯手工；ai = AI 起草（每个字段默认 draft，需人工逐项确认）。 */
+  drafted_by: 'manual' | 'ai';
+  fields: Record<string, { value: unknown; state: IntakeFieldState; source_text: string | null }>;
+  verified_by: string | null;
+  verified_on: ISODate | null;
+}
+
+/**
+ * 主办方导入的匿名名单的一行（C1）。只在浏览器里处理，不上传。
+ * 刻意不含姓名、学校、邮箱、出生日；缺的值为 null（= 未知）。
+ */
+export interface OrganizerImportRow {
+  /** 名单里的行号（从 1 起），只用于报错定位。 */
+  row: number;
+  grade: GradeLevel | null;
+  age_band: AgeBand | null;
+  country: string | null;
+  state: string | null;
+  hours_per_week_available: number | null;
+  budget_usd: number | null;
+  transport_level: 'reliable' | 'limited' | 'none' | null;
+  devices: DeviceType[] | null;
+  /** 自报身份，可留空（null = 没填，不等于没有）。 */
+  statuses: StudentStatus[] | null;
+}
+
+/** 自愿结果汇总的阶段（L6 / B5，说明书 05）。每个阶段单独计数，后一阶段不代表前一阶段。 */
+export type OutcomeStage = 'discovered_new' | 'understood_eligibility' | 'prepared_materials' | 'applied' | 'participated';
+
+export const OUTCOME_STAGES: readonly OutcomeStage[] = [
+  'discovered_new',
+  'understood_eligibility',
+  'prepared_materials',
+  'applied',
+  'participated',
+] as const;
+
+/**
+ * 学生自愿记录的一条结果（L6）。来源分开：self_reported = 学生自述；simulated = 模拟结果（只在演示中出现）。
+ * 不含姓名、学校、精确地点；匿名分享前需要 share_outcomes 同意。
+ */
+export interface OutcomeRecord {
+  opportunity_id: string;
+  stage: OutcomeStage;
+  source: 'self_reported' | 'simulated';
+  recorded_on: ISODate;
+}

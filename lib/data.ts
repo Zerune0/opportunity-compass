@@ -176,16 +176,34 @@ export function loadSampleProfiles(): SampleProfilesResult {
   return { profiles: [...s.profiles], rejected: [...s.rejected] };
 }
 
-/** 通过校验的仓库机会（浅拷贝）。 */
-export function catalogOpportunities(): Opportunity[] {
-  return [...catalog().opportunities];
+/**
+ * 演示模式（上线版契约 L1）。演示模式下目录包含示例机会（`is_sample: true`，如演示用的 Climate Code Club）；
+ * 正式模式下不包含。开关是构建时的环境变量 `NEXT_PUBLIC_DEMO_MODE`：`"0"` / `"false"` = 正式模式，
+ * 其余（包括没设置）= 演示模式，所以现在的线上站和测试行为不变；正式上线时在 Vercel 设为 `0`。
+ * 服务端和浏览器读到的是同一个值（Next.js 在构建时内联），不会出现两边不一致。
+ */
+export function isDemoMode(value: string | undefined = process.env.NEXT_PUBLIC_DEMO_MODE): boolean {
+  const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return v !== '0' && v !== 'false';
 }
 
-/** 按 id 找通过校验的仓库机会；找不到或被拒绝时返回 null。 */
-export function findCatalogOpportunity(id: string | null | undefined): Opportunity | null {
+/** 按模式过滤目录：正式模式去掉示例机会。纯函数，供测试和其他调用方注入。 */
+export function filterCatalogForMode(list: readonly Opportunity[], demo: boolean): Opportunity[] {
+  return demo ? [...list] : list.filter((o) => o.is_sample !== true);
+}
+
+/** 通过校验的仓库机会（浅拷贝）。正式模式下不含示例机会（见 isDemoMode）。 */
+export function catalogOpportunities(options?: { demo?: boolean }): Opportunity[] {
+  return filterCatalogForMode(catalog().opportunities, options?.demo ?? isDemoMode());
+}
+
+/** 按 id 找通过校验的仓库机会；找不到、被拒绝，或正式模式下是示例机会时返回 null。 */
+export function findCatalogOpportunity(id: string | null | undefined, options?: { demo?: boolean }): Opportunity | null {
   if (typeof id !== 'string') return null;
   catalog();
-  return catalogIndex?.get(id) ?? null;
+  const found = catalogIndex?.get(id) ?? null;
+  if (found && found.is_sample === true && !(options?.demo ?? isDemoMode())) return null;
+  return found;
 }
 
 /** 通过校验的示例档案（浅拷贝）。 */
