@@ -25,6 +25,7 @@ const QUEST_IDS = [DEMO_OPPORTUNITY_ID, "mlh-open-source-week-2026", "noaa-holli
 const ROUTES = [
   "/",
   "/quests",
+  "/quests/archive",
   ...QUEST_IDS.map((id) => `/quests/${id}`),
   "/map",
   `/map?opp=${DEMO_OPPORTUNITY_ID}`,

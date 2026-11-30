@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { readBoardQuery, writeBoardQuery } from "./board-discovery";
 import { saveSavedOpportunityIds } from "../../lib/store";
@@ -14,6 +15,7 @@ import { SavedComparison } from "./saved-comparison";
 import { QuestTable } from "./QuestTable";
 import { ClosingSoonTag } from "./closing-soon-tag";
 import { CLOSING_SOON_DAYS } from "./deadline-notice";
+import { opportunityStatus } from "./catalog-lifecycle";
 import { categories, deadlineText, durationText, feeText, formats, hoursText, locationText, showsOfficialLink } from "./quest-labels";
 import { useViewPreference } from "@/components/rpg/view-preference";
 
@@ -68,6 +70,9 @@ export default function QuestBoard() {
     const states = [...new Set(context.catalog.filter(o => !filters.country || o.location.country === filters.country).map(o => o.location.state).filter((v): v is string => !!v))].sort();
     const explanations = useMemo(() => explainCatalog(context.catalog, context.profile, context.grants, context.today), [context.catalog, context.profile, context.grants, context.today]);
     const items = orderPreparedCatalog(filterCatalog(context.catalog, filters, saved, context.today), sort, !!context.profile, explanations);
+    // Saved opportunities whose recorded deadline has passed are not on the board (they are in the archive); say so,
+    // so "Saved only" showing fewer items does not look like the saves were lost.
+    const savedArchived = context.today ? context.catalog.filter(o => saved.includes(o.id) && opportunityStatus(o, context.today) === "archived").length : 0;
     const hiddenUnknownFees = filters.maxFee ? filterCatalog(context.catalog, { ...filters, maxFee: "" }, saved, context.today).filter(o => o.cost.fee_usd == null).length : 0;
     function toggle(id: string) { const next = saved.includes(id) ? saved.filter(v => v !== id) : [...saved, id]; if (saveSavedOpportunityIds(next)) {
         context.setSaved(next);
@@ -75,6 +80,7 @@ export default function QuestBoard() {
     }
     else
         setNotice("Your browser could not save this change. Check storage settings and try again."); }
+    if (!context.loaded) return <PixelLoader label="Loading opportunities and checking recorded deadlines..." />;
     return <div className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
  <h1>Quest Board</h1><p>Explore official opportunities. Unknown details need confirmation with the organizer. Reachability does not guarantee admission.</p>
  <div className="rpg-row" role="group" aria-label="Browse by category">
@@ -100,9 +106,11 @@ export default function QuestBoard() {
  <button type="button" className="rpg-button rpg-button--secondary" onClick={() => saveBoardQuery(emptyFilters, "deadline")}>Reset filters</button></fieldset>
  {activeLabels.length > 0 && <p className="rpg-muted">Active filters: {activeLabels.join(" · ")}</p>}
  {filters.maxFee && <p className="rpg-muted">{hiddenUnknownFees} {hiddenUnknownFees === 1 ? "opportunity with an unknown fee is" : "opportunities with unknown fees are"} hidden by the fee limit. The limit covers recorded program or application fees only; travel and accommodation are separate.</p>}
+ {filters.savedOnly && savedArchived > 0 && <p className="rpg-muted">{savedArchived} saved {savedArchived === 1 ? "opportunity has" : "opportunities have"} a past recorded deadline and {savedArchived === 1 ? "is" : "are"} listed in the <Link href="/quests/archive">opportunity archive</Link>. Your saves were not removed.</p>}
  {filters.closingSoon && <p className="rpg-muted">Includes deadlines from today through 30 days from today. Unknown deadlines are excluded.</p>}
  {filters.hours && <p className="rpg-muted">Opportunities with unknown weekly hours are excluded by the hours filter.</p>}
  {sort === "match" && <p>Interest matches appear first within each source group. No student scores or rankings are used.{!context.profile && <> <Link href="/passport">Load or create a profile</Link> to see matching reasons.</>}</p>}
+ <p className="rpg-muted">Past recorded deadlines are in the <Link href="/quests/archive">opportunity archive</Link>. Saved items and Journal entries are kept. Check the official page for a new application cycle.</p>
  <p role="status">{items.length} {items.length === 1 ? "opportunity" : "opportunities"}. {notice}</p>
  {!items.length && <p>No opportunities match these filters. Try resetting them.</p>}
  <SavedComparison context={context} enabled={filters.savedOnly} />
