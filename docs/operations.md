@@ -9,7 +9,7 @@
 | 安全响应头 | 已加（`lib/security/headers.ts`），每个页面都有 | 上线后用 securityheaders.com 扫一次线上地址，目标 A |
 | 依赖更新 | `.github/dependabot.yml` 每周检查一次 | 在 GitHub「Settings → Code security」打开 Dependabot security updates |
 | 错误页面 | `app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`：出错时告诉学生数据还在，并提供备份入口 | — |
-| 错误监控 | 代码已接好（Sentry，用户 2026-11-30 选定），**没设 `NEXT_PUBLIC_SENTRY_DSN` 时完全不启用** | 按下文「接入 Sentry」设置 |
+| 错误监控 | 代码已接好（Sentry，用户 2026-11-30 选定），**没设 `NEXT_PUBLIC_SENTRY_DSN` 时完全不启用**。Sentry 项目（组织 opportunity-compass，项目 javascript，美国存储）已建好，隐私开关和位置清除规则已设置并实测 | 按下文「接入 Sentry」设置 |
 | 数据库备份 | 测试项目是免费版：**没有自动备份** | 升级 Pro（每日备份，保留 7 天）；要保留 30 天需另选方案，见下文 |
 | 学生自己的备份 | 「Your data」页随时导出备份文件，不需要账号 | — |
 
@@ -45,10 +45,11 @@
 ### 接入 Sentry（负责人 Zerune0）
 
 1. 注册 sentry.io，选 Developer（免费）计划。2026-11-30 官网写的是：每月 5,000 个错误，1 个用户，保留 30 天。换计划（保留天数会变）时同步改隐私政策「Error reports」一节。
-2. 新建项目，平台选 **Browser JavaScript**，复制它给的 **DSN**（形如 `https://…@o….ingest.us.sentry.io/…`，可以公开）。**不要**用 auth token。
+2. 新建项目（不连接代码仓库：选 Continue without a repo；只勾 Error monitoring），平台选 **Browser JavaScript**，复制它给的 **DSN**（形如 `https://…@o….ingest.us.sentry.io/…`，可以公开）。**不要**用 auth token。
 3. 项目设置 → **Security & Privacy**：打开 **Data Scrubber** 和 **Use Default Scrubbers**；打开 **Prevent Storing of IP Addresses**。
+   - 同一页的 **Advanced Data Scrubbing** → **Add Rule**：Method 选 **Remove**，Data Type 选 **Anything**，Source 填 `$user.geo.**`，保存。**这一步不能省**：只开「不保存 IP」时，Sentry 仍会先用连接 IP 算出城市级位置（`user.geo`）再丢掉 IP。2026-11-30 实测：没有这条规则时记录了城市，加上后 `user.geo` 为空。
 4. 在 Vercel 项目 → Settings → Environment Variables 加 `NEXT_PUBLIC_SENTRY_DSN`，**只勾 Production**，然后不用构建缓存重新部署（变量在构建时写进代码）。
-5. 验收：在线上浏览器控制台运行 `setTimeout(() => { throw new Error("monitoring test a@b.co") })`，一分钟内 Sentry 里能看到一条错误，内容是 `monitoring test [email]`，没有 IP、没有网址参数。
+5. 验收（另外打开一个错误的详情，确认 Contexts 里没有 Geography、HTTP Request 里没有网址参数）：在线上浏览器控制台运行 `setTimeout(() => { throw new Error("monitoring test a@b.co") })`，一分钟内 Sentry 里能看到一条错误，内容是 `monitoring test [email]`，没有 IP、没有网址参数。
 
 ## 备份保留 30 天的方案（待用户决定）
 
