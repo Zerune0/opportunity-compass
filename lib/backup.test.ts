@@ -169,9 +169,9 @@ function validFile(data: Partial<Record<keyof BackupData, unknown>>, extra: Reco
 }
 
 describe('backup：键的范围', () => {
-  it('备份的数据键与 STORE_KEYS 完全一致（一个不漏，也不多）', () => {
+  it('备份的数据键与 STORE_KEYS 完全一致（一个不漏，也不多；同步记录 sync_meta 是本机的记账，不进备份）', () => {
     const keys = Object.keys(buildBackup({}, '2026-11-18').data).sort();
-    expect(keys).toEqual(Object.values(STORE_KEYS).slice().sort());
+    expect(keys).toEqual(Object.values(STORE_KEYS).filter((k) => k !== STORE_KEYS.syncMeta).sort());
     expect([...BACKUP_DATA_KEYS].sort()).toEqual(keys);
   });
 
@@ -226,11 +226,13 @@ describe('backup：往返', () => {
     const snapshot = new Map(data);
     const parsed = parseBackup(validFile({ profile: PROFILE, saved_opportunity_ids: ['x'] }));
     if (!parsed.ok) throw new Error('should parse');
-    // 导入时第 1 次写入成功、第 2 次抛错（模拟配额满）；恢复时允许写入
+    // 导入时第 1 次写入数据成功、第 2 次抛错（模拟配额满）；恢复时允许写入。
+    // 只数数据键：每次写入同步键后还会写一次本机同步记录（sync_meta，上线版 L2），不算在内。
     let calls = 0;
     const storage = (globalThis as unknown as { window: { localStorage: Storage } }).window.localStorage;
     const realSet = storage.setItem.bind(storage);
     storage.setItem = (k: string, v: string) => {
+      if (k.endsWith(':sync_meta')) return realSet(k, v);
       calls += 1;
       if (calls === 2) throw new Error('QuotaExceededError');
       realSet(k, v);
