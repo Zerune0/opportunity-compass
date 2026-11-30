@@ -1,0 +1,13 @@
+# Dependency updates (launch task L4). Add a github-actions entry once .github/workflows exists (L5). Security updates also need "Dependabot security updates"
+# switched on in GitHub: Settings → Code security. Pull requests still go through review and are merged by Zerune0.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

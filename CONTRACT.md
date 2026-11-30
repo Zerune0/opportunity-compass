@@ -837,6 +837,12 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 
 ---
 
+### 安全响应头（L4）
+- 所有页面的响应头由 `lib/security/headers.ts` 生成（纯函数、有测试），`next.config.ts` 引用；主导负责。
+- 内容安全策略（CSP）默认只允许本站：**不要加载外部脚本、样式、字体或图片**（字体用 `next/font`，构建时存到本站）。唯一的外部连接是 Supabase（只在设置了变量时放行）。
+- 确实要接外部服务（例如错误监控）时，先改 `lib/security/headers.ts` 并补测试，否则会被浏览器挡住。
+- 网站不能被别的站点嵌入（`frame-ancestors 'none'`），也不使用摄像头、麦克风、定位。
+
 ## 变更记录
 
 - 2026-11-17：三个学生端函数（`checkEligibility` / `analyzeReachability` / `planRoutes`）新增可选 `options.today`（类型 `EvalOptions`），向后兼容。调用方无需修改；界面层若需要日期相关判断，应传入 `{ today }`。
@@ -975,3 +981,4 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 2026-11-30（上线版 L1）：**新增「⑧ 上线版契约」**（全部向后兼容）：`lib/types.ts` 末尾新增 `AgeBand`、`AccountRole`、`ConsentRecord`、`Account`、`OpportunityStatus`、`IntakeFieldState`、`IntakeDraft`、`OrganizerImportRow`、`OutcomeStage`、`OutcomeRecord` 及取值常量；`lib/data.ts` 新增 `isDemoMode`、`filterCatalogForMode`，`catalogOpportunities` / `findCatalogOpportunity` 新增可选参数 `{ demo }`，正式模式（`NEXT_PUBLIC_DEMO_MODE=0`）下不返回示例机会，没设置时按演示模式，现有行为不变；Map 页一键示例入口只在演示模式出现。目录归属、分支规则（一项任务一个分支，PR 由 Zerune0 合并）、数据约定同步更新；后端表结构为草案，等用户确认选型。
 - 2026-11-30（上线版 L2）：**后端选型 Supabase**（用户确认）。新增 `supabase/migrations/0001_accounts_and_student_store.sql`（`accounts`、`consents`、`student_store` + RLS + `delete_my_account()`）、`lib/auth/`（`supabase.ts`、`age.ts`、`legal.ts`）、`lib/sync/`（`plan.ts`、`sensitive.ts`、`client.ts`）、`/account`、`/legal/terms`、`/legal/privacy`（草稿）、`.env.example`、`docs/backend-setup.md`。`lib/store.ts`：新增存储键 `sync_meta`、`loadSyncMeta` / `saveSyncMeta`、`TRACKED_SYNC_KEYS`；`writeJSON` / `removeKey` 新增可选参数 `{ track }`（向后兼容）。「⑧」里的后端草案按实际实现改写：学生数据按存储键存在一张表里，不再按实体分表。没配置 Supabase 变量时网站行为不变。
 - 2026-11-30（上线版 L2，按审查修订，同一分支）：同步改用数据库发的 `revision` 判断云端改动（不比较设备时钟）；本机删除会同步；同步记录绑定账号，换账号必须先选择合并或替换，退出可清除本机数据；规划快照只在敏感数据同意后同步；建账号改为 `create_my_account()` 一次事务完成，缺当前版本同意时要求补签；同意记录只能撤回、日期由数据库填；本人不能改年龄段和角色；未满 13 岁删除刚建的登录记录并在本机记住提示。第二轮审查：上传改为按 revision 有条件写入；退出并清除前先同步并提示未同步内容；13 岁以下提示 24 小时后失效；读取同意记录或删除登录记录失败时提示。迁移文件尚未在任何环境运行过，直接修订 `0001`。
+- 2026-11-30（上线版 L4）：新增 `lib/security/headers.ts`（安全响应头）、`app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`、`.github/dependabot.yml`、`docs/operations.md`（出事怎么恢复）；`next.config.ts` 加 `headers()`。规则见「⑧ 安全响应头」。
