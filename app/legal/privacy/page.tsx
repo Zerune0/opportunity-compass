@@ -25,6 +25,11 @@ export default function PrivacyPage() {
         </ul>
       </section>
       <section className="rpg-stack">
+        <h2>Error reports</h2>
+        <p>When a page breaks, your browser may send an error report to an error-monitoring service (Sentry) so we can fix it. A report contains only the error message, the code location, the page address without anything after &quot;?&quot; or &quot;#&quot;, your browser and system type, and the time.</p>
+        <p>The site never adds what you typed or your saved data to a report. Before a report is sent, quoted text, email addresses and long numbers are removed from the error message, and it is shortened. Reports do not include your email address, cookies or the page you came from; the service is set not to store your IP address, and we do not record your screen. Reports are kept for up to 30 days.</p>
+      </section>
+      <section className="rpg-stack">
         <h2>Contact</h2>
         <p>Contact details will be added before accounts are switched on.</p>
       </section>

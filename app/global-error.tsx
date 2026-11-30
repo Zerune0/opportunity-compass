@@ -1,11 +1,15 @@
 "use client";
 
+import { useEffect } from "react";
+import { reportError } from "@/lib/monitoring/client";
+
 /**
  * Last-resort error page for when the root layout itself fails (launch task L4).
  * It replaces the whole page, so it carries its own <html>/<body> and minimal inline styles.
  * Nothing typed by the student is shown; only the short digest that matches the server log.
  */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => reportError(error), [error]);
   return (
     <html lang="en">
       <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#0b0817", color: "#f4f1ff" }}>

@@ -842,6 +842,7 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 内容安全策略（CSP）默认只允许本站：**不要加载外部脚本、样式、字体或图片**（字体用 `next/font`，构建时存到本站）。唯一的外部连接是 Supabase（只在设置了变量时放行）。
 - 确实要接外部服务（例如错误监控）时，先改 `lib/security/headers.ts` 并补测试，否则会被浏览器挡住。
 - 网站不能被别的站点嵌入（`frame-ancestors 'none'`），也不使用摄像头、麦克风、定位。
+- 错误监控（Sentry）只在设置了 `NEXT_PUBLIC_SENTRY_DSN` 的正式构建里启用，上报前经过 `lib/monitoring/scrub.ts`。**不要**在代码里调用 Sentry 时附带学生数据（`setUser`、`setExtra`、`setContext`、面包屑都不用）；需要上报就调用 `reportError(error)`。
 
 ## 变更记录
 
@@ -982,3 +983,4 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 2026-11-30（上线版 L2）：**后端选型 Supabase**（用户确认）。新增 `supabase/migrations/0001_accounts_and_student_store.sql`（`accounts`、`consents`、`student_store` + RLS + `delete_my_account()`）、`lib/auth/`（`supabase.ts`、`age.ts`、`legal.ts`）、`lib/sync/`（`plan.ts`、`sensitive.ts`、`client.ts`）、`/account`、`/legal/terms`、`/legal/privacy`（草稿）、`.env.example`、`docs/backend-setup.md`。`lib/store.ts`：新增存储键 `sync_meta`、`loadSyncMeta` / `saveSyncMeta`、`TRACKED_SYNC_KEYS`；`writeJSON` / `removeKey` 新增可选参数 `{ track }`（向后兼容）。「⑧」里的后端草案按实际实现改写：学生数据按存储键存在一张表里，不再按实体分表。没配置 Supabase 变量时网站行为不变。
 - 2026-11-30（上线版 L2，按审查修订，同一分支）：同步改用数据库发的 `revision` 判断云端改动（不比较设备时钟）；本机删除会同步；同步记录绑定账号，换账号必须先选择合并或替换，退出可清除本机数据；规划快照只在敏感数据同意后同步；建账号改为 `create_my_account()` 一次事务完成，缺当前版本同意时要求补签；同意记录只能撤回、日期由数据库填；本人不能改年龄段和角色；未满 13 岁删除刚建的登录记录并在本机记住提示。第二轮审查：上传改为按 revision 有条件写入；退出并清除前先同步并提示未同步内容；13 岁以下提示 24 小时后失效；读取同意记录或删除登录记录失败时提示。迁移文件尚未在任何环境运行过，直接修订 `0001`。
 - 2026-11-30（上线版 L4）：新增 `lib/security/headers.ts`（安全响应头）、`app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`、`.github/dependabot.yml`、`docs/operations.md`（出事怎么恢复）；`next.config.ts` 加 `headers()`。规则见「⑧ 安全响应头」。
+- 2026-11-30（上线版 L4，错误监控）：用户选定 Sentry。新增 `lib/monitoring/`（`scrub.ts`、`client.ts`）、`components/MonitoringStart.tsx`，`app/layout.tsx` 引用；错误页面调用 `reportError`；`lib/security/headers.ts` 新增 `sentryOrigin`；新增依赖 `@sentry/browser`（固定 11.12.0）；`.env.example` 新增 `NEXT_PUBLIC_SENTRY_DSN`；隐私政策草稿新增「Error reports」。

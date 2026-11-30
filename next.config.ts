@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders({
           supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+          sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
           dev: process.env.NODE_ENV === "development",
         }),
       },

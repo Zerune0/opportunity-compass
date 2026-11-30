@@ -9,7 +9,7 @@
 | 安全响应头 | 已加（`lib/security/headers.ts`），每个页面都有 | 上线后用 securityheaders.com 扫一次线上地址，目标 A |
 | 依赖更新 | `.github/dependabot.yml` 每周检查一次 | 在 GitHub「Settings → Code security」打开 Dependabot security updates |
 | 错误页面 | `app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`：出错时告诉学生数据还在，并提供备份入口 | — |
-| 错误监控 | 还没接（要先经用户同意，见下文） | 决定用哪家，按下文「错误监控的规则」接入 |
+| 错误监控 | 代码已接好（Sentry，用户 2026-11-30 选定），**没设 `NEXT_PUBLIC_SENTRY_DSN` 时完全不启用** | 按下文「接入 Sentry」设置 |
 | 数据库备份 | 测试项目是免费版：**没有自动备份** | 升级 Pro（每日备份，保留 7 天）；要保留 30 天需另选方案，见下文 |
 | 学生自己的备份 | 「Your data」页随时导出备份文件，不需要账号 | — |
 
@@ -31,15 +31,24 @@
 4. **通知**：如果有学生的数据被别人看到或丢失，按隐私政策（L3，法律审核后）规定的时限通知受影响的学生；13–17 岁学生同时通知家长或监护人。
 5. **复盘**：一周内在 PROGRESS.md 写清原因、影响范围、怎么修的、以后怎么防。
 
-## 错误监控的规则（接入前要用户同意）
+## 错误监控的规则
 
-- 只上报：错误信息、出错的页面路径、浏览器类型、发生时间。
-- 不上报：学生填写的任何内容（档案、Quest Journal、材料、邮箱）、本机存储、请求内容、IP 地址、会话录像（Session Replay 关闭）。
-- 网址里的参数一律去掉（登录链接里带一次性代码）。
-- 接入时把监控服务的上报地址加进 `lib/security/headers.ts` 的 `connect-src`，否则会被安全策略挡住。
-- 验收：故意抛一个错误，在监控后台能看到，内容里没有任何个人信息。
+代码：`lib/monitoring/`（`scrub.ts` 清理规则、`client.ts` 启动和上报，都有测试；`client.test.ts` 用真实 SDK 检查实际发出的内容）。
 
-可选方案：Sentry 等有免费额度的服务（额度和价格还没核对，接入前到官网确认）；或者先不用第三方，只看 Vercel 自带的日志。
+- 只上报：错误类型和信息、出错的代码位置、页面路径（去掉 `?` 和 `#` 后面的部分）、浏览器和系统类型、时间、环境。
+- 不上报：学生填写的任何内容、本机存储、用户信息、IP（SDK 设为不推断）、cookie、请求头、请求内容、点击和输入记录、控制台；不做性能追踪，不录会话。
+- 错误信息里引号中的内容、非 Error 的拒绝值，以及像邮箱、编号、长串数字、令牌的内容换成占位符，并截到 200 个字符。请求头只留浏览器类型（User-Agent）。
+- 只在正式构建里启用；没设 DSN 时 SDK 不下载、不发送任何东西。
+- 安全策略只放行 DSN 对应的 sentry.io 主机（`lib/security/headers.ts`）。
+- 隐私政策草稿已写明（「Error reports」一节）。
+
+### 接入 Sentry（负责人 Zerune0）
+
+1. 注册 sentry.io，选 Developer（免费）计划。2026-11-30 官网写的是：每月 5,000 个错误，1 个用户，保留 30 天。换计划（保留天数会变）时同步改隐私政策「Error reports」一节。
+2. 新建项目，平台选 **Browser JavaScript**，复制它给的 **DSN**（形如 `https://…@o….ingest.us.sentry.io/…`，可以公开）。**不要**用 auth token。
+3. 项目设置 → **Security & Privacy**：打开 **Data Scrubber** 和 **Use Default Scrubbers**；打开 **Prevent Storing of IP Addresses**。
+4. 在 Vercel 项目 → Settings → Environment Variables 加 `NEXT_PUBLIC_SENTRY_DSN`，**只勾 Production**，然后不用构建缓存重新部署（变量在构建时写进代码）。
+5. 验收：在线上浏览器控制台运行 `setTimeout(() => { throw new Error("monitoring test a@b.co") })`，一分钟内 Sentry 里能看到一条错误，内容是 `monitoring test [email]`，没有 IP、没有网址参数。
 
 ## 备份保留 30 天的方案（待用户决定）
 
