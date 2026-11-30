@@ -73,6 +73,22 @@ npm run metrics # prints reliability metrics for the organizer solver on the sam
 npm run build
 ```
 
+## Tests and CI
+
+```bash
+npm run lint
+npm run typecheck              # tsc --noEmit -p .
+npm test                       # unit tests (Vitest)
+npx playwright install chromium   # once, before the first e2e run
+npm run e2e                    # end-to-end tests (Playwright, e2e/): builds the app, serves it on port 3958
+npm run e2e:production-mode    # NEXT_PUBLIC_DEMO_MODE=0 build: no sample opportunities anywhere
+```
+
+- `npm run e2e` runs the production build (`next build` + `next start -p 3958`), never `next dev`. It covers the demo main line (`e2e/main-flow.spec.ts`), export / delete / import on `/data` (`e2e/data.spec.ts`), the account page without Supabase (`e2e/account.spec.ts`), and layout checks (`e2e/layout.spec.ts`: every route at 390px and 1280px, for each sample student, in Adventure and Classic view: no horizontal page overflow, no table row where one cell runs to many lines next to a one-line cell, no console errors or CSP violations). It takes about two minutes, plus the build. Problems already reported to their owners are listed in `KNOWN_ISSUES` in `e2e/layout.spec.ts` and show up as notes instead of failures.
+- `npm run e2e:production-mode` needs its own build, because `NEXT_PUBLIC_*` values are fixed at build time. It builds into `.next-production-mode` (via `NEXT_DIST_DIR`), so the normal `.next` build is left alone; if you ever build production mode by hand into `.next`, delete `.next` before building the other mode again.
+- Account sign-in and sync are not tested end to end (that would need a real Supabase project and inbox); their logic is covered by unit tests in `lib/sync/`.
+- GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: lint, typecheck, unit tests and build; the e2e suite; and the production-mode suite. On failure the Playwright report is attached to the run. Making these checks required before merging is a repository setting (Settings → Branches or Rules), not part of the code.
+
 ## Deploying
 The app needs no environment variables, database or backend.
 
