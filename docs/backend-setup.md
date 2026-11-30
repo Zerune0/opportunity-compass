@@ -35,3 +35,11 @@ Run in the SQL editor as one rolled-back block with two simulated accounts (A 13
 account creation; age group cannot be changed; a write and a conditional update by revision; a stale-revision update changes nothing; revision cannot be written; consent cannot be backdated; withdrawal date set by the database; a withdrawal cannot be undone; under 13 refused; B sees none of A's data, cannot update it or insert rows for A; anon cannot read or call the account functions; `delete_my_account()` removes the sign-in user and all of A's rows.
 
 Not yet tested end to end in the browser: email sign-in. The built-in email service sends one-time links; a link only works in the browser that asked for it, and some email systems open links to scan them. Test the full browser flow after custom SMTP is set up (step 5).
+
+## Two-device sync test against the real database (2026-11-30)
+
+`lib/sync/integration.supabase.test.ts` (skipped unless `SUPABASE_INTEGRATION=1`) signs in with Supabase anonymous sign-in (no email or password), uses the same account on two simulated browsers with their own storage, and checks: data entered on A reaches B; edits made while one browser was offline are kept and reach the other; a conflict is reported instead of overwriting; a deletion syncs; a write based on an old revision is refused; sensitive fields and route plans stay local without consent; a second account cannot read or change the rows. All 7 passed after one fix (a key that a browser had only downloaded was treated as "changed here", causing false conflicts and blocking deletions; now covered by a unit test in `lib/sync/client.test.ts`). The test deletes its accounts with `delete_my_account()`; afterwards the project had 0 anonymous users, accounts, consents and student_store rows.
+
+To run it again: switch on Authentication → Sign In / Providers → "Allow anonymous sign-ins", run
+`SUPABASE_INTEGRATION=1 NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_ANON_KEY=… npx vitest run lib/sync/integration.supabase.test.ts`,
+then switch anonymous sign-ins off again. Never leave anonymous sign-ins on in a project used by students.
