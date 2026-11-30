@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { upload } from './client';
+import { bindAccount, syncAll, upload } from './client';
+import { readJSON } from '../store';
 
 /** 一个只有 student_store 一张表的假 Supabase：按 eq 条件过滤，写入时像数据库触发器一样发新 revision。 */
 function fakeStore(initial: { key: string; data: unknown; revision: number }[]) {
   const rows = initial.map((r) => ({ account_id: 'acc', ...r }));
   let seq = Math.max(0, ...rows.map((r) => r.revision));
-  function query(op: 'insert' | 'update' | 'delete', payload?: Record<string, unknown>) {
+  function query(op: 'select' | 'insert' | 'update' | 'delete', payload?: Record<string, unknown>) {
     const filters: [string, unknown][] = [];
     const run = () => {
       const match = (r: Record<string, unknown>) => filters.every(([c, v]) => r[c] === v);
@@ -19,6 +20,7 @@ function fakeStore(initial: { key: string; data: unknown; revision: number }[]) 
         return { data: { revision: row.revision }, error: null };
       }
       const hit = rows.filter(match);
+      if (op === 'select') return { data: hit.map((r) => ({ key: r.key, data: r.data, revision: r.revision })), error: null };
       if (op === 'update') for (const r of hit) Object.assign(r, payload, { revision: ++seq });
       if (op === 'delete') for (const r of hit) rows.splice(rows.indexOf(r), 1);
       return { data: hit.map((r) => ({ revision: r.revision })), error: null };
@@ -33,6 +35,7 @@ function fakeStore(initial: { key: string; data: unknown; revision: number }[]) 
   }
   const sb = {
     from: () => ({
+      select: () => query('select'),
       insert: (p: Record<string, unknown>) => query('insert', p),
       update: (p: Record<string, unknown>) => query('update', p),
       delete: () => query('delete'),
@@ -67,5 +70,40 @@ describe('upload only writes over the revision it expects (review: two devices w
     expect(await upload(fresh.sb, 'acc', 'materials', null, 7)).toEqual({ ok: true, revision: null });
     expect(fresh.rows).toHaveLength(0);
     expect(await upload(fakeStore([]).sb, 'acc', 'materials', [], null)).toEqual({ ok: true, revision: null });
+  });
+});
+
+describe('a key this browser only downloaded is not treated as edited here (found by the real-database L2 test)', () => {
+  class MemoryStorage {
+    private map = new Map<string, string>();
+    getItem(k: string) { return this.map.get(k) ?? null; }
+    setItem(k: string, v: string) { this.map.set(k, String(v)); }
+    removeItem(k: string) { this.map.delete(k); }
+  }
+  const g = globalThis as unknown as { window?: { localStorage: unknown } };
+  const later = () => new Promise((r) => setTimeout(r, 15));
+
+  it('a later change or deletion on the other device is downloaded, not reported as a conflict', async () => {
+    g.window = { localStorage: new MemoryStorage() };
+    try {
+      const { sb, rows } = fakeStore([{ key: 'journal', data: [1], revision: 5 }]);
+      bindAccount('acc', 'replace');
+      await syncAll(sb, 'acc', false); // downloads the journal; this browser never edits it
+      expect(readJSON('journal', null)).toEqual([1]);
+      await later();
+      // The other device changes it (new revision)...
+      Object.assign(rows[0], { data: [1, 2], revision: 6 });
+      const changed = await syncAll(sb, 'acc', false);
+      expect(changed.conflicts).toEqual([]);
+      expect(readJSON('journal', null)).toEqual([1, 2]);
+      await later();
+      // ...and then deletes it.
+      rows.splice(0, 1);
+      const deleted = await syncAll(sb, 'acc', false);
+      expect(deleted.conflicts).toEqual([]);
+      expect(readJSON('journal', null)).toBeNull();
+    } finally {
+      delete g.window;
+    }
   });
 });

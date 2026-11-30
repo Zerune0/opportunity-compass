@@ -132,6 +132,11 @@ function markSynced(results: { key: SyncKey; revision: number | null }[], now: s
   for (const r of results) {
     meta.synced[r.key] = now;
     meta.seen[r.key] = r.revision;
+    // A key this browser never edited (e.g. it was only downloaded) has no local change time. Without one, the next
+    // sync would count "unknown" as "changed here" and report a conflict whenever the other device changes it — or keep
+    // a copy the other device deleted. Once synced, this browser's copy is the synced one, so record the sync time.
+    // An edit made while this sync was running has a later time than `now` and is still detected.
+    if (!meta.updated[r.key]) meta.updated[r.key] = now;
   }
   saveSyncMeta(meta);
 }
