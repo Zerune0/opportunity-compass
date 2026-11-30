@@ -844,6 +844,25 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 网站不能被别的站点嵌入（`frame-ancestors 'none'`），也不使用摄像头、麦克风、定位。
 - 错误监控（Sentry）只在设置了 `NEXT_PUBLIC_SENTRY_DSN` 的正式构建里启用，上报前经过 `lib/monitoring/scrub.ts`。**不要**在代码里调用 Sentry 时附带学生数据（`setUser`、`setExtra`、`setContext`、面包屑都不用）；需要上报就调用 `reportError(error)`。
 
+### 自愿结果汇总（L6，`lib/outcomes/`）
+
+纯函数，不读写存储、不读时钟（`today` 由调用方传）。B5 的「我的结果」和「愿意匿名分享」开关用这些函数；云端提交等 L2 之后再接。
+
+```ts
+summarizeOutcomes({ profile, entries, opportunities }): PersonalOutcomeSummary   // 只在本机显示，含机会 id，不得上传
+anonymizeOutcomeSummary(summary, { consent, today }): AnonymizedOutcomeSummary | null  // consent !== true → null
+aggregateOutcomeSummaries(summaries, { minGroupSize? }): OutcomeAggregate          // 给主办方；默认最小组规模 10
+hasShareOutcomesConsent(consents, version?): boolean   // 有未撤回的 share_outcomes 同意
+isAnonymizedOutcomeSummary(v): boolean                 // 键集合必须完全一致
+entryReachedStage(entry, stage): boolean
+```
+
+- **五个阶段的依据**（`OUTCOME_STAGE_BASIS`，英文说明 `OUTCOME_BASIS_TEXT`，B5 可放进 `messages/` 翻译）：`discovered_new` / `understood_eligibility` / `prepared_materials` 只看学生在 Journal 里记的 `outcome.discovered_new_opportunity` / `understood_eligibility` / `completed_materials` `=== true`（官方确认资格不等于「看懂了」，不算）；`applied` = `application === 'submitted'`，或 `withdrawn` 且 `submitted_on` 不为空；`participated` = `participated === true`。**录取结果（`decision`）不进任何阶段**。没记、值不合法一律不算；同一机会在每个阶段最多算一次。
+- **来源分开**：示例档案（`is_sample` 不是确切的 `false` 也按示例）、`is_sample` 机会、主办方演示副本、Connect 本地任务 → `simulated`；其余 → `self_reported`。`verified` 一律为 `null`：数据模型里还没有核实过的真实结果，不是 0 个。传入的机会列表里找不到的条目不计入（`excluded.opportunity_not_found`），因为判断不了是不是示例——B5 应传目录 + 往届 + 本机记录的全部机会。
+- **匿名汇总**只有四个键：`schema_version`（`OUTCOME_SUMMARY_SCHEMA_VERSION` = 1）、`period`（`YYYY-MM`）、`stages`（每阶段 `self_reported` / `simulated` 计数）、`categories`（达到任一阶段的机会按类别、按来源计数）。**不含**姓名、学校、出生日、任何地点（州 / 国家也不放）、备注、证据、档案 / 条目 / 机会 id、精确日期。B5 的预览必须直接显示这个对象，提交的也是同一个对象。
+- **主办方汇总**：合法记录少于 10 条 → `suppressed: true`，所有数字（含记录数）都是 `{ suppressed: true }`；记录够了，单个数字由少于 10 条记录贡献时也压制。`simulated` 与 `self_reported` 永远分开。
+- 与 `OutcomeRecord` 的关系：`OutcomeRecord` 是「一个机会 × 一个阶段 × 精确日期」的一行，带 `opportunity_id`，不适合做匿名分享的形状，所以匿名汇总用 `lib/outcomes/` 自己的 `AnonymizedOutcomeSummary`；`OutcomeRecord` 暂时没有函数产出，等 L2 云端表结构确定时再定是否保留。
+
 ## 变更记录
 
 - 2026-11-17：三个学生端函数（`checkEligibility` / `analyzeReachability` / `planRoutes`）新增可选 `options.today`（类型 `EvalOptions`），向后兼容。调用方无需修改；界面层若需要日期相关判断，应传入 `{ today }`。
@@ -985,3 +1004,4 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 2026-11-30（上线版 L4）：新增 `lib/security/headers.ts`（安全响应头）、`app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`、`.github/dependabot.yml`、`docs/operations.md`（出事怎么恢复）；`next.config.ts` 加 `headers()`。规则见「⑧ 安全响应头」。
 - 2026-11-30（上线版 L4，错误监控）：用户选定 Sentry。新增 `lib/monitoring/`（`scrub.ts`、`client.ts`）、`components/MonitoringStart.tsx`，`app/layout.tsx` 引用；错误页面调用 `reportError`；`lib/security/headers.ts` 新增 `sentryOrigin`；新增依赖 `@sentry/browser`（固定 11.12.0）；`.env.example` 新增 `NEXT_PUBLIC_SENTRY_DSN`；隐私政策草稿新增「Error reports」。
 - 2026-11-30（上线版 L5，端到端测试与自动检查）：新增 `e2e/`（Playwright：演示主线、数据导出 / 删除 / 导入、账号页未开启、全部页面 × 4 个示例学生 × 390/1280px × 两种视图的排版检查、正式模式不出现示例机会）、`playwright.config.ts`、`.github/workflows/ci.yml`（PR 和推送到 `main` 时跑 lint、typecheck、单元测试、build、e2e、正式模式 e2e；不用任何 secret）；`.github/dependabot.yml` 新增 `github-actions`。新增开发依赖 `@playwright/test`（固定 1.65.1）；`package.json` 新增脚本 `typecheck`、`e2e`、`e2e:production-mode`；`next.config.ts` 的 `distDir` 可由 `NEXT_DIST_DIR` 改（只给正式模式 e2e 用，默认仍是 `.next`），`tsconfig.json` 相应加入 `.next-production-mode/types`。e2e 只按角色 / 标签 / 可见文字找元素，不加 `data-testid`；改了主线上的按钮文字或标题要同步改 `e2e/`。排版检查发现、需要页面负责人修的问题列在 `e2e/layout.spec.ts` 的 `KNOWN_ISSUES`（修好后删掉对应条目）。
+- 2026-11-30（上线版 L6，自愿结果汇总数据层）：新增 `lib/outcomes/`（`summarizeOutcomes`、`anonymizeOutcomeSummary`、`aggregateOutcomeSummaries`、`hasShareOutcomesConsent`、`isAnonymizedOutcomeSummary`、`entryReachedStage` 及常量），规则见「⑧ 自愿结果汇总」。`lib/types.ts` 不变；匿名汇总用本目录的 `AnonymizedOutcomeSummary`，不用 `OutcomeRecord`（原因见该节）。
