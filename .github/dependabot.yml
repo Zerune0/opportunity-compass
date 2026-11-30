@@ -34,9 +34,7 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
-    # Same cooldown as npm: wait until a release has been out for a while before proposing it.
+    # Wait until a release has been out for a while before proposing it. GitHub Actions only supports default-days
+    # (the semver-*-days keys are npm-style and make Dependabot reject the whole file).
     cooldown:
-      default-days: 7
-      semver-major-days: 30
-      semver-minor-days: 7
-      semver-patch-days: 7
+      default-days: 14
