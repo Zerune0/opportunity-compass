@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:scripts": "node --test \"scripts/opportunities/*.test.mjs\"",
     "metrics": "vitest run --config lib/metrics/vitest.metrics.config.mts",
     "typecheck": "tsc --noEmit -p .",
     "e2e": "playwright test",
