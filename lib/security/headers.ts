@@ -2,7 +2,7 @@
  * 安全响应头（上线版 L4）。纯函数，next.config.ts 在构建时调用；规则见 CONTRACT.md「⑧ 上线版契约」。
  *
  * 网站不加载任何外部脚本、样式或字体（next/font 在构建时把字体存到本站），所以默认只允许本站（'self'）。
- * 唯一的外部连接是 Supabase（账号与同步，没设变量时不放行）。
+ * 外部连接只有 Supabase（账号与同步）和 Sentry（错误监控），各自没设变量时不放行。
  * script-src 需要 'unsafe-inline'：Next.js App Router 用内联脚本传递页面数据；改用 nonce 会让所有页面变成按请求渲染，
  * 这个站点没有服务器端数据，不值得。开发模式另外需要 'unsafe-eval' 和 ws:（热更新）。
  */
@@ -10,6 +10,8 @@
 export interface SecurityHeaderOptions {
   /** NEXT_PUBLIC_SUPABASE_URL；没设或格式不对时不放行任何外部连接。 */
   supabaseUrl?: string;
+  /** NEXT_PUBLIC_SENTRY_DSN（错误监控）；没设时不放行。 */
+  sentryDsn?: string;
   /** next dev：放行热更新需要的 eval 和 websocket。 */
   dev?: boolean;
 }
@@ -30,10 +32,27 @@ export function supabaseOrigin(url: string | undefined, allowHttp = false): stri
   }
 }
 
-export function contentSecurityPolicy({ supabaseUrl, dev = false }: SecurityHeaderOptions = {}): string {
+/**
+ * Sentry 上报地址的 origin。DSN 形如 https://<公开 key>@o123.ingest.us.sentry.io/456，上报发到 @ 后面的主机。
+ * 只接受 https 和 sentry.io 的子域，防止变量写错时放行任意网站。
+ */
+export function sentryOrigin(dsn: string | undefined): string | null {
+  if (!dsn) return null;
+  try {
+    const u = new URL(dsn.trim());
+    if (u.protocol !== 'https:') return null;
+    return u.hostname === 'sentry.io' || u.hostname.endsWith('.sentry.io') ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function contentSecurityPolicy({ supabaseUrl, sentryDsn, dev = false }: SecurityHeaderOptions = {}): string {
   const supabase = supabaseOrigin(supabaseUrl, dev);
   const connect = ["'self'"];
   if (supabase) connect.push(supabase, supabase.replace(/^http(s?):/, 'ws$1:'));
+  const sentry = sentryOrigin(sentryDsn);
+  if (sentry) connect.push(sentry);
   if (dev) connect.push('ws:');
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],

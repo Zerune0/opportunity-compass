@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentSecurityPolicy, securityHeaders, supabaseOrigin } from './headers';
+import { contentSecurityPolicy, securityHeaders, sentryOrigin, supabaseOrigin } from './headers';
 
 const directive = (csp: string, name: string) => csp.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
 
@@ -49,6 +49,16 @@ describe('security headers (L4)', () => {
     expect(directive(contentSecurityPolicy({ supabaseUrl: 'http://127.0.0.1:54321', dev: true }), 'connect-src')).toBe(
       "connect-src 'self' http://127.0.0.1:54321 ws://127.0.0.1:54321 ws:",
     );
+  });
+
+  it('allows the Sentry ingest host only for a real sentry.io DSN', () => {
+    const dsn = 'https://abc123@o4501.ingest.us.sentry.io/4502';
+    expect(sentryOrigin(dsn)).toBe('https://o4501.ingest.us.sentry.io');
+    expect(directive(contentSecurityPolicy({ sentryDsn: dsn }), 'connect-src')).toBe("connect-src 'self' https://o4501.ingest.us.sentry.io");
+    expect(sentryOrigin('https://abc@evil.example/1')).toBeNull();
+    expect(sentryOrigin('https://abc@sentry.io.evil.example/1')).toBeNull();
+    expect(sentryOrigin('http://abc@o1.ingest.sentry.io/1')).toBeNull();
+    expect(sentryOrigin(undefined)).toBeNull();
   });
 
   it('eval and websockets only in development', () => {

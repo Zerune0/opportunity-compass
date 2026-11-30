@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+import { reportError } from "@/lib/monitoring/client";
 import { QuestCard, RpgButton } from "@/components/rpg";
 
 /**
@@ -8,6 +10,7 @@ import { QuestCard, RpgButton } from "@/components/rpg";
  * the digest is a short code that matches the server log, so a problem can be reported without personal details.
  */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => reportError(error), [error]);
   return (
     <div className="rpg-stack rpg-stack--loose">
       <header className="rpg-head crt">
