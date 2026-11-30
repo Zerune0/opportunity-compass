@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Session } from "@supabase/supabase-js";
+import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { ageBandFrom } from "@/lib/auth/age";
 import { LEGAL_IS_DRAFT, PRIVACY_VERSION, TERMS_VERSION } from "@/lib/auth/legal";
 import { cloudConfigured, getSupabase } from "@/lib/auth/supabase";
-import { bindAccount, clearSyncedDataFromBrowser, isBoundTo, readLocalSides, resolveConflict, syncAll } from "@/lib/sync/client";
+import { bindAccount, clearSyncedDataFromBrowser, isBoundTo, readLocalSides, resolveConflict, syncAll, unsyncedKeys } from "@/lib/sync/client";
 import { uploadSummary, type SyncKey } from "@/lib/sync/plan";
 import type { AgeBand } from "@/lib/types";
 
@@ -29,13 +29,22 @@ function localToday(): string {
 
 type AccountRow = { id: string; age_band: AgeBand; roles: string[] };
 
-/** Remembered in this browser after an under-13 attempt, so the message stays and the form is not offered again. */
+/**
+ * Remembered in this browser for 24 hours after an under-13 attempt, so the form is not simply retried with another year.
+ * It expires so that the next person on a shared school computer is not blocked for good.
+ */
 const AGE_BLOCK_KEY = "oc:age_gate_under_13";
+const AGE_BLOCK_MS = 24 * 60 * 60 * 1000;
 function ageBlocked(): boolean {
-  try { return window.localStorage.getItem(AGE_BLOCK_KEY) === "1"; } catch { return false; }
+  try {
+    const at = Number(window.localStorage.getItem(AGE_BLOCK_KEY));
+    if (Number.isFinite(at) && at > 0 && Date.now() - at < AGE_BLOCK_MS) return true;
+    window.localStorage.removeItem(AGE_BLOCK_KEY);
+    return false;
+  } catch { return false; }
 }
 function rememberAgeBlock(): void {
-  try { window.localStorage.setItem(AGE_BLOCK_KEY, "1"); } catch { /* storage unavailable: the message still shows this time */ }
+  try { window.localStorage.setItem(AGE_BLOCK_KEY, String(Date.now())); } catch { /* storage unavailable: the message still shows this time */ }
 }
 
 /** Account page (launch task L2/L3): sign in with an email link, create an account (13+), sync this browser with the cloud. */
@@ -83,6 +92,7 @@ function CloudAccount() {
     if (error) { setMessage(`Could not load your account: ${error.message}`); return; }
     setAccount((data as AccountRow | null) ?? null);
     const consents = await sb.from("consents").select("document, version, withdrawn_on").eq("account_id", session.user.id);
+    if (consents.error) { setMessage(`Could not load your agreements: ${consents.error.message}. Reload the page to try again.`); setAccount(undefined); return; }
     const active = (consents.data ?? []).filter((c) => c.withdrawn_on === null);
     setAllowSensitive(active.some((c) => c.document === "sync_sensitive"));
     setHasCurrentConsent(
@@ -110,6 +120,7 @@ function CloudAccount() {
         <QuestCard>
           <h2>Accounts are for ages 13 and up</h2>
           <p>You can still use everything without an account. Your data stays in this browser; you can <Link href="/data">export a backup file</Link>.</p>
+          <p className="rpg-small rpg-muted">On a shared computer, this message clears after 24 hours.</p>
         </QuestCard>
       )}
       {!tooYoung && !session && <SignIn onMessage={setMessage} />}
@@ -126,11 +137,7 @@ function CloudAccount() {
               <RpgButton variant="secondary" onClick={() => void sb.auth.signOut()}>Sign out</RpgButton>
               <RpgButton
                 variant="secondary"
-                onClick={() => {
-                  if (!window.confirm("Sign out and remove your profile, Quest Journal, materials and saved items from this browser? They stay in your account.")) return;
-                  clearSyncedDataFromBrowser();
-                  void sb.auth.signOut();
-                }}
+                onClick={() => void signOutAndClear(sb, account.id, allowSensitive, setMessage)}
               >
                 Sign out and remove my data from this browser
               </RpgButton>
@@ -144,6 +151,25 @@ function CloudAccount() {
       )}
     </div>
   );
+}
+
+/**
+ * Shared computers: sync first so recent edits reach the account, then clear everything this site stores in this browser.
+ * If some edits are still not in the account (offline, sync failed, unresolved differences), name them and ask before deleting.
+ */
+async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensitive: boolean, onMessage: (m: string) => void) {
+  if (isBoundTo(accountId)) {
+    try { await syncAll(sb, accountId, allowSensitive); } catch { /* the check below lists what did not reach the account */ }
+  }
+  // Route plans without the sensitive-details consent never leave this browser, so they are listed here too.
+  const pending = unsyncedKeys();
+  const lines = pending.map((k) => `- ${KEY_LABELS[k]}`).join("\n");
+  const question = pending.length
+    ? `These changes are NOT in your account yet and will be lost:\n${lines}\n\nSign out and remove all Opportunity Compass data from this browser anyway?`
+    : "Sign out and remove all Opportunity Compass data from this browser (profile, Quest Journal, materials, saved items, simulated support and Connect demo data)? What was synced stays in your account.";
+  if (!window.confirm(question)) { onMessage("Nothing was removed."); return; }
+  clearSyncedDataFromBrowser();
+  await sb.auth.signOut();
 }
 
 function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
@@ -186,8 +212,9 @@ function CreateAccount({ onDone, onTooYoung, onMessage }: { onDone: () => void; 
       // Keep the message, and remove the sign-in record so no email address is kept.
       rememberAgeBlock();
       onTooYoung();
-      await sb.rpc("delete_my_account");
+      const { error } = await sb.rpc("delete_my_account");
       await sb.auth.signOut();
+      if (error) onMessage(`We could not remove the sign-in record for this email (${error.message}). Please contact us to have it deleted.`);
       return;
     }
     const { error } = await sb.rpc("create_my_account", { p_age_band: band, p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION });
@@ -247,7 +274,7 @@ function ConsentUpdate({ accountId, onDone, onMessage }: { accountId: string; on
 
 function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string; allowSensitive: boolean; onMessage: (m: string) => void }) {
   const [bound, setBound] = useState(true);
-  const [conflicts, setConflicts] = useState<SyncKey[]>([]);
+  const [conflicts, setConflicts] = useState<{ key: SyncKey; revision: number | null }[]>([]);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<{ key: SyncKey; count: number }[]>([]);
 
@@ -280,11 +307,16 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
     void run();
   }
 
-  async function keep(key: SyncKey, side: "device" | "cloud") {
+  async function keep(key: SyncKey, revision: number | null, side: "device" | "cloud") {
     const sb = getSupabase();
     if (!sb) return;
-    await resolveConflict(sb, accountId, key, side, allowSensitive);
-    setConflicts((c) => c.filter((k) => k !== key));
+    try {
+      const done = await resolveConflict(sb, accountId, key, side, allowSensitive, revision);
+      if (!done) { onMessage(`${KEY_LABELS[key]} changed again on another device. Nothing was overwritten; sync again and choose.`); return; }
+      setConflicts((c) => c.filter((x) => x.key !== key));
+    } catch (e) {
+      onMessage(`Could not save your choice: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   return (
@@ -306,12 +338,12 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
       )}
       {conflicts.length > 0 && (
         <ul className="rpg-list">
-          {conflicts.map((key) => (
+          {conflicts.map(({ key, revision }) => (
             <li key={key} className="rpg-stack">
               <span><StatusTag tone="warning">Different in both places</StatusTag> {KEY_LABELS[key]}</span>
               <span className="rpg-row">
-                <RpgButton variant="secondary" onClick={() => void keep(key, "device")}>Keep this browser&apos;s copy</RpgButton>
-                <RpgButton variant="secondary" onClick={() => void keep(key, "cloud")}>Keep the account&apos;s copy</RpgButton>
+                <RpgButton variant="secondary" onClick={() => void keep(key, revision, "device")}>Keep this browser&apos;s copy</RpgButton>
+                <RpgButton variant="secondary" onClick={() => void keep(key, revision, "cloud")}>Keep the account&apos;s copy</RpgButton>
               </span>
             </li>
           ))}
