@@ -77,11 +77,33 @@ function CloudAccount() {
     // Read the under-13 note from this browser after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTooYoung(ageBlocked());
+    // A sign-in link that failed comes back with ?error=…; say so instead of showing the form silently.
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("error_code");
+    if (params.get("error")) {
+      setMessage(
+        code === "otp_expired"
+          ? "That sign-in link has expired or was already used (some school email systems open links to scan them). Send a new email below."
+          : `Sign-in did not work: ${params.get("error_description") ?? params.get("error")}`,
+      );
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }, []);
 
   useEffect(() => {
     if (!sb) return;
-    sb.auth.getSession().then(({ data }) => setSession(data.session));
+    const cameFromLink = new URLSearchParams(window.location.search).has("code");
+    sb.auth.getSession().then(({ data, error }) => {
+      setSession(data.session);
+      // A link opened in a different browser (or app) than the one that asked for it cannot finish signing in.
+      if (cameFromLink && !data.session) {
+        setMessage(
+          `This sign-in link was opened in a different browser from the one where you asked for it${error ? ` (${error.message})` : ""}. ` +
+            "Ask for a new email here, then open the link in this same browser, or copy the link and paste it into this browser's address bar.",
+        );
+      }
+      if (cameFromLink) window.history.replaceState(null, "", window.location.pathname);
+    });
     const { data: sub } = sb.auth.onAuthStateChange((_event, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, [sb]);
@@ -172,27 +194,72 @@ async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensi
   await sb.auth.signOut();
 }
 
+/**
+ * Sign in by email: a one-time link, plus a code box for emails that include a code.
+ * School email systems often open links to scan them, which uses up a one-time link before the student clicks it;
+ * a code cannot be used up that way. The code appears in the email only once the project sends mail through its own
+ * SMTP service with a template containing {{ .Token }} (docs/backend-setup.md).
+ */
 function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  async function submit(event: FormEvent) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(event: FormEvent) {
     event.preventDefault();
     const sb = getSupabase();
     if (!sb) return;
+    setBusy(true);
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/account` } });
-    if (error) onMessage(`Could not send the sign-in link: ${error.message}`);
-    else setSent(true);
+    setBusy(false);
+    if (error) onMessage(`Could not send the sign-in email: ${error.message}`);
+    else { setSent(true); onMessage(""); }
   }
+
+  async function verify(event: FormEvent) {
+    event.preventDefault();
+    const sb = getSupabase();
+    if (!sb) return;
+    setBusy(true);
+    const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type: "email" });
+    setBusy(false);
+    if (error) onMessage(`That code did not work: ${error.message}. Check the newest email, or send a new code.`);
+  }
+
   return (
     <QuestCard>
       <h2>Sign in or create an account</h2>
-      <p>We email you a sign-in link. There is no password.</p>
-      {sent ? <p role="status">Check your email for the sign-in link.</p> : (
-        <form className="rpg-stack" onSubmit={submit}>
-          <label htmlFor="account-email">Email</label>
-          <input id="account-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <RpgButton type="submit">Email me a sign-in link</RpgButton>
-        </form>
+      {!sent ? (
+        <>
+          <p>We email you a sign-in link. There is no password.</p>
+          <form className="rpg-stack" onSubmit={send}>
+            <label htmlFor="account-email">Email</label>
+            <input id="account-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <RpgButton type="submit" disabled={busy}>Email me a sign-in link</RpgButton>
+          </form>
+        </>
+      ) : (
+        <>
+          <p role="status">We sent an email to <strong>{email}</strong>. Open the link in this same browser. It can take a minute to arrive; check your spam folder too.</p>
+          <p className="rpg-small rpg-muted">If the email shows a sign-in code instead, or the link says it has expired, type the code here:</p>
+          <form className="rpg-stack" onSubmit={verify}>
+            <label htmlFor="account-code">Sign-in code</label>
+            <input
+              id="account-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6,10}"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
+            />
+            <RpgButton type="submit" disabled={busy}>Sign in</RpgButton>
+          </form>
+          <span className="rpg-row">
+            <RpgButton variant="secondary" disabled={busy} onClick={() => { setSent(false); setCode(""); }}>Send again or use a different email</RpgButton>
+          </span>
+        </>
       )}
     </QuestCard>
   );
