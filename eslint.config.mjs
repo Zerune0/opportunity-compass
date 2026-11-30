@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Production-mode e2e build output and Playwright reports (launch task L5).
+    ".next-production-mode/**",
+    "playwright-report/**",
+    "test-results/**",
   ]),
 ]);
 

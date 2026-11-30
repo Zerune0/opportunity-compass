@@ -13,6 +13,8 @@ import { localRecordTag, sourceLabelFor } from "../../lib/sample-origin";
 import { sourceLabels, useQuestContext } from "./use-quest-context";
 import { SavedComparison } from "./saved-comparison";
 import { QuestTable } from "./QuestTable";
+import { ClosingSoonTag } from "./closing-soon-tag";
+import { CLOSING_SOON_DAYS } from "./deadline-notice";
 import { categories, deadlineText, durationText, feeText, formats, hoursText, locationText, showsOfficialLink } from "./quest-labels";
 import { useViewPreference } from "@/components/rpg/view-preference";
 
@@ -53,7 +55,7 @@ export default function QuestBoard() {
         filters.hours && `Weekly hours ≤ ${filters.hours}`,
         filters.grade && `Grade or year: ${filters.grade}`,
         filters.maxFee && `Fee ≤ $${filters.maxFee}`,
-        filters.closingSoon && "Closing in the next 30 days",
+        filters.closingSoon && "Deadline within 30 days",
         filters.remote && "Online or hybrid",
         filters.free && "No program or travel fee",
         filters.savedOnly && "Saved only",
@@ -77,6 +79,11 @@ export default function QuestBoard() {
     if (!context.loaded) return <PixelLoader label="Loading opportunities and checking recorded deadlines..." />;
     return <div className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
  <h1>Quest Board</h1><p>Explore official opportunities. Unknown details need confirmation with the organizer. Reachability does not guarantee admission.</p>
+ <div className="rpg-row" role="group" aria-label="Browse by category">
+ <button type="button" className="rpg-button rpg-button--secondary" aria-pressed={!filters.category} onClick={() => update("category", "")}>All types</button>
+ {Object.entries(categories).map(([value, label]) => <button key={value} type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.category === value} onClick={() => update("category", value)}>{label}</button>)}
+ </div>
+ <p className="rpg-small rpg-muted">Closing soon labels cover the next {CLOSING_SOON_DAYS} calendar days. Confirm the exact closing time on the official page.</p>
  <button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}>{filtersExpanded ? "Hide filters" : "Show filters"}{activeFilterCount > 0 && ` (${activeFilterCount} active)`}</button>
  <fieldset id="quest-filters" data-expanded={filtersExpanded} className="rpg-toolbar quest-filters" style={{ minWidth: 0, flexWrap: "wrap" }}><legend>Filter opportunities</legend>
  <label className="rpg-field">Search opportunities<input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder="Title, organizer, field or summary" /></label>
@@ -86,7 +93,7 @@ export default function QuestBoard() {
  <label className="rpg-field">State or region<select value={filters.state} onChange={e => update("state", e.target.value)}><option value="">All states</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>
  <label className="rpg-field">Maximum weekly hours<input type="number" min="0" step="0.5" value={filters.hours} onChange={e => update("hours", e.target.value)} placeholder="No limit"/></label>
  <label className="rpg-field">Maximum program or application fee (USD)<input type="number" min="0" step="0.01" value={filters.maxFee} onChange={e => update("maxFee", e.target.value)} placeholder="No limit" /></label>
- <label className="rpg-check"><input type="checkbox" checked={filters.closingSoon} onChange={e => update("closingSoon", e.target.checked)} />Closing in the next 30 days</label>
+ <label className="rpg-check"><input type="checkbox" checked={filters.closingSoon} onChange={e => update("closingSoon", e.target.checked)} />Deadline within 30 days</label>
  <label className="rpg-field">Grade or year<select value={filters.grade} onChange={e => update("grade", e.target.value)}><option value="">All grades</option>{[9, 10, 11, 12, 13, 14, 15, 16, 17].map(g => <option key={g} value={g}>{g <= 12 ? `Grade ${g}` : g === 17 ? "Graduate or above" : `College year ${g - 12}`}</option>)}</select></label>
  <label className="rpg-check"><input type="checkbox" checked={filters.remote} onChange={e => update("remote", e.target.checked)}/>Online or hybrid</label>
  <label className="rpg-check"><input type="checkbox" checked={filters.free} onChange={e => update("free", e.target.checked)}/>No program or travel fee</label>
@@ -105,7 +112,7 @@ export default function QuestBoard() {
  {showTable ? <QuestTable items={items} explanations={explanations} hasProfile={!!context.profile} showReasons={sort === "match"} saved={saved} loaded={context.loaded} today={context.today} onToggleSaved={toggle} /> :
  <ul className="rpg-route-grid" style={{ padding: 0, listStyle: "none", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 19rem), 1fr))" }}>
  {items.map(o => <li key={o.id} className="rpg-card rpg-stack" style={{ minWidth: 0 }}>
- <p className="rpg-row"><span className="rpg-tag">{categories[o.category]}</span><span className="rpg-tag">{formats[o.location.format]}</span></p>
+ <p className="rpg-row"><span className="rpg-tag">{categories[o.category]}</span><span className="rpg-tag">{formats[o.location.format]}</span><ClosingSoonTag deadline={o.deadline} today={context.today} /></p>
  {o.source_tier === "user_posted" ? <p className="rpg-tag rpg-tag--warning">{localRecordTag(o)}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">Sample opportunity</p>}
  <h2><Link href={`/quests/${encodeURIComponent(o.id)}`}>{o.title}</Link></h2><p>{o.organizer}</p><p>{o.summary}</p>
  <dl><dt>Deadline</dt><dd>{deadlineText(o)}</dd><dt>Location</dt><dd>{locationText(o)}</dd>

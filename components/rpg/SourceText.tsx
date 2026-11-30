@@ -1,3 +1,4 @@
+import { T } from "./translation";
 import { parseSourceText, splitSourceNote } from "@/lib/source-text";
 
 /**
@@ -15,24 +16,24 @@ export function SourceText({ text, quotePlain = false }: { text: string | null |
     <div className="rpg-source">
       {excerpt && (
         <blockquote className="rpg-source__quote">
-          <span className="rpg-source__who">The organizer says</span>“{excerpt}”
+          <span className="rpg-source__who"><T id="The organizer says" /></span>“{excerpt}”
         </blockquote>
       )}
       {parts.body && (quotePlain && !excerpt
         ? <blockquote className="rpg-source__quote">{parts.body}</blockquote>
-        : <p className="rpg-source__note">{excerpt ? <><span className="rpg-source__who">Our note</span>{parts.body}</> : parts.body}</p>)}
+        : <p className="rpg-source__note">{excerpt ? <><span className="rpg-source__who"><T id="Our note" /></span>{parts.body}</> : parts.body}</p>)}
       {hasMeta && (
         <details className="rpg-source__meta">
-          <summary>Source &amp; verification</summary>
+          <summary><T id="Source & verification" /></summary>
           <ul>
             {parts.url && (
               <li>
-                Official page:{" "}
+                <T id="Official page:" />{" "}
                 <a href={parts.url} target="_blank" rel="noopener noreferrer">{parts.url.replace(/^https?:\/\/(www\.)?/, "")}</a>
               </li>
             )}
             {(parts.verified || parts.human_verified) && (
-              <li>{parts.verified ?? "Checked by a person against the application instructions."}</li>
+              <li>{parts.verified ?? <T id="Checked by a person against the application instructions." />}</li>
             )}
             {parts.estimate_note && <li>{parts.estimate_note}</li>}
           </ul>

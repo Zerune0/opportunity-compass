@@ -1229,7 +1229,17 @@ export const STORE_VALIDATORS = {
 
 // ───────────── 全部清除 ─────────────
 
+/**
+ * 界面偏好（不属于学生数据，不进备份和同步），完整键名；「Delete everything」也要清掉。
+ * 语言选择：messages/catalog.ts 的 languageKey（队友 B1）。
+ */
+export const PREFERENCE_STORAGE_KEYS: readonly string[] = ['oc:v1:language'];
+
 /** 清除本应用（当前版本）写入的所有键（含第二阶段新增的键）。 */
 export function clearAll(): void {
   for (const key of Object.values(STORE_KEYS)) removeKey(key);
+  const storage = getStorage();
+  for (const key of PREFERENCE_STORAGE_KEYS) {
+    try { storage?.removeItem(key); } catch { /* 忽略 */ }
+  }
 }

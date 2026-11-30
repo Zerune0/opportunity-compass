@@ -536,3 +536,15 @@ body::before { opacity: .16; }
     .home-actions .rpg-button { width: 100%; }
   }
 }
+
+/* Language controls wrap at narrow widths and keep native keyboard behavior. */
+.language-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  max-width: 100%;
+}
+.language-picker select { width: auto; min-width: 8rem; max-width: 100%; }
+.shell-links { flex-wrap: wrap; }
+.shell-link, .view-choice .rpg-button { white-space: normal; overflow-wrap: anywhere; }
