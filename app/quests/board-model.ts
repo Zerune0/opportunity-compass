@@ -3,6 +3,7 @@ import { explainMatch } from "../../lib/match";
 import { normalizeTag } from "../../lib/tags";
 import type { Opportunity, ResourceGrant, StudentProfile } from "../../lib/types";
 import { matchesDiscovery } from "./board-discovery";
+import { opportunityStatus } from "./catalog-lifecycle";
 export type BoardFilters = {
     q: string;
     maxFee: string;
@@ -20,6 +21,7 @@ export type BoardFilters = {
 export const emptyFilters: BoardFilters = { q: "", maxFee: "", closingSoon: false, category: "", field: "", country: "", state: "", hours: "", grade: "", remote: false, free: false, savedOnly: false };
 export function filterCatalog(catalog: Opportunity[], f: BoardFilters, saved: string[], today = "") {
     return catalog.filter(o => {
+        if (opportunityStatus(o, today) === "archived") return false;
         if (!matchesDiscovery(o, f, today)) return false;
         if (f.category && o.category !== f.category)
             return false;
