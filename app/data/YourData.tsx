@@ -14,6 +14,8 @@ import {
   type BackupSummary,
 } from "@/lib/backup";
 import { clearAll } from "@/lib/store";
+import { cloudConfigured } from "@/lib/auth/supabase";
+import Link from "next/link";
 
 /** Local calendar date as YYYY-MM-DD. */
 function localToday(): string {
@@ -167,6 +169,16 @@ export function YourData() {
           Clearing your browser data or switching browsers removes it. The file is a backup you keep yourself, not a sync.
         </p>
       </header>
+
+      {cloudConfigured() && (
+        <QuestCard>
+          <h2>Use your data on another device</h2>
+          <p>
+            <Link href="/account">Sign in or create an account</Link> to sync this browser with your account. It is optional;
+            backup files below work with or without an account.
+          </p>
+        </QuestCard>
+      )}
 
       <QuestCard aria-labelledby="stored-title">
         <h2 id="stored-title">What is stored</h2>

@@ -60,6 +60,8 @@ export const STORE_KEYS = {
   invitations: 'invitations',
   /** （第四阶段）地图页视图偏好：'adventure' | 'classic'。 */
   viewPreference: 'view_preference',
+  /** （上线版 L2）云端同步的记录：每个同步键在本机的最后修改时间和上次同步时间。 */
+  syncMeta: 'sync_meta',
 } as const;
 
 export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS];
@@ -95,23 +97,62 @@ export function readJSON<T>(key: StoreKey, fallback: T, validate?: (v: unknown) 
   }
 }
 
-/** 写入 JSON；SSR 或写入失败（如配额满）时返回 false。 */
-export function writeJSON(key: StoreKey, value: unknown): boolean {
+/**
+ * 写入 JSON；SSR 或写入失败（如配额满）时返回 false。
+ * 会同步到云端的键（上线版 L2）写入成功后记下本机修改时间；同步程序把云端数据写回本机时传 `{ track: false }`。
+ */
+export function writeJSON(key: StoreKey, value: unknown, options?: { track?: boolean }): boolean {
   const storage = getStorage();
   if (!storage) return false;
   try {
     storage.setItem(storageKey(key), JSON.stringify(value));
+    if (options?.track !== false) noteLocalChange(storage, key);
     return true;
   } catch {
     return false;
   }
 }
 
-export function removeKey(key: StoreKey): void {
+/** 云端同步的记录（上线版 L2）：updated = 本机最后修改时间；synced = 上次与云端一致的时间。 */
+export interface SyncMeta {
+  updated: Record<string, string>;
+  synced: Record<string, string>;
+}
+
+/** 会记录修改时间的键，与 lib/sync/plan.ts 的 SYNC_KEYS 相同（这里不 import，避免循环依赖；有测试核对两边一致）。 */
+export const TRACKED_SYNC_KEYS: readonly StoreKey[] = ['profile', 'saved_opportunity_ids', 'journal', 'materials', 'plan_snapshots', 'view_preference'];
+
+export function loadSyncMeta(): SyncMeta {
+  const raw = readJSON<unknown>(STORE_KEYS.syncMeta, null);
+  const rec = (v: unknown): Record<string, string> =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'))
+      : {};
+  if (!raw || typeof raw !== 'object') return { updated: {}, synced: {} };
+  return { updated: rec((raw as Record<string, unknown>).updated), synced: rec((raw as Record<string, unknown>).synced) };
+}
+
+export function saveSyncMeta(meta: SyncMeta): boolean {
+  return writeJSON(STORE_KEYS.syncMeta, meta, { track: false });
+}
+
+function noteLocalChange(storage: Storage, key: StoreKey): void {
+  if (!TRACKED_SYNC_KEYS.includes(key)) return;
+  try {
+    const meta = loadSyncMeta();
+    meta.updated[key] = new Date().toISOString();
+    storage.setItem(storageKey(STORE_KEYS.syncMeta), JSON.stringify(meta));
+  } catch {
+    // 记录失败不影响数据本身的写入；同步时修改时间未知会按「改过」处理，不会丢数据。
+  }
+}
+
+export function removeKey(key: StoreKey, options?: { track?: boolean }): void {
   const storage = getStorage();
   if (!storage) return;
   try {
     storage.removeItem(storageKey(key));
+    if (options?.track !== false) noteLocalChange(storage, key);
   } catch {
     // 忽略
   }

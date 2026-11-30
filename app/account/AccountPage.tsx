@@ -1,0 +1,286 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
+import { ageBandFrom } from "@/lib/auth/age";
+import { LEGAL_IS_DRAFT, PRIVACY_VERSION, TERMS_VERSION } from "@/lib/auth/legal";
+import { cloudConfigured, getSupabase } from "@/lib/auth/supabase";
+import { loadSyncMeta } from "@/lib/store";
+import { readLocalSides, resolveConflict, syncAll } from "@/lib/sync/client";
+import { uploadSummary, type SyncKey } from "@/lib/sync/plan";
+import type { AgeBand } from "@/lib/types";
+
+const KEY_LABELS: Record<SyncKey, string> = {
+  profile: "Profile",
+  saved_opportunity_ids: "Saved opportunities",
+  journal: "Quest Journal entries",
+  materials: "Application materials",
+  plan_snapshots: "Saved route plans",
+  view_preference: "View preference",
+};
+
+const BAND_LABELS: Record<AgeBand, string> = { under_13: "Under 13", "13_17": "13–17", "18_plus": "18 or older" };
+
+function localToday(): string {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
+type AccountRow = { id: string; age_band: AgeBand; roles: string[] };
+
+/** Account page (launch task L2/L3): sign in with an email link, create an account (13+), sync this browser with the cloud. */
+export function AccountPage() {
+  if (!cloudConfigured()) {
+    return (
+      <div className="rpg-stack rpg-stack--loose">
+        <header className="rpg-head crt"><h1>Account</h1></header>
+        <QuestCard>
+          <h2>Accounts are not switched on yet</h2>
+          <p>Everything works without an account. Your profile, evidence and Quest Journal stay in this browser.</p>
+          <p>To keep a copy or move to another browser, <Link href="/data">export a backup file in Your data</Link>.</p>
+        </QuestCard>
+      </div>
+    );
+  }
+  return <CloudAccount />;
+}
+
+function CloudAccount() {
+  const sb = getSupabase();
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [account, setAccount] = useState<AccountRow | null | undefined>(undefined);
+  const [allowSensitive, setAllowSensitive] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!sb) return;
+    sb.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = sb.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, [sb]);
+
+  const loadAccount = useCallback(async () => {
+    if (!sb || !session) return;
+    const { data, error } = await sb.from("accounts").select("id, age_band, roles").eq("id", session.user.id).maybeSingle();
+    if (error) { setMessage(`Could not load your account: ${error.message}`); return; }
+    setAccount((data as AccountRow | null) ?? null);
+    const consents = await sb.from("consents").select("document, withdrawn_on").eq("account_id", session.user.id);
+    setAllowSensitive(Boolean(consents.data?.some((c) => c.document === "sync_sensitive" && c.withdrawn_on === null)));
+  }, [sb, session]);
+
+  useEffect(() => {
+    // Reading the account after sign-in; setState happens after the request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (session) void loadAccount(); else setAccount(undefined);
+  }, [session, loadAccount]);
+
+  if (!sb || session === undefined) return <p>Loading…</p>;
+
+  return (
+    <div className="rpg-stack rpg-stack--loose">
+      <header className="rpg-head crt">
+        <h1>Account</h1>
+        <p>An account is optional. Without one, everything still works and stays in this browser.</p>
+      </header>
+      {message && <p role="status">{message}</p>}
+      {!session && <SignIn onMessage={setMessage} />}
+      {session && account === null && <CreateAccount session={session} onDone={loadAccount} onMessage={setMessage} />}
+      {session && account && (
+        <>
+          <QuestCard>
+            <h2>Signed in</h2>
+            <p>{session.user.email} · Age group: {BAND_LABELS[account.age_band]}</p>
+            <RpgButton variant="secondary" onClick={() => void sb.auth.signOut()}>Sign out</RpgButton>
+          </QuestCard>
+          <SyncPanel accountId={account.id} allowSensitive={allowSensitive} onMessage={setMessage} />
+          <SensitiveConsent accountId={account.id} allowed={allowSensitive} onChange={loadAccount} onMessage={setMessage} />
+          <DeleteAccount onMessage={setMessage} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const sb = getSupabase();
+    if (!sb) return;
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/account` } });
+    if (error) onMessage(`Could not send the sign-in link: ${error.message}`);
+    else setSent(true);
+  }
+  return (
+    <QuestCard>
+      <h2>Sign in or create an account</h2>
+      <p>We email you a sign-in link. There is no password.</p>
+      {sent ? <p role="status">Check your email for the sign-in link.</p> : (
+        <form className="rpg-stack" onSubmit={submit}>
+          <label htmlFor="account-email">Email</label>
+          <input id="account-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <RpgButton type="submit">Email me a sign-in link</RpgButton>
+        </form>
+      )}
+    </QuestCard>
+  );
+}
+
+function CreateAccount({ session, onDone, onMessage }: { session: Session; onDone: () => void; onMessage: (m: string) => void }) {
+  const [year, setYear] = useState("");
+  const [month, setMonth] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [tooYoung, setTooYoung] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const sb = getSupabase();
+    if (!sb) return;
+    const band = ageBandFrom(Number(year), Number(month), localToday());
+    if (band === null) { onMessage("Please check the year and month of birth."); return; }
+    if (band === "under_13") { setTooYoung(true); await sb.auth.signOut(); return; }
+    const created = await sb.from("accounts").insert({ id: session.user.id, age_band: band });
+    if (created.error) { onMessage(`Could not create the account: ${created.error.message}`); return; }
+    const consents = await sb.from("consents").insert([
+      { account_id: session.user.id, document: "terms", version: TERMS_VERSION },
+      { account_id: session.user.id, document: "privacy", version: PRIVACY_VERSION },
+    ]);
+    if (consents.error) { onMessage(`Could not save your agreement: ${consents.error.message}`); return; }
+    onDone();
+  }
+  if (tooYoung) {
+    return (
+      <QuestCard>
+        <h2>Accounts are for ages 13 and up</h2>
+        <p>You can still use everything without an account. Your data stays in this browser; you can <Link href="/data">export a backup file</Link>.</p>
+      </QuestCard>
+    );
+  }
+  return (
+    <QuestCard>
+      <h2>Create your account</h2>
+      <p>We only ask for the year and month you were born, to check that you are 13 or older. We keep only your age group, not your birth date.</p>
+      <form className="rpg-stack" onSubmit={submit}>
+        <label htmlFor="birth-year">Year of birth</label>
+        <input id="birth-year" inputMode="numeric" pattern="[0-9]{4}" required value={year} onChange={(e) => setYear(e.target.value)} />
+        <label htmlFor="birth-month">Month of birth</label>
+        <select id="birth-month" required value={month} onChange={(e) => setMonth(e.target.value)}>
+          <option value="">Choose a month</option>
+          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleString("en-US", { month: "long" })}</option>)}
+        </select>
+        <label className="rpg-row">
+          <input type="checkbox" required checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          <span>I agree to the <Link href="/legal/terms">Terms</Link> and the <Link href="/legal/privacy">Privacy Policy</Link>{LEGAL_IS_DRAFT ? " (drafts under review)" : ""}.</span>
+        </label>
+        <RpgButton type="submit">Create account</RpgButton>
+      </form>
+    </QuestCard>
+  );
+}
+
+function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string; allowSensitive: boolean; onMessage: (m: string) => void }) {
+  const [firstTime, setFirstTime] = useState(true);
+  const [conflicts, setConflicts] = useState<SyncKey[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<{ key: SyncKey; count: number }[]>([]);
+
+  useEffect(() => {
+    // Read this browser's stored data after mount (localStorage is not available during server rendering).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFirstTime(Object.keys(loadSyncMeta().synced).length === 0);
+    setSummary(uploadSummary(readLocalSides(allowSensitive)));
+  }, [allowSensitive]);
+
+  async function run() {
+    const sb = getSupabase();
+    if (!sb) return;
+    setBusy(true);
+    try {
+      const result = await syncAll(sb, accountId, allowSensitive);
+      setConflicts(result.conflicts);
+      setFirstTime(false);
+      onMessage(result.conflicts.length ? "Synced. Some items changed in both places; choose which copy to keep below." : "Synced.");
+    } catch (e) {
+      onMessage(`Sync failed: ${e instanceof Error ? e.message : String(e)}. Nothing in this browser was lost.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keep(key: SyncKey, side: "device" | "cloud") {
+    const sb = getSupabase();
+    if (!sb) return;
+    await resolveConflict(sb, accountId, key, side, allowSensitive);
+    setConflicts((c) => c.filter((k) => k !== key));
+  }
+
+  return (
+    <QuestCard>
+      <h2>Sync this browser</h2>
+      {firstTime ? (
+        <>
+          <p>This is the first sync. These items in this browser will be copied to your account:</p>
+          {summary.length ? <ul className="rpg-list">{summary.map((s) => <li key={s.key}>{KEY_LABELS[s.key]}: {s.count}</li>)}</ul> : <p>Nothing is stored in this browser yet.</p>}
+          {!allowSensitive && <p className="rpg-small rpg-muted">Your date of birth, status labels and transport note stay in this browser unless you turn on syncing for them below.</p>}
+          <RpgButton disabled={busy} onClick={() => void run()}>Copy and sync</RpgButton>
+        </>
+      ) : (
+        <RpgButton disabled={busy} onClick={() => void run()}>Sync now</RpgButton>
+      )}
+      {conflicts.length > 0 && (
+        <ul className="rpg-list">
+          {conflicts.map((key) => (
+            <li key={key} className="rpg-stack">
+              <span><StatusTag tone="warning">Changed in both places</StatusTag> {KEY_LABELS[key]}</span>
+              <span className="rpg-row">
+                <RpgButton variant="secondary" onClick={() => void keep(key, "device")}>Keep this browser&apos;s copy</RpgButton>
+                <RpgButton variant="secondary" onClick={() => void keep(key, "cloud")}>Keep the account&apos;s copy</RpgButton>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </QuestCard>
+  );
+}
+
+function SensitiveConsent({ accountId, allowed, onChange, onMessage }: { accountId: string; allowed: boolean; onChange: () => void; onMessage: (m: string) => void }) {
+  async function toggle() {
+    const sb = getSupabase();
+    if (!sb) return;
+    const result = allowed
+      ? await sb.from("consents").update({ withdrawn_on: localToday() }).eq("account_id", accountId).eq("document", "sync_sensitive").is("withdrawn_on", null)
+      : await sb.from("consents").insert({ account_id: accountId, document: "sync_sensitive", version: PRIVACY_VERSION });
+    if (result.error) onMessage(`Could not change this setting: ${result.error.message}`);
+    onChange();
+  }
+  return (
+    <QuestCard>
+      <h2>Sensitive details</h2>
+      <p>Your date of birth, status labels (for example first-generation or low-income) and transport note {allowed ? "are synced to your account." : "stay only in this browser."}</p>
+      <RpgButton variant="secondary" onClick={() => void toggle()}>{allowed ? "Stop syncing sensitive details" : "Also sync sensitive details"}</RpgButton>
+      {allowed && <p className="rpg-small rpg-muted">Stopping does not delete copies already in your account; sync again after editing your profile, or delete your account to remove everything.</p>}
+    </QuestCard>
+  );
+}
+
+function DeleteAccount({ onMessage }: { onMessage: (m: string) => void }) {
+  async function remove() {
+    const sb = getSupabase();
+    if (!sb) return;
+    if (!window.confirm("Delete your account and everything stored in it? This cannot be undone. The data in this browser stays.")) return;
+    const { error } = await sb.rpc("delete_my_account");
+    if (error) { onMessage(`Could not delete the account: ${error.message}`); return; }
+    await sb.auth.signOut();
+    onMessage("Your account and its data were deleted. The data in this browser was kept.");
+  }
+  return (
+    <QuestCard>
+      <h2>Your data</h2>
+      <p><Link href="/data">Export a backup file</Link> at any time; it works with or without an account.</p>
+      <RpgButton variant="secondary" onClick={() => void remove()}>Delete my account</RpgButton>
+    </QuestCard>
+  );
+}
