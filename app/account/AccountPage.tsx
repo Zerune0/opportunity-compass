@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { ageBandFrom } from "@/lib/auth/age";
+import { accountActions } from "@/lib/auth/actions";
 import { MINOR_SENSITIVE_CONFIRM_LABEL, canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
 import { downloadBackup } from "@/lib/backup";
 import { LEGAL_IS_DRAFT, PRIVACY_VERSION, TERMS_VERSION } from "@/lib/auth/legal";
@@ -153,30 +154,35 @@ function CloudAccount() {
         <CreateAccount onDone={loadAccount} onTooYoung={() => setTooYoung(true)} onMessage={setMessage} />
       )}
       {session && account && !hasCurrentConsent && <ConsentUpdate accountId={account.id} onDone={loadAccount} onMessage={setMessage} />}
-      {session && account && hasCurrentConsent && (
-        <>
-          <QuestCard>
-            <h2>Signed in</h2>
-            <p>{session.user.email} · Age group: {BAND_LABELS[account.age_band]}</p>
-            <span className="rpg-row">
-              <RpgButton variant="secondary" onClick={() => void sb.auth.signOut()}>Sign out</RpgButton>
-              <RpgButton
-                variant="secondary"
-                onClick={() => void signOutAndClear(sb, account.id, allowSensitive, setMessage)}
-              >
-                Sign out and remove my data from this browser
-              </RpgButton>
-            </span>
-            <p className="rpg-small rpg-muted">On a shared or school computer, use the second button.</p>
-          </QuestCard>
-          <SyncPanel accountId={account.id} allowSensitive={allowSensitive} onMessage={setMessage} />
-          {isMinorBand(account.age_band) && <MinorDefaults />}
-          <SensitiveConsent accountId={account.id} ageBand={account.age_band} allowed={allowSensitive} onChange={loadAccount} onMessage={setMessage} />
-          <ExportData signedIn />
-          <DeleteAccount onMessage={setMessage} />
-        </>
-      )}
-      {!(session && account && hasCurrentConsent) && <ExportData />}
+      {session && account && (() => {
+        const can = accountActions(hasCurrentConsent);
+        return (
+          <>
+            <QuestCard>
+              <h2>Signed in</h2>
+              <p>{session.user.email} · Age group: {BAND_LABELS[account.age_band]}</p>
+              <span className="rpg-row">
+                <RpgButton variant="secondary" onClick={() => void sb.auth.signOut()}>Sign out</RpgButton>
+                <RpgButton
+                  variant="secondary"
+                  onClick={() => void signOutAndClear(sb, account.id, allowSensitive, can.sync, setMessage)}
+                >
+                  Sign out and remove my data from this browser
+                </RpgButton>
+              </span>
+              <p className="rpg-small rpg-muted">On a shared or school computer, use the second button.</p>
+            </QuestCard>
+            {can.sync && <SyncPanel accountId={account.id} allowSensitive={allowSensitive} onMessage={setMessage} />}
+            {isMinorBand(account.age_band) && <MinorDefaults />}
+            {(allowSensitive || can.turnOnSensitiveSync) && (
+              <SensitiveConsent accountId={account.id} ageBand={account.age_band} allowed={allowSensitive} onChange={loadAccount} onMessage={setMessage} />
+            )}
+            <ExportData signedIn={can.sync} />
+            <DeleteAccount onMessage={setMessage} />
+          </>
+        );
+      })()}
+      {!(session && account) && <ExportData />}
     </div>
   );
 }
@@ -185,8 +191,9 @@ function CloudAccount() {
  * Shared computers: sync first so recent edits reach the account, then clear everything this site stores in this browser.
  * If some edits are still not in the account (offline, sync failed, unresolved differences), name them and ask before deleting.
  */
-async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensitive: boolean, onMessage: (m: string) => void) {
-  if (isBoundTo(accountId)) {
+async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensitive: boolean, canSync: boolean, onMessage: (m: string) => void) {
+  // Without agreement to the current terms nothing is synced, so the list below names what would be lost.
+  if (canSync && isBoundTo(accountId)) {
     try { await syncAll(sb, accountId, allowSensitive); } catch { /* the check below lists what did not reach the account */ }
   }
   // Route plans without the sensitive-details consent never leave this browser, so they are listed here too.
@@ -340,7 +347,7 @@ function ConsentUpdate({ accountId, onDone, onMessage }: { accountId: string; on
         </label>
         <RpgButton type="submit">Continue</RpgButton>
       </form>
-      <p className="rpg-small rpg-muted">Until then, nothing is synced. Your data in this browser is unchanged.</p>
+      <p className="rpg-small rpg-muted">Until then, nothing is synced. Your data in this browser is unchanged. If you do not agree, you can still sign out, stop syncing sensitive details, export your data or delete your account below.</p>
     </QuestCard>
   );
 }
