@@ -54,3 +54,12 @@ describe("14-day closing notices", () => {
         expect(cleared.filters).toMatchObject({ q: "biology", remote: true, category: "" });
     });
 });
+
+describe("closing-soon window", () => {
+  it("labels exactly CLOSING_SOON_DAYS days ahead and not one more", async () => {
+    const { CLOSING_SOON_DAYS, deadlineNotice } = await import("./deadline-notice");
+    expect(CLOSING_SOON_DAYS).toBe(14);
+    expect(deadlineNotice("2026-12-14", "2026-11-30")).toBe(`Closing soon · ${CLOSING_SOON_DAYS} days`);
+    expect(deadlineNotice("2026-12-15", "2026-11-30")).toBeNull();
+  });
+});
