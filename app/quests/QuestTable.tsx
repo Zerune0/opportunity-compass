@@ -7,6 +7,7 @@ import { categories, deadlineText, durationText, feeText, formats, hoursText, lo
 import { sourceLabels } from "./use-quest-context";
 import { VerificationAge } from "./verification-age-badge";
 import { verificationAge } from "./verification-age";
+import { ClosingSoonTag } from "./closing-soon-tag";
 
 const eligibilityLabels: Record<OverallEligibility, string> = { eligible: "Eligible", not_eligible: "Not eligible", unknown: "Unknown" };
 function reachabilityLabel(reachable: boolean | null | undefined): string {
@@ -52,7 +53,7 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
                 </th>
                 <td data-label="Type">{categories[o.category]}</td>
                 <td data-label="Format & location">{formats[o.location.format]}; {locationText(o)}</td>
-                <td data-label="Deadline">{deadlineText(o)}</td>
+                <td data-label="Deadline">{deadlineText(o)} <ClosingSoonTag deadline={o.deadline} today={today} /></td>
                 <td data-label="Fee">{feeText(o)}</td>
                 <td data-label="Weekly hours">{hoursText(o)}; {durationText(o)}</td>
                 <td data-label="Source">
