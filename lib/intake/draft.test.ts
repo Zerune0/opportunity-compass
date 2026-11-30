@@ -17,6 +17,15 @@ describe("manual intake export boundary", () => {
     expect(exportDraft(draft, [], "2026-11-30").json).toBeNull();
     expect(confirmField(editField(draft,"required_devices",[],null),"required_devices",true).fields.required_devices.state).toBe("draft");
   });
+  it("does not let an empty requirements or preparation list through without official wording (empty requirements would read as 'eligible')", () => {
+    for (const path of ["requirements", "preparation"] as const) {
+      const draft = ready();
+      draft.fields[path] = { value: [], source_text: null, state: "confirmed" };
+      expect(exportDraft(draft, [], "2026-11-30").json, path).toBeNull();
+      expect(confirmField(editField(draft, path, [], null), path, true).fields[path].state, path).toBe("draft");
+      expect(confirmField(editField(draft, path, [], "No eligibility limits are listed on the official page"), path, true).fields[path].state, path).toBe("confirmed");
+    }
+  });
   it("blocks untouched drafts and missing required field states", () => {
     expect(exportDraft(createDraft(), [], "2026-11-30").json).toBeNull();
     const draft = ready(); delete draft.fields.title;

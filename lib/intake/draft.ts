@@ -48,10 +48,17 @@ export function changeOfficialUrl(draft: IntakeDraft, url: string): IntakeDraft 
 }
 const noOfficialValue = (value: unknown) => value === null || value === "unknown" ||
   (Array.isArray(value) && value.length === 0);
+/**
+ * Lists where "empty" is a claim, not a gap: an empty requirements list makes the eligibility engine treat every
+ * student as eligible, and an empty device or preparation list says nothing is needed. They always need the
+ * official wording (or a verification note) before they can be confirmed or exported — "unclear" must stay unknown.
+ */
+const EMPTY_NEEDS_SOURCE = new Set<string>(["required_devices", "requirements", "preparation"]);
+const needsSource = (path: string, value: unknown) => !noOfficialValue(value) || EMPTY_NEEDS_SOURCE.has(path);
 export function confirmField(draft: IntakeDraft, path: IntakePath, confirmed: boolean): IntakeDraft {
   const field = draft.fields[path];
   if (!field) return draft;
-  if (confirmed && (!noOfficialValue(field.value) || path === "required_devices") && !field.source_text?.trim()) return draft;
+  if (confirmed && needsSource(path, field.value) && !field.source_text?.trim()) return draft;
   return { ...draft, fields: { ...draft.fields, [path]: { ...field, state: confirmed ? "confirmed" : "draft" } } };
 }
 export function reviewDraft(draft: IntakeDraft, existingIds: readonly string[] = [], today?: string) {
@@ -61,7 +68,7 @@ export function reviewDraft(draft: IntakeDraft, existingIds: readonly string[] =
   for (const [path] of INTAKE_FIELDS) {
     const field = draft.fields[path];
     if (!field || field.state !== "confirmed") errors.push(path + ": confirm against the official page");
-    if (field && (!noOfficialValue(field.value) || path === "required_devices") && !field.source_text?.trim()) errors.push(path + ": official wording required");
+    if (field && needsSource(path, field.value) && !field.source_text?.trim()) errors.push(path + ": official wording required");
     const keys = path.split(".");
     if (keys.length === 1) output[path] = field?.value;
     else {
