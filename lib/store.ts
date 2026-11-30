@@ -113,10 +113,18 @@ export function writeJSON(key: StoreKey, value: unknown, options?: { track?: boo
   }
 }
 
-/** 云端同步的记录（上线版 L2）：updated = 本机最后修改时间；synced = 上次与云端一致的时间。 */
+/**
+ * 云端同步的记录（上线版 L2）。只属于这台设备，不进备份文件。
+ * - account_id：这些记录对应的账号；换账号时由同步程序重置 synced / seen（见 lib/sync/client.ts 的 bindAccount）。
+ * - updated：每个同步键的本机最后修改时间（本机时钟）。
+ * - synced：上次与云端一致的时间（本机时钟）。
+ * - seen：上次同步时看到的云端 revision（数据库发的号；null = 当时云端没有这一行）。
+ */
 export interface SyncMeta {
+  account_id: string | null;
   updated: Record<string, string>;
   synced: Record<string, string>;
+  seen: Record<string, number | null>;
 }
 
 /** 会记录修改时间的键，与 lib/sync/plan.ts 的 SYNC_KEYS 相同（这里不 import，避免循环依赖；有测试核对两边一致）。 */
@@ -124,12 +132,26 @@ export const TRACKED_SYNC_KEYS: readonly StoreKey[] = ['profile', 'saved_opportu
 
 export function loadSyncMeta(): SyncMeta {
   const raw = readJSON<unknown>(STORE_KEYS.syncMeta, null);
-  const rec = (v: unknown): Record<string, string> =>
+  const strings = (v: unknown): Record<string, string> =>
     v && typeof v === 'object' && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'))
       : {};
-  if (!raw || typeof raw !== 'object') return { updated: {}, synced: {} };
-  return { updated: rec((raw as Record<string, unknown>).updated), synced: rec((raw as Record<string, unknown>).synced) };
+  const revisions = (v: unknown): Record<string, number | null> =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>).filter(
+            (e): e is [string, number | null] => e[1] === null || (typeof e[1] === 'number' && Number.isFinite(e[1])),
+          ),
+        )
+      : {};
+  if (!raw || typeof raw !== 'object') return { account_id: null, updated: {}, synced: {}, seen: {} };
+  const r = raw as Record<string, unknown>;
+  return {
+    account_id: typeof r.account_id === 'string' ? r.account_id : null,
+    updated: strings(r.updated),
+    synced: strings(r.synced),
+    seen: revisions(r.seen),
+  };
 }
 
 export function saveSyncMeta(meta: SyncMeta): boolean {

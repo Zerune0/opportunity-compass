@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { SYNC_KEYS, decideKey, isEmptyData, planSync, sameData, uploadSummary, type SyncKey, type SyncSide } from './plan';
+import {
+  SENSITIVE_SYNC_KEYS,
+  SYNC_KEYS,
+  decideKey,
+  isEmptyData,
+  planSync,
+  sameData,
+  uploadSummary,
+  type KeyState,
+  type LocalSide,
+  type SyncKey,
+} from './plan';
 import { mergeDownloadedProfile, profileForUpload } from './sensitive';
 import { ageBandFrom, minimumAge } from '../auth/age';
 import type { StudentProfile } from '../types';
@@ -7,48 +18,75 @@ import type { StudentProfile } from '../types';
 const T0 = '2026-11-30T10:00:00.000Z';
 const T1 = '2026-11-30T11:00:00.000Z';
 const T2 = '2026-11-30T12:00:00.000Z';
-const side = (data: unknown, updated_at: string | null): SyncSide => ({ data, updated_at });
+const local = (data: unknown, updated_at: string | null = null): LocalSide => ({ data, updated_at });
+const remote = (data: unknown, revision: number) => ({ data, revision });
+const NEVER: KeyState = { synced_at: null, seen_revision: null };
+const synced = (at: string, rev: number | null): KeyState => ({ synced_at: at, seen_revision: rev });
 
-describe('decideKey', () => {
+describe('decideKey: first sync of this device with this account', () => {
   it('nothing anywhere → none', () => {
-    expect(decideKey(side(null, null), undefined, null)).toBe('none');
-    expect(decideKey(side([], T1), side({}, T1), T0)).toBe('none');
+    expect(decideKey(local(null), undefined, NEVER)).toBe('none');
+    expect(decideKey(local([]), remote({}, 3), NEVER)).toBe('none');
   });
   it('only one side has data → take that side', () => {
-    expect(decideKey(side([1], T1), undefined, null)).toBe('upload');
-    expect(decideKey(side(null, null), side([1], T1), null)).toBe('download');
+    expect(decideKey(local([1], T1), undefined, NEVER)).toBe('upload');
+    expect(decideKey(local(null), remote([1], 3), NEVER)).toBe('download');
   });
-  it('same content → none, even on first sync', () => {
-    expect(decideKey(side({ a: 1, b: 2 }, T1), side({ b: 2, a: 1 }, T2), null)).toBe('none');
+  it('both have different data → conflict (never overwrite either side)', () => {
+    expect(decideKey(local([1], T0), remote([2], 3), NEVER)).toBe('conflict');
   });
-  it('only this device changed since the last sync → upload; only the cloud → download', () => {
-    expect(decideKey(side([1, 2], T2), side([1], T0), T1)).toBe('upload');
-    expect(decideKey(side([1], T0), side([1, 2], T2), T1)).toBe('download');
+  it('same content → none', () => {
+    expect(decideKey(local({ a: 1, b: 2 }, T1), remote({ b: 2, a: 1 }, 3), NEVER)).toBe('none');
   });
-  it('both changed and differ → conflict, never an automatic overwrite', () => {
-    expect(decideKey(side([1, 2], T2), side([1, 3], T2), T1)).toBe('conflict');
+});
+
+describe('decideKey: after a sync (review findings 1 and 2)', () => {
+  it('only this device changed → upload; only the account changed (new revision) → download', () => {
+    expect(decideKey(local([1, 2], T2), remote([1], 5), synced(T1, 5))).toBe('upload');
+    expect(decideKey(local([1], T0), remote([1, 2], 6), synced(T1, 5))).toBe('download');
   });
-  it('first login with different data on both sides → conflict', () => {
-    expect(decideKey(side([1], T0), side([2], T0), null)).toBe('conflict');
+  it('both changed and differ → conflict', () => {
+    expect(decideKey(local([1, 2], T2), remote([1, 3], 6), synced(T1, 5))).toBe('conflict');
   });
-  it('an unknown change time counts as changed (no guessing)', () => {
-    expect(decideKey(side([1, 2], null), side([1], T0), T1)).toBe('upload');
-    expect(decideKey(side([1, 2], null), side([1, 3], T2), T1)).toBe('conflict');
+  it('a deletion on this device is uploaded, not undone by the next sync', () => {
+    expect(decideKey(local(null, T2), remote([1], 5), synced(T1, 5))).toBe('upload');
+    expect(decideKey(local([], T2), remote([1], 5), synced(T1, 5))).toBe('upload');
+  });
+  it('a deletion on another device removes this copy when this device did not change it', () => {
+    expect(decideKey(local([1], T0), undefined, synced(T1, 5))).toBe('download');
+  });
+  it('deleted here and changed elsewhere → conflict', () => {
+    expect(decideKey(local(null, T2), remote([1, 2], 6), synced(T1, 5))).toBe('conflict');
+  });
+  it('device clocks do not matter: an edit on another device is detected by revision even with an older timestamp', () => {
+    // Device A edited offline at 10:00 and uploaded at 10:10 (revision 7). This device synced at 10:05 (saw revision 6)
+    // and edited at 10:07: both changed, so it is a conflict, not a silent overwrite of A's edit.
+    expect(decideKey(local(['B'], '2026-11-30T10:07:00.000Z'), remote(['A'], 7), synced('2026-11-30T10:05:00.000Z', 6))).toBe('conflict');
+  });
+  it('an unknown local change time counts as changed (no guessing)', () => {
+    expect(decideKey(local([1, 2], null), remote([1], 5), synced(T1, 5))).toBe('upload');
+  });
+  it('neither side looks changed but content differs → conflict', () => {
+    expect(decideKey(local([1], T0), remote([2], 5), synced(T1, 5))).toBe('conflict');
   });
 });
 
 describe('planSync and uploadSummary', () => {
-  const local = Object.fromEntries(SYNC_KEYS.map((k) => [k, side(null, null)])) as Record<SyncKey, SyncSide>;
-  local.journal = side([{ id: 'a' }, { id: 'b' }], T1);
-  local.profile = side({ id: 'p' }, T1);
-  it('decides every sync key', () => {
-    const plan = planSync(local, {}, {});
+  const all = Object.fromEntries(SYNC_KEYS.map((k) => [k, local(null)])) as Record<SyncKey, LocalSide>;
+  all.journal = local([{ id: 'a' }, { id: 'b' }], T1);
+  all.profile = local({ id: 'p' }, T1);
+  all.plan_snapshots = local([{ id: 's' }], T1);
+  it('decides every key; plan snapshots are skipped without the sensitive-data consent (review finding 8)', () => {
+    const plan = planSync(all, {}, {}, false);
     expect(plan.map((d) => d.key)).toEqual([...SYNC_KEYS]);
     expect(plan.find((d) => d.key === 'journal')!.action).toBe('upload');
-    expect(plan.find((d) => d.key === 'materials')!.action).toBe('none');
+    expect(plan.find((d) => d.key === 'plan_snapshots')!.action).toBe('skip');
+    expect(planSync(all, {}, {}, true).find((d) => d.key === 'plan_snapshots')!.action).toBe('upload');
+    expect(SENSITIVE_SYNC_KEYS).toContain('plan_snapshots');
   });
-  it('lists only keys with data, with counts', () => {
-    expect(uploadSummary(local)).toEqual([{ key: 'profile', count: 1 }, { key: 'journal', count: 2 }]);
+  it('lists only keys that would be copied, with counts', () => {
+    expect(uploadSummary(all, false)).toEqual([{ key: 'profile', count: 1 }, { key: 'journal', count: 2 }]);
+    expect(uploadSummary(all, true)).toContainEqual({ key: 'plan_snapshots', count: 1 });
   });
   it('does not sync simulated grants or Connect demo data', () => {
     expect(SYNC_KEYS as readonly string[]).not.toContain('grants');
@@ -79,8 +117,8 @@ describe('sensitive profile fields', () => {
   });
 
   it('a download keeps the local sensitive fields of the same profile', () => {
-    const remote = { ...(profileForUpload(profile, false) as object), display_name: 'Me (edited)' } as StudentProfile;
-    const merged = mergeDownloadedProfile(remote, profile) as unknown as Record<string, unknown>;
+    const fromCloud = { ...(profileForUpload(profile, false) as object), display_name: 'Me (edited)' } as StudentProfile;
+    const merged = mergeDownloadedProfile(fromCloud, profile) as unknown as Record<string, unknown>;
     expect(merged.display_name).toBe('Me (edited)');
     expect(merged.birth_date).toBe('2010-05-01');
     expect(merged.statuses).toEqual(['low_income']);

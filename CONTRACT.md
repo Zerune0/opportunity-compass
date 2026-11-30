@@ -815,16 +815,19 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 
 | 表 | 内容 | 谁能读写 |
 |---|---|---|
-| `accounts` | `id`（= 登录用户）、`age_band`（数据库约束只接受 `13_17` / `18_plus`）、`roles`（默认 `student`） | 本人读；只能为自己建、只能是 student；本人只能改 `age_band`，角色由 admin 用服务端密钥改 |
-| `consents` | `ConsentRecord` + `account_id`；撤回 = 填 `withdrawn_on`，不删旧记录 | 本人 |
-| `student_store` | 每行 = 一个同步键的整份数据（`account_id`、`key`、`data` jsonb、`updated_at`）；`key` 只能是 `SYNC_KEYS` | 本人 |
-| 函数 `delete_my_account()` | 删除登录用户，上面三张表级联删除 | 本人 |
+| `accounts` | `id`（= 登录用户）、`age_band`（数据库约束只接受 `13_17` / `18_plus`）、`roles`（默认 `student`） | 本人只读；**只能通过 `create_my_account()` 建立**；本人不能改角色和年龄段（13–17 岁不能把自己改成成年），由 admin 用服务端密钥改 |
+| `consents` | `ConsentRecord` + `account_id`；`accepted_on` 由数据库填（不能倒填）；撤回 = 填 `withdrawn_on`（只能改这一列、只能改一次、日期由数据库填），不删旧记录 | 本人 |
+| `student_store` | 每行 = 一个同步键的整份数据（`account_id`、`key`、`data` jsonb、`revision`、`updated_at`）；`revision` 由数据库每次写入从全局序列取号，`updated_at` 也由数据库填；`key` 只能是 `SYNC_KEYS` | 本人 |
+| 函数 `create_my_account(age_band, terms_version, privacy_version)` | 一次事务里建账号并写入条款与隐私政策的同意 | 本人 |
+| 函数 `delete_my_account()` | 删除登录用户，上面三张表级联删除；未满 13 岁时用它删除刚建的登录记录 | 本人 |
 | 以后：`outcomes`（L6）、`connect_*`（C5）、`organizer_*`（C6） | 见各任务 | 按各自规则；组内少于 10 人的汇总不返回 |
 
 - **同步单位是存储键**（`lib/sync/plan.ts` 的 `SYNC_KEYS`：`profile`、`saved_opportunity_ids`、`journal`、`materials`、`plan_snapshots`、`view_preference`）。模拟的主办方支持（`grants`）和 Connect 本地示例不上传。
-- **同步规则**（纯函数、有测试）：`lib/store.ts` 的 `writeJSON` 写同步键时记下本机修改时间（存在 `sync_meta`，不进备份文件；同步程序写回本机时传 `{ track: false }`）。按键比较：只有一边改过就用那一边；两边都改过且内容不同 = 冲突，由学生选保留哪一份，不自动覆盖；修改时间未知按「改过」处理。第一次同步前把要上传的内容列给学生确认。
-- **敏感字段**（`birth_date`、`statuses`、`transport.note`）只有学生给了 `sync_sensitive` 同意才上传（`lib/sync/sensitive.ts`）；下载时本机已有的这些字段保留不动。
-- **年龄**：注册只问出生年月，`lib/auth/age.ts` 的 `ageBandFrom` 算年龄段（出生当月按「还没过生日」算）；不保存出生年月；13 岁以下不能建账号，可以继续不登录使用。
+- **同步规则**（纯函数、有测试）：`lib/store.ts` 的 `writeJSON` / `removeKey` 写同步键时记下本机修改时间（存在 `sync_meta`，不进备份文件；同步程序写回本机时传 `{ track: false }`）。判断改过没有时**不比较不同设备的时钟**：本机 = 本机修改时间晚于本机上次同步时间；云端 = 当前 `revision` 与本机上次见到的不同（包括被删掉）。只有一边改过就用那一边（**删除也会同步**）；两边都改过且内容不同 = 冲突，由学生选保留哪一份，不自动覆盖；修改时间未知按「改过」处理。
+- **同步记录绑定账号**（`sync_meta.account_id`）：这台设备从没和当前账号同步过时，必须先让学生选「本机数据是我的，并进账号」或「本机只用账号里的数据」（`bindAccount`），防止公用电脑上前一个人的数据进到下一个人的账号；退出时可以选「同时从本机清除这个账号的数据」。
+- **敏感字段**（`birth_date`、`statuses`、`transport.note`）只有学生给了 `sync_sensitive` 同意才上传（`lib/sync/sensitive.ts`）；下载时本机已有的这些字段保留不动。**规划快照**（`plan_snapshots`）里的说明会写出由身份、年龄推出的结论，也只在同意后同步（`SENSITIVE_SYNC_KEYS`）。
+- **条款版本**：加载账号时检查是否同意了当前版本的条款和隐私政策；没有（注册中途失败，或条款更新）就要求补签，补签前不同步。
+- **年龄**：注册只问出生年月，`lib/auth/age.ts` 的 `ageBandFrom` 算年龄段（出生当月按「还没过生日」算）；不保存出生年月；13 岁以下不能建账号（删除刚建的登录记录，本机记下不再显示注册表单），可以继续不登录使用。
 - **条款**：`/legal/terms`、`/legal/privacy` 是草稿（`lib/auth/legal.ts` 的 `LEGAL_IS_DRAFT`），**审阅前不对学生开放账号**。
 - **删除账号**：`/account` 调 `delete_my_account()`，本机数据保留；导出仍用 `/data` 的备份文件。
 
@@ -971,3 +974,4 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 2026-11-19（issue 70）：**`explainMatch` 的 format 理由不再把「附近交通可靠」当成能去外州 / 外国的线下或混合机会**：学生档案的州（或国家）与机会地点的州（或国家）都已知且不同时——有未化解的交通障碍（如需自费差旅）→ false；交通障碍都已被批准的支持化解，或主办方写明不需要自费差旅 → true；其余 → null。任一方没写州时行为不变。`analyzeReachability` 不变（它在「是否自费差旅」未写明时本来就不给 true）。
 - 2026-11-30（上线版 L1）：**新增「⑧ 上线版契约」**（全部向后兼容）：`lib/types.ts` 末尾新增 `AgeBand`、`AccountRole`、`ConsentRecord`、`Account`、`OpportunityStatus`、`IntakeFieldState`、`IntakeDraft`、`OrganizerImportRow`、`OutcomeStage`、`OutcomeRecord` 及取值常量；`lib/data.ts` 新增 `isDemoMode`、`filterCatalogForMode`，`catalogOpportunities` / `findCatalogOpportunity` 新增可选参数 `{ demo }`，正式模式（`NEXT_PUBLIC_DEMO_MODE=0`）下不返回示例机会，没设置时按演示模式，现有行为不变；Map 页一键示例入口只在演示模式出现。目录归属、分支规则（一项任务一个分支，PR 由 Zerune0 合并）、数据约定同步更新；后端表结构为草案，等用户确认选型。
 - 2026-11-30（上线版 L2）：**后端选型 Supabase**（用户确认）。新增 `supabase/migrations/0001_accounts_and_student_store.sql`（`accounts`、`consents`、`student_store` + RLS + `delete_my_account()`）、`lib/auth/`（`supabase.ts`、`age.ts`、`legal.ts`）、`lib/sync/`（`plan.ts`、`sensitive.ts`、`client.ts`）、`/account`、`/legal/terms`、`/legal/privacy`（草稿）、`.env.example`、`docs/backend-setup.md`。`lib/store.ts`：新增存储键 `sync_meta`、`loadSyncMeta` / `saveSyncMeta`、`TRACKED_SYNC_KEYS`；`writeJSON` / `removeKey` 新增可选参数 `{ track }`（向后兼容）。「⑧」里的后端草案按实际实现改写：学生数据按存储键存在一张表里，不再按实体分表。没配置 Supabase 变量时网站行为不变。
+- 2026-11-30（上线版 L2，按审查修订，同一分支）：同步改用数据库发的 `revision` 判断云端改动（不比较设备时钟）；本机删除会同步；同步记录绑定账号，换账号必须先选择合并或替换，退出可清除本机数据；规划快照只在敏感数据同意后同步；建账号改为 `create_my_account()` 一次事务完成，缺当前版本同意时要求补签；同意记录只能撤回、日期由数据库填；本人不能改年龄段和角色；未满 13 岁删除刚建的登录记录并在本机记住提示。迁移文件尚未在任何环境运行过，直接修订 `0001`。
