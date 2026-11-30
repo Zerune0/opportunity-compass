@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import type { EvidenceItem, StudentProfile, ViewPreference } from "@/lib/types";
 import { EvidenceCard } from "./EvidenceCard";
 import type { LinkContext } from "./evidence-shared";
@@ -19,13 +21,14 @@ type Props = {
  * slots. Both use the same EvidenceCard (same controls and handlers).
  */
 export function SavedEvidence({ profile, ctx, view, onChange, onDelete }: Props) {
+  const { t, locale } = useTranslation();
   const empty = profile !== undefined && !profile?.evidence.length;
   return (
-    <section id="saved-evidence" className="rpg-stack" aria-label="Saved evidence">
-      <h2>Saved evidence</h2>
+    <section lang={locale} id="saved-evidence" className="rpg-stack" aria-label={t("Saved evidence")}>
+      <h2>{t("Saved evidence")}</h2>
       {empty && (
         <p>
-          No evidence saved yet. The Adventure / Classic view changes how this list looks once you save an item.
+          {t("No evidence saved yet. The Adventure / Classic view changes how this list looks once you save an item.")}
         </p>
       )}
       {Boolean(profile?.evidence.length) && (

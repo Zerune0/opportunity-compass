@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
 import Link from "next/link";
 import { useState } from "react";
 import { catalogOpportunities, sampleProfiles } from "@/lib/data";
@@ -27,6 +28,7 @@ export function demoMapProfile(): StudentProfile | null {
  * Only offered when no profile is loaded, so it never replaces a profile the student made.
  */
 export function LoadSampleAndOpenMap({ opportunityId = demoMapOpportunityId }: { opportunityId?: string }) {
+  const { t, label, locale } = useTranslation();
   const [error, setError] = useState<string>();
   const sample = demoMapProfile();
   if (!sample) return null;
@@ -39,47 +41,48 @@ export function LoadSampleAndOpenMap({ opportunityId = demoMapOpportunityId }: {
     window.location.assign(mapHref(opportunityId));
   }
   return (
-    <div className="rpg-stack">
+    <div className="rpg-stack" lang={locale}>
       <button type="button" className="rpg-button rpg-button--primary" onClick={start}>
-        Load {sample.display_name} and show the map
+        {t("Load {name} and show the map", { name: sample.display_name })}
       </button>
       <p className="rpg-small rpg-muted">
-        Sample: a fictional student, labelled Sample. You can switch or clear it in the Skill Passport.
+        {t("Sample: a fictional student, labelled Sample. You can switch or clear it in the Skill Passport.")}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{label(error)}</p>}
     </div>
   );
 }
 
 /** The map page without a chosen opportunity: a demo entry point and a list of opportunities to map. */
 export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; profileName?: string }) {
+  const { t, locale } = useTranslation();
   const catalog = catalogOpportunities();
   const demo = catalog.find((o) => o.id === demoMapOpportunityId);
   return (
-    <div className="rpg-stack rpg-stack--loose">
+    <div className="rpg-stack rpg-stack--loose" lang={locale}>
       <header className="rpg-head crt">
-        <h1>Adventure Map</h1>
-        <p>Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.</p>
+        <h1>{t("Adventure Map")}</h1>
+        <p>{t("Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.")}</p>
       </header>
       {/* Demo mode only: in production mode the sample opportunity is not in the catalog (lib/data isDemoMode). */}
       {demo && <section className="rpg-card rpg-stack" aria-labelledby="map-demo-title">
-        <h2 id="map-demo-title">See a sample map</h2>
+        <h2 id="map-demo-title">{t("See a sample map")}</h2>
         {hasProfile ? (
           <>
-            <p>Using your current profile{profileName ? ` (${profileName})` : ""}.</p>
+            <p>{t("Using your current profile{name}.", { name: profileName ? ` (${profileName})` : "" })}</p>
             <Link className="rpg-button rpg-button--primary" href={mapHref(demo.id)}>
-              Open the map for {demo.title}
+              {t("Open the map for {title}", { title: demo.title })}
             </Link>
           </>
         ) : (
           <>
-            <p>No profile is loaded in this browser yet. This opens the map for {demo.title}.</p>
+            <p>{t("No profile is loaded in this browser yet. This opens the map for {title}.", { title: demo.title })}</p>
             <LoadSampleAndOpenMap />
           </>
         )}
       </section>}
       <section className="rpg-stack" aria-labelledby="map-pick-title">
-        <h2 id="map-pick-title">{demo ? "Or choose any opportunity" : "Choose an opportunity"}</h2>
+        <h2 id="map-pick-title">{demo ? t("Or choose any opportunity") : t("Choose an opportunity")}</h2>
         <ul className="rpg-list">
           {catalog.map((o) => (
             <li key={o.id}>

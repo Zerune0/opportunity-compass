@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useState, type FormEvent } from "react";
 import { RpgButton } from "@/components/rpg";
 import { updateEvidence } from "@/lib/store";
@@ -16,6 +18,7 @@ type Props = {
 };
 
 export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
+  const { t, label: uiLabel, locale } = useTranslation();
   const [error, setError] = useState("");
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -46,24 +49,24 @@ export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
   }
 
   return (
-    <form id={id} className="rpg-stack rpg-evidence-form" onSubmit={submit} aria-label={`Edit evidence: ${item.title}`}>
-      <label>Title <input name="title" required defaultValue={item.title} /></label>
-      <label>Type <select name="kind" defaultValue={item.kind}>
-        {kinds.map((kind) => <option key={kind} value={kind}>{kindLabel(kind)}</option>)}
+    <form lang={locale} id={id} className="rpg-stack rpg-evidence-form" onSubmit={submit} aria-label={t("Edit evidence: {title}", { title: item.title })}>
+      <label>{t("Title")} <input name="title" required defaultValue={item.title} /></label>
+      <label>{t("Type")} <select name="kind" defaultValue={item.kind}>
+        {kinds.map((kind) => <option key={kind} value={kind}>{uiLabel(kindLabel(kind))}</option>)}
       </select></label>
-      <label>Skills, separated by commas <input name="skills" defaultValue={item.skills.join(", ")} /></label>
-      <label>Status <select name="status" defaultValue={item.status}>
-        {studentStatuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
-        {item.status === "reviewed" && <option value="reviewed">{statusLabels.reviewed} (keep as is)</option>}
+      <label>{t("Skills, separated by commas")} <input name="skills" defaultValue={item.skills.join(", ")} /></label>
+      <label>{t("Status")} <select name="status" defaultValue={item.status}>
+        {studentStatuses.map((status) => <option key={status} value={status}>{uiLabel(statusLabels[status])}</option>)}
+        {item.status === "reviewed" && <option value="reviewed">{t("{status} (keep as is)", { status: uiLabel(statusLabels.reviewed) })}</option>}
       </select></label>
       <StatusHelp />
-      <label>Link <input name="url" type="url" defaultValue={item.url ?? ""} /></label>
-      <label>Description <textarea name="description" defaultValue={item.description ?? ""} /></label>
+      <label>{t("Link")} <input name="url" type="url" defaultValue={item.url ?? ""} /></label>
+      <label>{t("Description")} <textarea name="description" defaultValue={item.description ?? ""} /></label>
       <div className="rpg-row">
-        <RpgButton type="submit">Save changes</RpgButton>
-        <RpgButton type="button" variant="secondary" onClick={onCancel}>Cancel</RpgButton>
+        <RpgButton type="submit">{t("Save changes")}</RpgButton>
+        <RpgButton type="button" variant="secondary" onClick={onCancel}>{t("Cancel")}</RpgButton>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{uiLabel(error)}</p>}
     </form>
   );
 }
