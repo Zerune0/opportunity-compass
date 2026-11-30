@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "./translation";
 import { useId, useRef, type ReactNode } from "react";
 
 /**
@@ -18,6 +19,7 @@ export function DetailDialog({ label, title, subject, triggerClassName = "rpg-li
   printCopy?: boolean;
   children: ReactNode;
 }) {
+  const { t, locale } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   return (
@@ -37,8 +39,8 @@ export function DetailDialog({ label, title, subject, triggerClassName = "rpg-li
         <div className="rpg-dialog__card">
           <h2 id={titleId} className="rpg-dialog__title">{title}</h2>
           <div className="rpg-dialog__body">{children}</div>
-          <button type="button" className="rpg-button rpg-button--secondary" onClick={() => ref.current?.close()}>
-            Close
+          <button lang={locale} type="button" className="rpg-button rpg-button--secondary" onClick={() => ref.current?.close()}>
+            {t("Close")}
           </button>
         </div>
       </dialog>
