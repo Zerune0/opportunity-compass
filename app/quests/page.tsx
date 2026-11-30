@@ -76,7 +76,7 @@ export default function QuestBoard() {
         setNotice("Your browser could not save this change. Check storage settings and try again."); }
     return <div className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
  <h1>Quest Board</h1><p>Explore official opportunities. Unknown details need confirmation with the organizer. Reachability does not guarantee admission.</p>
- <nav className="rpg-toolbar" aria-label="Browse by category">
+ <nav className="rpg-row" aria-label="Browse by category">
  <button type="button" className="rpg-button rpg-button--secondary" aria-pressed={!filters.category} onClick={() => update("category", "")}>All types</button>
  {Object.entries(categories).map(([value, label]) => <button key={value} type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.category === value} onClick={() => update("category", value)}>{label}</button>)}
  </nav>
