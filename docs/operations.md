@@ -7,7 +7,7 @@
 | 项目 | 现在的状态 | 正式开放给学生前要做的 |
 | --- | --- | --- |
 | 安全响应头 | 已加（`lib/security/headers.ts`），每个页面都有 | 上线后用 securityheaders.com 扫一次线上地址，目标 A |
-| 依赖更新 | `.github/dependabot.yml` 每周检查一次 | 在 GitHub「Settings → Code security」打开 Dependabot security updates |
+| 依赖更新 | `.github/dependabot.yml` 每周检查一次。**不要直接合并 Dependabot 的 PR**：仓库贡献者只能是团队 4 人。审核通过后，由团队成员在自己的分支上做同样的版本修改（`package.json` + 重新生成 `package-lock.json`）并以自己的身份提交，开新 PR 合并，再关闭机器人的 PR | 在 GitHub「Settings → Code security」打开 Dependabot security updates |
 | 错误页面 | `app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`：出错时告诉学生数据还在，并提供备份入口 | — |
 | 错误监控 | 代码已接好（Sentry，用户 2026-11-30 选定），**没设 `NEXT_PUBLIC_SENTRY_DSN` 时完全不启用**。Sentry 项目（组织 opportunity-compass，项目 javascript，美国存储）已建好，隐私开关和位置清除规则已设置并实测 | 按下文「接入 Sentry」设置 |
 | 数据库备份 | 测试项目是免费版：**没有自动备份** | 升级 Pro（每日备份，保留 7 天）；要保留 30 天需另选方案，见下文 |

@@ -1,5 +1,7 @@
 # Dependency updates (launch task L4). Add a github-actions entry once .github/workflows exists (L5). Security updates also need "Dependabot security updates"
 # switched on in GitHub: Settings → Code security. Pull requests still go through review and are merged by Zerune0.
+# Do NOT merge Dependabot pull requests directly: the repository contributors must be the four team members only.
+# Review them, then re-create the change as a commit by a team member (see docs/operations.md) and close the bot PR.
 version: 2
 updates:
   - package-ecosystem: npm
