@@ -8,10 +8,13 @@ import type { BarrierSummary } from "@/lib/joint/barrier-report";
  * 口径见 lib/joint/barrier-report.ts 的文件头；全部是示例 / 模拟数据。
  */
 
-/** 可能比窄屏宽的表格外层：横向滚动（与 what-if.tsx 相同做法），标签含场景标题以保证唯一。 */
+/**
+ * 可能比窄屏宽的表格外层：横向滚动（与 what-if.tsx 相同做法），标签含场景标题以保证唯一。
+ * `relative`：表格里读屏用的 sr-only 文字是绝对定位，没有定位祖先时会跑出滚动框、把整页撑宽（L5 版面测试发现）。
+ */
 export function ScrollTable({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={`${label} (scrolls horizontally)`}>
+    <div className="relative max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={`${label} (scrolls horizontally)`}>
       {children}
     </div>
   );

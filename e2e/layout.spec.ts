@@ -62,24 +62,7 @@ const MAX_RATIO = 4;
  * They are reported as `known-issue` annotations in the test report instead of failing the run, so every other check
  * still guards the layout. Remove an entry once the fix lands; a new problem anywhere else still fails.
  */
-const KNOWN_ISSUES: { match: RegExp; why: string }[] = [
-  {
-    // documentElement.scrollWidth is 717 at 390px; the widest element reported is the "Eligibility (pairs)"
-    // table (`table.min-w-[44rem]`, right edge 729px) in app/organizer/barriers/detail-tables.tsx: check whether that table
-    // sits inside ScrollTable. Likely cause (to confirm by the owner): the visually hidden
-    // <span class="sr-only">not applicable</span> in NotApplicable() is position:absolute with no positioned ancestor,
-    // so it is laid out outside the overflow-x-auto wrapper. Likely fix: add `relative` to the ScrollTable wrapper.
-    // Matched narrowly (exact widths) so any other or larger overflow on this page still fails.
-    match: /^Horizontal overflow on \/organizer\/barriers · .* · 390px · [^:]*: scrollWidth 717 > viewport 390\./,
-    why: "/organizer/barriers at 390px: the Eligibility (pairs) table makes the page 717px wide (app/organizer/barriers/detail-tables.tsx)",
-  },
-  {
-    // Classic Quest Board, "Format unknown; Format unknown — confirm with the organizer" wraps to 7 lines in a narrow
-    // column next to one-line cells. The format label is also repeated (app/quests/quest-labels.ts formats + location).
-    match: /^Long table cell on \/quests · .* · 1280px · classic view: .*Format unknown; Format unknown/,
-    why: "Quest Board classic table: repeated 'Format unknown' text runs to 7 lines (app/quests/quest-labels.ts)",
-  },
-];
+const KNOWN_ISSUES: { match: RegExp; why: string }[] = [];
 
 type TableProblem ={ lines: number; shortLines: number; ratio: number; longText: string; shortText: string; header: string };
 

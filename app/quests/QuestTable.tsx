@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { OverallEligibility, Opportunity } from "../../lib/types";
 import { localRecordTag, sourceLabelFor } from "../../lib/sample-origin";
 import type { BoardExplanations } from "./board-model";
-import { categories, deadlineText, durationText, feeText, formats, hoursText, locationText, showsOfficialLink, verifiedLabel } from "./quest-labels";
+import { categories, deadlineText, durationText, feeText, formatAndLocationText, hoursText, showsOfficialLink, verifiedLabel } from "./quest-labels";
 import { sourceLabels } from "./use-quest-context";
 import { VerificationAge } from "./verification-age-badge";
 import { verificationAge } from "./verification-age";
@@ -51,7 +51,7 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
                     {o.source_tier === "user_posted" ? <p className="rpg-tag rpg-tag--warning">{localRecordTag(o)}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">Sample opportunity</p>}
                 </th>
                 <td data-label="Type">{categories[o.category]}</td>
-                <td data-label="Format & location">{formats[o.location.format]}; {locationText(o)}</td>
+                <td data-label="Format & location">{formatAndLocationText(o)}</td>
                 <td data-label="Deadline">{deadlineText(o)}</td>
                 <td data-label="Fee">{feeText(o)}</td>
                 <td data-label="Weekly hours">{hoursText(o)}; {durationText(o)}</td>
