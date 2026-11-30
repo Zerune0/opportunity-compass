@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bungee, Chivo, Silkscreen } from "next/font/google";
 import Link from "next/link";
 import { SiteNav } from "@/components/rpg";
+import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,6 +40,7 @@ export default function RootLayout({
           </nav>
         </header>
         <main className="shell-main">{children}</main>
+        <MonitoringStart />
       </body>
     </html>
   );

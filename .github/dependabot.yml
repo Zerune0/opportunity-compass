@@ -1,0 +1,28 @@
+# Dependency updates (launch task L4). Add a github-actions entry once .github/workflows exists (L5). Security updates also need "Dependabot security updates"
+# switched on in GitHub: Settings → Code security. Pull requests still go through review and are merged by Zerune0.
+# Do NOT merge Dependabot pull requests directly: the repository contributors must be the four team members only.
+# Review them, then re-create the change as a commit by a team member (see docs/operations.md) and close the bot PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    # Wait until a release has been out for a while before proposing it (brand-new releases are where most
+    # broken or compromised versions are caught). Applies to version updates only; security updates still come at once.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 7
+    ignore:
+      # TypeScript 7 ships without a compiler API: typescript-eslint (used by eslint-config-next) refuses it, `next build`
+      # type checking fails, and lib/fairness.test.ts reads source files through that API. Remove this once
+      # eslint-config-next supports TypeScript 7 (reviewed 2026-11-30, Dependabot PR #95 closed).
+      - dependency-name: typescript
+        versions: [">=7"]

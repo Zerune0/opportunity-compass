@@ -809,30 +809,40 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 示例**档案**（Maya 等）两种模式都保留，作为「先试一试」的入口，界面照常标 Sample。
 - **切换模式时清掉构建缓存**：本地只改这个变量再 `npm run build`，可能复用上一次构建的缓存，出现「页面一半是演示模式、一半是正式模式」（L1 实测遇到过）。本地切换前先 `rm -rf .next`；Vercel 上改了这个变量后，用 Redeploy 并**取消勾选「Use existing Build Cache」**。
 
-### 后端表结构草案（L2，等用户确认选型后落地）
+### 后端（L2，2026-11-30 用户确认用 Supabase）
 
-建议 Supabase（登录 + Postgres + 行级权限 RLS）。下面是表和权限的草案，字段以 `lib/types.ts` 为准；每张表都开 RLS。
+迁移文件在 `supabase/migrations/`（主导；Connect 和主办方的迁移由 Charles 写，以 `connect_` / `organizer_` 开头），开通步骤见 `docs/backend-setup.md`。**只有配置了 `NEXT_PUBLIC_SUPABASE_URL` 和 `NEXT_PUBLIC_SUPABASE_ANON_KEY` 才启用账号**（`lib/auth/supabase.ts` 的 `cloudConfigured()`）；没配置时没有登录入口，网站行为不变。每张表都开 RLS。
 
 | 表 | 内容 | 谁能读写 |
 |---|---|---|
-| `accounts` | `Account`（id 来自登录服务） | 本人；`admin` 可读角色 |
-| `consents` | `ConsentRecord` + `account_id` | 本人 |
-| `profiles` | `StudentProfile`（`birth_date`、`statuses` 等敏感字段见下） | 本人 |
-| `evidence`、`journal_entries`、`materials`、`plan_snapshots`、`saved_opportunities`、`grants` | 与 `lib/store.ts` 现有存储键一一对应，每行带 `account_id`、`updated_at` | 本人；`grants` 由主办方写入、学生只读（C6） |
-| `outcomes` | `OutcomeRecord` + `account_id` | 本人；匿名汇总视图只给 `organizer`，且组内少于 10 人不返回 |
-| `connect_*` | 发布者、任务、邀请、举报、审核记录（C5 起草，迁移文件以 `connect_` 开头） | 按 C5 的规则 |
-| `organizer_*` | 主办方保存的**汇总结果**（不是逐行名单，C6） | 该主办方 |
+| `accounts` | `id`（= 登录用户）、`age_band`（数据库约束只接受 `13_17` / `18_plus`）、`roles`（默认 `student`） | 本人只读；**只能通过 `create_my_account()` 建立**；本人不能改角色和年龄段（13–17 岁不能把自己改成成年），由 admin 用服务端密钥改 |
+| `consents` | `ConsentRecord` + `account_id`；`accepted_on` 由数据库填（不能倒填）；撤回 = 填 `withdrawn_on`（只能改这一列、只能改一次、日期由数据库填），不删旧记录 | 本人 |
+| `student_store` | 每行 = 一个同步键的整份数据（`account_id`、`key`、`data` jsonb、`revision`、`updated_at`）；`revision` 由数据库每次写入从全局序列取号，`updated_at` 也由数据库填；`key` 只能是 `SYNC_KEYS` | 本人 |
+| 函数 `create_my_account(age_band, terms_version, privacy_version)` | 一次事务里建账号并写入条款与隐私政策的同意 | 本人 |
+| 函数 `delete_my_account()` | 删除登录用户，上面三张表级联删除；未满 13 岁时用它删除刚建的登录记录 | 本人 |
+| 以后：`outcomes`（L6）、`connect_*`（C5）、`organizer_*`（C6） | 见各任务 | 按各自规则；组内少于 10 人的汇总不返回 |
 
-- **不登录也能在本机使用全部学生功能**，和现在一样存 localStorage；登录只是多了云端同步。
-- **敏感字段**（`birth_date`、`statuses`、交通备注）只有在学生给了 `sync_sensitive` 同意后才同步，否则只留在本机。
-- **同步规则**（`lib/sync/`，纯函数、有测试）：每条记录带 `updated_at`，按记录合并，同一条记录以最后修改为准，冲突时在界面上提示；第一次登录时把本机数据（或 `/data` 备份文件）列给学生确认后再上传。
-- **删除账号**：立即删除所有带该 `account_id` 的行；数据库备份 30 天内过期。导出文件与现有 `/data` 备份格式兼容。
+- **同步单位是存储键**（`lib/sync/plan.ts` 的 `SYNC_KEYS`：`profile`、`saved_opportunity_ids`、`journal`、`materials`、`plan_snapshots`、`view_preference`）。模拟的主办方支持（`grants`）和 Connect 本地示例不上传。
+- **同步规则**（纯函数、有测试）：`lib/store.ts` 的 `writeJSON` / `removeKey` 写同步键时记下本机修改时间（存在 `sync_meta`，不进备份文件；同步程序写回本机时传 `{ track: false }`）。判断改过没有时**不比较不同设备的时钟**：本机 = 本机修改时间晚于本机上次同步时间；云端 = 当前 `revision` 与本机上次见到的不同（包括被删掉）。只有一边改过就用那一边（**删除也会同步**）；两边都改过且内容不同 = 冲突，由学生选保留哪一份，不自动覆盖；修改时间未知按「改过」处理。**上传是有条件的写**：只有云端仍是本机刚读到（或冲突显示时）的 `revision` 才写入，否则当作冲突，两台设备同时上传不会互相覆盖。
+- **同步记录绑定账号**（`sync_meta.account_id`）：这台设备从没和当前账号同步过时，必须先让学生选「本机数据是我的，并进账号」或「本机只用账号里的数据」（`bindAccount`），防止公用电脑上前一个人的数据进到下一个人的账号；退出时可以选「同时从本机清除数据」：先同步一次，仍有没进账号的改动时列出来让学生确认，再清除本站在这个浏览器存的全部数据。
+- **敏感字段**（`birth_date`、`statuses`、`transport.note`）只有学生给了 `sync_sensitive` 同意才上传（`lib/sync/sensitive.ts`）；下载时本机已有的这些字段保留不动。**规划快照**（`plan_snapshots`）里的说明会写出由身份、年龄推出的结论，也只在同意后同步（`SENSITIVE_SYNC_KEYS`）。
+- **条款版本**：加载账号时检查是否同意了当前版本的条款和隐私政策；没有（注册中途失败，或条款更新）就要求补签，补签前不同步。
+- **年龄**：注册只问出生年月，`lib/auth/age.ts` 的 `ageBandFrom` 算年龄段（出生当月按「还没过生日」算）；不保存出生年月；13 岁以下不能建账号（删除刚建的登录记录，本机记下 24 小时内不再显示注册表单，过期后公用电脑上的下一个人可以注册），可以继续不登录使用。
+- **条款**：`/legal/terms`、`/legal/privacy` 是草稿（`lib/auth/legal.ts` 的 `LEGAL_IS_DRAFT`），**审阅前不对学生开放账号**。
+- **删除账号**：`/account` 调 `delete_my_account()`，本机数据保留；导出仍用 `/data` 的备份文件。
 
 ### 判断逻辑不变
 
 后端只负责存取数据。资格判断、可达性、路线、差距、匹配理由、联合求解和验证仍然都是 `lib/` 下的纯函数，客户端和服务端算出的结果相同；AI 只可用于起草机会信息（A1，须人工逐项确认）和改写说明文字，不参与任何判断。
 
 ---
+
+### 安全响应头（L4）
+- 所有页面的响应头由 `lib/security/headers.ts` 生成（纯函数、有测试），`next.config.ts` 引用；主导负责。
+- 内容安全策略（CSP）默认只允许本站：**不要加载外部脚本、样式、字体或图片**（字体用 `next/font`，构建时存到本站）。唯一的外部连接是 Supabase（只在设置了变量时放行）。
+- 确实要接外部服务（例如错误监控）时，先改 `lib/security/headers.ts` 并补测试，否则会被浏览器挡住。
+- 网站不能被别的站点嵌入（`frame-ancestors 'none'`），也不使用摄像头、麦克风、定位。
+- 错误监控（Sentry）只在设置了 `NEXT_PUBLIC_SENTRY_DSN` 的正式构建里启用，上报前经过 `lib/monitoring/scrub.ts`。**不要**在代码里调用 Sentry 时附带学生数据（`setUser`、`setExtra`、`setContext`、面包屑都不用）；需要上报就调用 `reportError(error)`。
 
 ## 变更记录
 
@@ -970,3 +980,7 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 2026-11-19：**截止当天不再判为可达 / 来得及（行为变化）**：`analyzeReachability` 在 today 等于截止日时原来按「剩 1 天」算，必需准备 ≤ 每周小时 / 7 时可能为 `reachable: true`；现在为 `null`，`missing_info` 新增 `opportunity.deadline.closing_time`，`summary` 为截止当天的那句提醒（「今天做不完」的未化解时间障碍照旧为 false；截止已过与截止前一天及更早的行为不变；approved 的 grant 不能把它变成 true）。`planAcrossOpportunities` 截止当天的条目 `feasible_alone` 原来可能为 true / false，现在为 `null`，`note` 与 `warnings` 加同一句提醒。`explainMatch`（time 理由为 null，截止当天不再说「放得下」）、`analyzeGaps`（一条 `unknown_info:opportunity.deadline.closing_time`）、Quest 页面的「向主办方提问」与 Journal 的缺失信息说明都给新路径加了可读文字。`scenarioReadinessProblems`（`lib/joint/scenario-template.ts`）的演示窗口检查随之把截止日落在窗口最后一天也算作「在窗口里」。类型不变；真实数据（4 档案 × 13 机会，today = 2026-11-19）没有截止日为当天的机会，结果不变。
 - 2026-11-19（issue 70）：**`explainMatch` 的 format 理由不再把「附近交通可靠」当成能去外州 / 外国的线下或混合机会**：学生档案的州（或国家）与机会地点的州（或国家）都已知且不同时——有未化解的交通障碍（如需自费差旅）→ false；交通障碍都已被批准的支持化解，或主办方写明不需要自费差旅 → true；其余 → null。任一方没写州时行为不变。`analyzeReachability` 不变（它在「是否自费差旅」未写明时本来就不给 true）。
 - 2026-11-30（上线版 L1）：**新增「⑧ 上线版契约」**（全部向后兼容）：`lib/types.ts` 末尾新增 `AgeBand`、`AccountRole`、`ConsentRecord`、`Account`、`OpportunityStatus`、`IntakeFieldState`、`IntakeDraft`、`OrganizerImportRow`、`OutcomeStage`、`OutcomeRecord` 及取值常量；`lib/data.ts` 新增 `isDemoMode`、`filterCatalogForMode`，`catalogOpportunities` / `findCatalogOpportunity` 新增可选参数 `{ demo }`，正式模式（`NEXT_PUBLIC_DEMO_MODE=0`）下不返回示例机会，没设置时按演示模式，现有行为不变；Map 页一键示例入口只在演示模式出现。目录归属、分支规则（一项任务一个分支，PR 由 Zerune0 合并）、数据约定同步更新；后端表结构为草案，等用户确认选型。
+- 2026-11-30（上线版 L2）：**后端选型 Supabase**（用户确认）。新增 `supabase/migrations/0001_accounts_and_student_store.sql`（`accounts`、`consents`、`student_store` + RLS + `delete_my_account()`）、`lib/auth/`（`supabase.ts`、`age.ts`、`legal.ts`）、`lib/sync/`（`plan.ts`、`sensitive.ts`、`client.ts`）、`/account`、`/legal/terms`、`/legal/privacy`（草稿）、`.env.example`、`docs/backend-setup.md`。`lib/store.ts`：新增存储键 `sync_meta`、`loadSyncMeta` / `saveSyncMeta`、`TRACKED_SYNC_KEYS`；`writeJSON` / `removeKey` 新增可选参数 `{ track }`（向后兼容）。「⑧」里的后端草案按实际实现改写：学生数据按存储键存在一张表里，不再按实体分表。没配置 Supabase 变量时网站行为不变。
+- 2026-11-30（上线版 L2，按审查修订，同一分支）：同步改用数据库发的 `revision` 判断云端改动（不比较设备时钟）；本机删除会同步；同步记录绑定账号，换账号必须先选择合并或替换，退出可清除本机数据；规划快照只在敏感数据同意后同步；建账号改为 `create_my_account()` 一次事务完成，缺当前版本同意时要求补签；同意记录只能撤回、日期由数据库填；本人不能改年龄段和角色；未满 13 岁删除刚建的登录记录并在本机记住提示。第二轮审查：上传改为按 revision 有条件写入；退出并清除前先同步并提示未同步内容；13 岁以下提示 24 小时后失效；读取同意记录或删除登录记录失败时提示。迁移文件尚未在任何环境运行过，直接修订 `0001`。
+- 2026-11-30（上线版 L4）：新增 `lib/security/headers.ts`（安全响应头）、`app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`、`.github/dependabot.yml`、`docs/operations.md`（出事怎么恢复）；`next.config.ts` 加 `headers()`。规则见「⑧ 安全响应头」。
+- 2026-11-30（上线版 L4，错误监控）：用户选定 Sentry。新增 `lib/monitoring/`（`scrub.ts`、`client.ts`）、`components/MonitoringStart.tsx`，`app/layout.tsx` 引用；错误页面调用 `reportError`；`lib/security/headers.ts` 新增 `sentryOrigin`；新增依赖 `@sentry/browser`（固定 11.12.0）；`.env.example` 新增 `NEXT_PUBLIC_SENTRY_DSN`；隐私政策草稿新增「Error reports」。
