@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- plain Node script, run with `node messages/audit.cjs` */
 /* Approximate remaining UI inventory, not a claim of complete translation coverage.
    Run: node messages/audit.cjs. Does not inspect user/catalog content. */
 const ts = require('typescript');

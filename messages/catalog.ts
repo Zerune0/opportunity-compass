@@ -6,7 +6,8 @@ export type Locale = "en" | "zh" | "es";
 export type MessageKey = keyof typeof en;
 export type MessageValues = Record<string, string | number>;
 export const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, zh, es };
-export const languageKey = "compass-language";
+/** Same `oc:v1:` prefix as lib/store.ts, so "Delete everything" clears it (see PREFERENCE_STORAGE_KEYS). Not in backups or sync. */
+export const languageKey = "oc:v1:language";
 
 export function asLocale(value: string | null | undefined): Locale | null {
   const language = value?.toLowerCase().split(/[-_]/)[0];

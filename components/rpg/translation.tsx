@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { languageKey, resolveLocale, translate, translateLabel, type Locale, type MessageKey, type MessageValues } from "@/messages/catalog";
+import { asLocale, languageKey, translate, translateLabel, type Locale, type MessageKey, type MessageValues } from "@/messages/catalog";
 
 const listeners = new Set<() => void>();
 let chosen: Locale | undefined;
@@ -10,8 +10,10 @@ function snapshot(): Locale {
   if (typeof window === "undefined") return "en";
   if (chosen) return chosen;
   let saved: string | null = null;
-  try { saved = window.localStorage.getItem(languageKey); } catch { /* Private mode: use browser language. */ }
-  return resolveLocale(saved, navigator.languages?.length ? navigator.languages : [navigator.language]);
+  try { saved = window.localStorage.getItem(languageKey); } catch { /* Private mode: stay in English. */ }
+  // English unless the student picked a language: most pages are not translated yet (B1 is partial), so following the
+  // browser language would greet Chinese or Spanish browsers with a half-translated site.
+  return asLocale(saved) ?? "en";
 }
 
 function notify() { listeners.forEach((listener) => listener()); }

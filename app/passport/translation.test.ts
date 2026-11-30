@@ -29,3 +29,12 @@ describe("interface languages", () => {
     expect(translateLabel("es", "constructor")).toBe("constructor");
   });
 });
+
+describe("language preference storage (review fix)", () => {
+  it("uses the app's oc:v1: prefix and is cleared by Delete everything", async () => {
+    const { languageKey } = await import("@/messages/catalog");
+    const { PREFERENCE_STORAGE_KEYS } = await import("@/lib/store");
+    expect(languageKey).toBe("oc:v1:language");
+    expect(PREFERENCE_STORAGE_KEYS).toContain(languageKey);
+  });
+});
