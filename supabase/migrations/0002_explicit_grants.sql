@@ -23,7 +23,9 @@ revoke all on sequence public.consents_id_seq, public.student_store_revision_seq
 grant usage on sequence public.consents_id_seq, public.student_store_revision_seq to authenticated;
 
 -- 两个函数只给登录用户执行（Supabase 默认也会单独授权 anon，这里一并收回）。
-revoke all on function public.create_my_account(text, text, text) from public, anon;
+revoke all on function public.create_my_account(text, text, text) from public;
+revoke all on function public.create_my_account(text, text, text) from anon;
 grant execute on function public.create_my_account(text, text, text) to authenticated;
-revoke all on function public.delete_my_account() from public, anon;
+revoke all on function public.delete_my_account() from public;
+revoke all on function public.delete_my_account() from anon;
 grant execute on function public.delete_my_account() to authenticated;
