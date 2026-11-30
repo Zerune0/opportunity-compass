@@ -16,6 +16,7 @@ __pycache__/
 htmlcov/
 node_modules/
 .next/
+.next-production-mode/
 dist/
 build/
 coverage/
@@ -35,3 +36,9 @@ out/
 
 # hallmark design skill working files
 .hallmark/
+
+# Playwright (e2e)
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
