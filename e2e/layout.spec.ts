@@ -64,11 +64,14 @@ const MAX_RATIO = 4;
  */
 const KNOWN_ISSUES: { match: RegExp; why: string }[] = [
   {
-    // documentElement.scrollWidth is 717 at 390px. Cause: the visually hidden <span class="sr-only">not applicable</span>
-    // in NotApplicable() (app/organizer/barriers/detail-tables.tsx) is position:absolute with no positioned ancestor,
-    // so it escapes the table's overflow-x-auto wrapper. Fix: add `relative` to that wrapper (or to the cell).
-    match: /^Horizontal overflow on \/organizer\/barriers · .* · 390px · /,
-    why: "sr-only spans in /organizer/barriers tables escape the scroll wrapper (app/organizer/barriers/detail-tables.tsx)",
+    // documentElement.scrollWidth is 717 at 390px; the widest element reported is the "Eligibility (pairs)"
+    // table (`table.min-w-[44rem]`, right edge 729px) in app/organizer/barriers/detail-tables.tsx: check whether that table
+    // sits inside ScrollTable. Likely cause (to confirm by the owner): the visually hidden
+    // <span class="sr-only">not applicable</span> in NotApplicable() is position:absolute with no positioned ancestor,
+    // so it is laid out outside the overflow-x-auto wrapper. Likely fix: add `relative` to the ScrollTable wrapper.
+    // Matched narrowly (exact widths) so any other or larger overflow on this page still fails.
+    match: /^Horizontal overflow on \/organizer\/barriers · .* · 390px · [^:]*: scrollWidth 717 > viewport 390\./,
+    why: "/organizer/barriers at 390px: the Eligibility (pairs) table makes the page 717px wide (app/organizer/barriers/detail-tables.tsx)",
   },
   {
     // Classic Quest Board, "Format unknown; Format unknown — confirm with the organizer" wraps to 7 lines in a narrow
@@ -160,11 +163,13 @@ for (const student of SAMPLE_STUDENTS) {
       test(`layout: ${student} at ${size.width}px, ${view} view`, async ({ page }) => {
         test.setTimeout(180_000);
         let where = "setup";
-        const errors = collectConsoleErrors(page);
-        const errorsAt: string[] = [];
+        // Same filter as collectConsoleErrors (helpers.ts), but each message records the page it happened on.
+        const consoleProblems: string[] = [];
         page.on("console", (msg) => {
-          if (msg.type() === "error") errorsAt.push(where);
+          if (msg.type() !== "error" && !/Content Security Policy|Refused to /i.test(msg.text())) return;
+          consoleProblems.push(`${msg.type()}: ${msg.text()} (on ${where})`);
         });
+        page.on("pageerror", (err) => consoleProblems.push(`pageerror: ${err.message} (on ${where})`));
         await watchCspViolations(page);
         await page.setViewportSize(size);
 
@@ -222,7 +227,6 @@ for (const student of SAMPLE_STUDENTS) {
           }
         }
 
-        const consoleProblems = errors.map((e, i) => `${e} (on ${errorsAt[i] ?? where})`);
         const unexpected: string[] = [];
         for (const problem of [...failures, ...consoleProblems]) {
           const known = KNOWN_ISSUES.find((k) => k.match.test(problem));
