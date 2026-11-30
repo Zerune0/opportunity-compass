@@ -1,0 +1,51 @@
+# 运维与出事怎么恢复（上线版 L4）
+
+一页说明：网站出问题、数据出问题时谁做什么、按什么顺序做。负责人：Zerune0。
+
+## 平时有什么保护
+
+| 项目 | 现在的状态 | 正式开放给学生前要做的 |
+| --- | --- | --- |
+| 安全响应头 | 已加（`lib/security/headers.ts`），每个页面都有 | 上线后用 securityheaders.com 扫一次线上地址，目标 A |
+| 依赖更新 | `.github/dependabot.yml` 每周检查一次 | 在 GitHub「Settings → Code security」打开 Dependabot security updates |
+| 错误页面 | `app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`：出错时告诉学生数据还在，并提供备份入口 | — |
+| 错误监控 | 还没接（要先经用户同意，见下文） | 决定用哪家，按下文「错误监控的规则」接入 |
+| 数据库备份 | 测试项目是免费版：**没有自动备份** | 升级 Pro（每日备份，保留 7 天）；要保留 30 天需另选方案，见下文 |
+| 学生自己的备份 | 「Your data」页随时导出备份文件，不需要账号 | — |
+
+### 安全策略的两点注意
+
+- Vercel 预览部署（Preview）上的 Vercel Toolbar 会被内容安全策略挡住，不显示，浏览器控制台会报 CSP 违规。正式部署不受影响。如果预览时需要 Toolbar，在 Vercel 项目设置里只对 Preview 处理，不要为此放宽 `lib/security/headers.ts`。
+- `Strict-Transport-Security` 带 `includeSubDomains`：将来绑定自己的根域名（例如 `example.org`）时，它会要求这个域名下**所有子域**都用 HTTPS。绑定前确认没有只能用 HTTP 的子域，否则先去掉 `includeSubDomains`。
+
+## 出事时按这个顺序
+
+1. **先止血**
+   - 网站打不开、页面大面积出错：在 Vercel「Deployments」里把上一个正常的部署设为 Production（Promote / Instant Rollback），几秒内生效，不用改代码。
+   - 账号或同步出问题：在 Vercel 把 `NEXT_PUBLIC_SUPABASE_URL` 删掉并重新部署（不用构建缓存）。网站立刻回到「不登录、数据只存在浏览器里」的状态，学生本机的数据不受影响。
+   - 怀疑密钥泄露：在 Supabase「Settings → API Keys」换掉 publishable key 和 secret key，再更新 Vercel 变量。
+2. **看清楚影响了谁、影响了什么**：Vercel 的函数日志、Supabase 的「Logs」（Auth / Postgres / API）。只记录时间、页面、错误信息，不把学生的数据复制到聊天记录或工单里。
+3. **恢复数据（只有数据库数据丢失或被改坏时）**
+   - Pro 计划：Supabase「Database → Backups」选出事前最近的一份每日备份恢复。恢复会覆盖整个数据库，恢复点之后的改动会丢失；先在 PROGRESS.md 记下恢复点和原因。
+   - 单个学生的数据：让学生用自己导出的备份文件在「Your data」页恢复，再同步一次。
+4. **通知**：如果有学生的数据被别人看到或丢失，按隐私政策（L3，法律审核后）规定的时限通知受影响的学生；13–17 岁学生同时通知家长或监护人。
+5. **复盘**：一周内在 PROGRESS.md 写清原因、影响范围、怎么修的、以后怎么防。
+
+## 错误监控的规则（接入前要用户同意）
+
+- 只上报：错误信息、出错的页面路径、浏览器类型、发生时间。
+- 不上报：学生填写的任何内容（档案、Quest Journal、材料、邮箱）、本机存储、请求内容、IP 地址、会话录像（Session Replay 关闭）。
+- 网址里的参数一律去掉（登录链接里带一次性代码）。
+- 接入时把监控服务的上报地址加进 `lib/security/headers.ts` 的 `connect-src`，否则会被安全策略挡住。
+- 验收：故意抛一个错误，在监控后台能看到，内容里没有任何个人信息。
+
+可选方案：Sentry 等有免费额度的服务（额度和价格还没核对，接入前到官网确认）；或者先不用第三方，只看 Vercel 自带的日志。
+
+## 备份保留 30 天的方案（待用户决定）
+
+Supabase Pro 的每日备份只保留 7 天。任务书要求 30 天，可选：
+
+1. Pro + PITR（按时间点恢复）附加功能：在 Supabase 里打开就行，最省事，但每月额外收费。
+2. 自己每天导出一份（pg_dump）存到只有负责人能访问的加密存储里，保留 30 天。**不要**存在 GitHub Actions 的构建产物里：仓库协作者都能下载，里面有学生数据。
+
+两种都要付费或要额外的账号，都需要用户批准并记进费用记录。
