@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useId, useRef, useState } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import type { EvidenceItem, ViewPreference } from "@/lib/types";
@@ -19,6 +21,7 @@ type Props = {
 };
 
 export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }: Props) {
+  const { t, label: uiLabel } = useTranslation();
   const editId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
@@ -34,24 +37,24 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
   const body = <>
       {item.skills.length > 0 && <p className="rpg-row">{item.skills.map((skill) => <span key={skill} className="rpg-tag rpg-tag--success">{skill}</span>)}</p>}
       {item.description && <p>{item.description}</p>}
-      {item.url && isHttpUrl(item.url) && <p><a href={item.url}>View attached evidence</a></p>}
+      {item.url && isHttpUrl(item.url) && <p><a href={item.url}>{t("View attached evidence")}</a></p>}
       {/* Plain button with RpgButton's classes: RpgButton does not forward refs, and focus returns here after editing. */}
       <button ref={editButton} type="button" className="rpg-button rpg-button--secondary" aria-expanded={editing} aria-controls={editId}
-        aria-label={`Edit evidence: ${item.title}`} onClick={() => { setEditing((value) => !value); setMessage(""); }}>Edit</button>
+        aria-label={t("Edit evidence: {title}", { title: item.title })} onClick={() => { setEditing((value) => !value); setMessage(""); }}>{t("Edit")}</button>
       {editing && <EvidenceEditForm id={editId} item={item}
         onSaved={(text) => { onChange(); closeEditor(text); }}
         onCancel={() => closeEditor("")} />}
-      <p role="status" className="rpg-small">{message}</p>
+      <p role="status" className="rpg-small">{uiLabel(message)}</p>
       {ctx && <EvidenceLinks item={item} ctx={ctx} onChange={onChange} />}
-      <RpgButton type="button" variant="secondary" onClick={() => onDelete(item)}>Delete evidence: {item.title}</RpgButton>
+      <RpgButton type="button" variant="secondary" onClick={() => onDelete(item)}>{t("Delete evidence: {title}", { title: item.title })}</RpgButton>
   </>;
 
   if (view === "adventure") return (
     <QuestCard className="rpg-slot">
       <h3>{item.title}</h3>
       <p className="rpg-slot__meta">
-        <span className="rpg-slot__kind">{kindLabel(item.kind)}</span>
-        <StatusTag>{statusLabels[item.status]}</StatusTag>
+        <span className="rpg-slot__kind">{uiLabel(kindLabel(item.kind))}</span>
+        <StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
       </p>
       <StatusHelp />
       {body}
@@ -61,7 +64,7 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
   return (
     <QuestCard>
       <h3>{item.title}</h3>
-      <p className="rpg-row"><StatusTag>{statusLabels[item.status]}</StatusTag> <span>{kindLabel(item.kind)}</span></p>
+      <p className="rpg-row"><StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag> <span>{uiLabel(kindLabel(item.kind))}</span></p>
       <StatusHelp />
       {body}
     </QuestCard>

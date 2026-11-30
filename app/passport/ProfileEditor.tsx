@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { QuestCard, RpgButton } from "@/components/rpg";
 import { loadProfile, saveProfile } from "@/lib/store";
@@ -21,6 +23,7 @@ export function ProfileEditor({ profile, onSave }: {
   profile: StudentProfile | null;
   onSave: (profile: StudentProfile) => void;
 }) {
+  const { t, label: uiLabel, locale } = useTranslation();
   const [message, setMessage] = useState("");
   const [skills, setSkills] = useState(profile?.skills ?? []);
   const [ageInput, setAgeInput] = useState(profile?.age != null ? String(profile.age) : "");
@@ -93,57 +96,57 @@ export function ProfileEditor({ profile, onSave }: {
     setMessage("Profile saved.");
   }
 
-  return <QuestCard>
-    <h2>{profile ? "Edit profile" : "Create your profile"}</h2>
-    <p>Your profile stays in this browser. Leave any field blank if you prefer. Related assessments may show Unknown.</p>
+  return <QuestCard lang={locale}>
+    <h2>{profile ? t("Edit profile") : t("Create your profile")}</h2>
+    <p>{t("Your profile stays in this browser. Leave any field blank if you prefer. Related assessments may show Unknown.")}</p>
     <form className="rpg-stack rpg-evidence-form" onSubmit={submit}>
-      <label>Grade (1–12 school, 13–16 undergraduate, 17 graduate)
+      <label>{t("Grade (1\u201312 school, 13\u201316 undergraduate, 17 graduate)")}
         <input name="grade" type="number" min={1} max={17} defaultValue={profile?.grade ?? ""} />
       </label>
-      <label>Age <input name="age" type="number" min={0} value={ageInput} onChange={(event) => setAgeInput(event.target.value)} /></label>
-      <label>Date of birth (optional)
+      <label>{t("Age")} <input name="age" type="number" min={0} value={ageInput} onChange={(event) => setAgeInput(event.target.value)} /></label>
+      <label>{t("Date of birth (optional)")}
         <input name="birth_date" type="date" max={today || undefined} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} aria-describedby="birth-date-help" />
       </label>
-      <p id="birth-date-help">Only used to check age requirements exactly. Stays in this browser.</p>
-      {ageMismatch && <p role="note">Your date of birth makes you {ageFromBirth} today, but Age says {ageInput}. Age requirements use your date of birth.</p>}
-      <label>Country code <input name="country" pattern="[A-Za-z]{2}" placeholder="US" defaultValue={profile?.region?.country ?? ""} /></label>
-      <label>State or province code <input name="state" defaultValue={profile?.region?.state ?? ""} /></label>
-      <label>Area type <select name="locality" defaultValue={profile?.region?.locality ?? ""}>
-        <option value="">Unknown</option>
-        <option value="urban">Urban</option><option value="suburban">Suburban</option><option value="rural">Rural</option>
+      <p id="birth-date-help">{t("Only used to check age requirements exactly. Stays in this browser.")}</p>
+      {ageMismatch && <p role="note">{t("Your date of birth makes you {age} today, but Age says {entered}. Age requirements use your date of birth.", { age: ageFromBirth ?? "", entered: ageInput })}</p>}
+      <label>{t("Country code")} <input name="country" pattern="[A-Za-z]{2}" placeholder="US" defaultValue={profile?.region?.country ?? ""} /></label>
+      <label>{t("State or province code")} <input name="state" defaultValue={profile?.region?.state ?? ""} /></label>
+      <label>{t("Area type")} <select name="locality" defaultValue={profile?.region?.locality ?? ""}>
+        <option value="">{t("Unknown")}</option>
+        <option value="urban">{t("Urban")}</option><option value="suburban">{t("Suburban")}</option><option value="rural">{t("Rural")}</option>
       </select></label>
-      <label>Available hours per week <input name="hours" type="number" min={0} max={168} step="any" defaultValue={profile?.hours_per_week_available ?? ""} /></label>
-      <label>Budget (USD) <input name="budget" type="number" min={0} step="any" defaultValue={profile?.budget_usd ?? ""} /></label>
-      <label>Transport access <select name="transport" defaultValue={profile?.transport?.level ?? ""}>
-        <option value="">Unknown</option>{TRANSPORT_LEVELS.map((item) => <option key={item}>{item}</option>)}
+      <label>{t("Available hours per week")} <input name="hours" type="number" min={0} max={168} step="any" defaultValue={profile?.hours_per_week_available ?? ""} /></label>
+      <label>{t("Budget (USD)")} <input name="budget" type="number" min={0} step="any" defaultValue={profile?.budget_usd ?? ""} /></label>
+      <label>{t("Transport access")} <select name="transport" defaultValue={profile?.transport?.level ?? ""}>
+        <option value="">{t("Unknown")}</option>{TRANSPORT_LEVELS.map((item) => <option key={item} value={item}>{uiLabel(item)}</option>)}
       </select></label>
-      <label>Maximum one-way commute (minutes) <input name="commute" type="number" min={0} defaultValue={profile?.transport?.max_one_way_minutes ?? ""} /></label>
+      <label>{t("Maximum one-way commute (minutes)")} <input name="commute" type="number" min={0} defaultValue={profile?.transport?.max_one_way_minutes ?? ""} /></label>
       <fieldset>
-        <legend>Available devices</legend>
-        {devices.map((item) => <label key={item}><input type="checkbox" name={item} defaultChecked={profile?.devices?.includes(item)} /> {item.replaceAll("_", " ")}</label>)}
-        <label><input type="checkbox" name="devicesKnown" defaultChecked={profile?.devices?.length === 0} /> I have none of these devices</label>
+        <legend>{t("Available devices")}</legend>
+        {devices.map((item) => <label key={item}><input type="checkbox" name={item} defaultChecked={profile?.devices?.includes(item)} /> {uiLabel(item.replaceAll("_", " "))}</label>)}
+        <label><input type="checkbox" name="devicesKnown" defaultChecked={profile?.devices?.length === 0} /> {t("I have none of these devices")}</label>
       </fieldset>
       <fieldset>
-        <legend>Skills and proficiency</legend>
+        <legend>{t("Skills and proficiency")}</legend>
         {skills.map((skill, index) => <div className="rpg-stack" key={index}>
-          <label>Skill {index + 1} <input value={skill.name} onChange={(event) => setSkills(skills.map((item, position) => position === index ? { ...item, name: event.target.value } : item))} /></label>
-          <label>Proficiency <select value={skill.level} onChange={(event) => {
+          <label>{t("Skill {number}", { number: index + 1 })} <input value={skill.name} onChange={(event) => setSkills(skills.map((item, position) => position === index ? { ...item, name: event.target.value } : item))} /></label>
+          <label>{t("Proficiency")} <select value={skill.level} onChange={(event) => {
             const level = levels.find((item) => item === event.target.value);
             if (level) setSkills(skills.map((item, position) => position === index ? { ...item, level } : item));
-          }}>{levels.map((level) => <option key={level}>{level}</option>)}</select></label>
-          <RpgButton type="button" variant="secondary" onClick={() => setSkills(skills.filter((_, position) => position !== index))}>Remove skill {index + 1}</RpgButton>
+          }}>{levels.map((level) => <option key={level} value={level}>{uiLabel(level)}</option>)}</select></label>
+          <RpgButton type="button" variant="secondary" onClick={() => setSkills(skills.filter((_, position) => position !== index))}>{t("Remove skill {number}", { number: index + 1 })}</RpgButton>
         </div>)}
-        <RpgButton type="button" variant="secondary" onClick={() => setSkills([...skills, { name: "", level: "beginner" }])}>Add skill</RpgButton>
+        <RpgButton type="button" variant="secondary" onClick={() => setSkills([...skills, { name: "", level: "beginner" }])}>{t("Add skill")}</RpgButton>
       </fieldset>
-      <label>Interests (comma-separated) <input name="interests" defaultValue={profile?.interests?.join(", ")} /></label>
+      <label>{t("Interests (comma-separated)")} <input name="interests" defaultValue={profile?.interests?.join(", ")} /></label>
       <fieldset>
-        <legend>Optional eligibility information</legend>
-        <label>Citizenship or legal residence country codes (comma-separated) <input name="citizenships" defaultValue={profile?.citizenships?.join(", ")} /></label>
-        {statuses.map((item) => <label key={item}><input type="checkbox" name={item} defaultChecked={profile?.statuses?.includes(item)} /> {item.replaceAll("_", " ")}</label>)}
-        <label><input type="checkbox" name="statusesKnown" defaultChecked={profile?.statuses?.length === 0} /> None of these apply</label>
+        <legend>{t("Optional eligibility information")}</legend>
+        <label>{t("Citizenship or legal residence country codes (comma-separated)")} <input name="citizenships" defaultValue={profile?.citizenships?.join(", ")} /></label>
+        {statuses.map((item) => <label key={item}><input type="checkbox" name={item} defaultChecked={profile?.statuses?.includes(item)} /> {uiLabel(item.replaceAll("_", " "))}</label>)}
+        <label><input type="checkbox" name="statusesKnown" defaultChecked={profile?.statuses?.length === 0} /> {t("None of these apply")}</label>
       </fieldset>
-      <RpgButton type="submit">Save profile</RpgButton>
-      <p role="status">{message}</p>
+      <RpgButton type="submit">{t("Save profile")}</RpgButton>
+      <p role="status">{uiLabel(message)}</p>
     </form>
   </QuestCard>;
 }
