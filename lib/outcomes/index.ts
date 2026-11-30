@@ -16,6 +16,7 @@
  *   不是 0 个，也不能拿 self_reported 顶替。
  * - 「正式申请」只表示学生记了提交，不代表录取，也不代表产品带来了影响；录取结果（decision）不进任何阶段。
  */
+import { parseISODate } from '../eligibility/dates';
 import { sampleOrigin } from '../sample-origin';
 import { OPPORTUNITY_CATEGORIES } from '../validation';
 import {
@@ -70,9 +71,13 @@ export const OUTCOME_BASIS_TEXT: Readonly<Record<OutcomeBasis, string>> = {
   participated_true: 'Counted where your Journal records that you took part.',
 };
 
-/** 文字说明：这些数字是谁记的、不代表什么。 */
-export const OUTCOME_DISCLAIMER =
-  'These counts come from what you recorded yourself. They are not a judgment by Opportunity Compass, and an application is not an admission.';
+/** 个人「我的结果」的说明文字：分开说 self-reported 与 simulated 的来源。 */
+export const OUTCOME_PERSONAL_DISCLAIMER =
+  'Self-reported counts come from what you recorded in your Journal. Simulated counts come from sample students, sample opportunities or organizer demos, not from anything that happened. Neither is a judgment by Opportunity Compass, and an application is not an admission.';
+
+/** 主办方 / 汇总视图的说明文字（不用「你」）。 */
+export const OUTCOME_AGGREGATE_DISCLAIMER =
+  'Self-reported counts are what students chose to record and share; they are not verified. Simulated counts come from sample students, sample opportunities or organizer demos and are not real outcomes. Applications are not admissions, and none of these numbers shows the impact of Opportunity Compass. Numbers based on fewer than 10 records are hidden.';
 
 /** 每个来源的计数。verified 为 null = 数据模型里没有核实过的真实结果（不是 0 个）。 */
 export interface OutcomeSourceCounts {
@@ -147,8 +152,15 @@ export function isSuppressed(v: unknown): v is SuppressedCount {
   return typeof v === 'object' && v !== null && (v as { suppressed?: unknown }).suppressed === true;
 }
 
-/** 少于多少条记录不显示统计。 */
+/** 少于多少条记录不显示统计。调用方只能调大，不能调小。 */
 export const OUTCOME_MIN_GROUP_SIZE = 10;
+
+/**
+ * 主办方汇总里，一条匿名记录在每个格子（某阶段 / 某类别 × 某来源）最多贡献多少。
+ * 防止一条计数特别大的记录主导一个格子（从总和里认出这个人）。个人汇总和匿名记录本身不截断，
+ * 只在合并时截断，所以汇总数字是「截断后的总和」，可能小于原始总和。
+ */
+export const OUTCOME_CELL_CAP = 5;
 
 /** 主办方看到的汇总。 */
 export interface OutcomeAggregate {
@@ -157,11 +169,14 @@ export interface OutcomeAggregate {
   /** true = 记录太少，整份汇总不给数字。 */
   suppressed: boolean;
   min_group_size: number;
-  /** 合法记录的年月范围；被压制时为 null。 */
+  /**
+   * 合法记录的年月范围。只有每个出现的月份都有至少 min_group_size 条记录时才给出，
+   * 否则（或整份被压制、没有月份）为 null，防止从边界月份认出个别记录。
+   */
   period_from: string | null;
   period_to: string | null;
   /**
-   * 各阶段按来源分开。每个数字：0 = 没有记录达到；数字 = 总和；
+   * 各阶段按来源分开。每个数字：0 = 没有记录达到；数字 = 总和（每条记录在每个格子最多计 OUTCOME_CELL_CAP）；
    * SUPPRESSED = 贡献这个数字的记录（非 0 的记录）少于最小组规模，或总记录太少。
    * verified 一律为 null（没有核实数据）。
    */
@@ -272,16 +287,11 @@ export function summarizeOutcomes(input: SummarizeOutcomesInput): PersonalOutcom
 
 // ───────────────────────────── 2. 匿名汇总 ─────────────────────────────
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 function monthOf(today: unknown): string | null {
-  if (typeof today !== 'string') return null;
-  const m = ISO_DATE.exec(today);
-  if (!m) return null;
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return `${m[1]}-${m[2]}`;
+  if (typeof today !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+  const d = parseISODate(today);
+  if (!d) return null;
+  return `${String(d.y).padStart(4, '0')}-${String(d.m).padStart(2, '0')}`;
 }
 
 /**
@@ -355,7 +365,10 @@ export function isAnonymizedOutcomeSummary(v: unknown): v is AnonymizedOutcomeSu
 /**
  * 合并许多匿名汇总。规则：
  * - 合法记录少于 minGroupSize（默认 10）条：suppressed = true，所有数字（包括 record_count、rejected）都是 SUPPRESSED；
- * - 否则每个数字单独看：没有记录贡献 → 0；贡献（该数字非 0）的记录少于 minGroupSize → SUPPRESSED；否则给出总和；
+ * - minGroupSize 只能比 OUTCOME_MIN_GROUP_SIZE 大，传更小的值（包括 1、0、NaN）按 10 处理；
+ * - 否则每个数字单独看：没有记录贡献 → 0；贡献（该数字非 0）的记录少于 minGroupSize → SUPPRESSED；
+ *   否则给出每条记录截断到 OUTCOME_CELL_CAP 之后的总和；
+ * - 年月范围只在每个出现的月份都有至少 minGroupSize 条记录时给出；
  * - simulated 与 self_reported 永远分开；verified 一律 null。
  * 同一学生多次提交无法在这里去重（匿名汇总没有 id），由云端按账号只保留最新一份（L2 之后）。
  */
@@ -363,7 +376,8 @@ export function aggregateOutcomeSummaries(
   summaries: readonly unknown[],
   options?: { minGroupSize?: number },
 ): OutcomeAggregate {
-  const min = Math.max(1, Math.floor(options?.minGroupSize ?? OUTCOME_MIN_GROUP_SIZE));
+  const asked = Math.floor(Number(options?.minGroupSize));
+  const min = Number.isFinite(asked) ? Math.max(OUTCOME_MIN_GROUP_SIZE, asked) : OUTCOME_MIN_GROUP_SIZE;
   const valid: AnonymizedOutcomeSummary[] = [];
   let rejected = 0;
   for (const s of summaries ?? []) {
@@ -377,7 +391,7 @@ export function aggregateOutcomeSummaries(
     const contributors = values.filter((n) => n > 0).length;
     if (contributors === 0) return 0;
     if (contributors < min) return SUPPRESSED;
-    return values.reduce((a, b) => a + b, 0);
+    return values.reduce((a, b) => a + Math.min(b, OUTCOME_CELL_CAP), 0);
   };
 
   const stages = {} as OutcomeAggregate['stages'];
@@ -393,13 +407,16 @@ export function aggregateOutcomeSummaries(
     for (const cat of OPPORTUNITY_CATEGORIES) categories[src][cat] = cell(valid.map((v) => v.categories[src][cat]));
   }
 
-  const periods = valid.map((v) => v.period).filter((p): p is string => p !== null).sort();
+  const perMonth = new Map<string, number>();
+  for (const v of valid) if (v.period !== null) perMonth.set(v.period, (perMonth.get(v.period) ?? 0) + 1);
+  const months = [...perMonth.keys()].sort();
+  const showPeriod = !tooFew && months.length > 0 && months.every((m) => perMonth.get(m)! >= min);
   return {
     record_count: tooFew ? SUPPRESSED : valid.length,
     suppressed: tooFew,
     min_group_size: min,
-    period_from: tooFew || periods.length === 0 ? null : periods[0],
-    period_to: tooFew || periods.length === 0 ? null : periods[periods.length - 1],
+    period_from: showPeriod ? months[0] : null,
+    period_to: showPeriod ? months[months.length - 1] : null,
     stages,
     categories,
     rejected: tooFew ? SUPPRESSED : rejected,

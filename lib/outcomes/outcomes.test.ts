@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OUTCOME_AGGREGATE_DISCLAIMER,
+  OUTCOME_CELL_CAP,
   OUTCOME_MIN_GROUP_SIZE,
+  OUTCOME_PERSONAL_DISCLAIMER,
   OUTCOME_STAGE_BASIS,
   OUTCOME_BASIS_TEXT,
   SUPPRESSED,
@@ -303,6 +306,9 @@ describe('anonymizeOutcomeSummary', () => {
   it('invalid today → period null, not guessed', () => {
     expect(anonymizeOutcomeSummary(distinctiveSummary(), { consent: true, today: 'soon' })!.period).toBeNull();
     expect(anonymizeOutcomeSummary(distinctiveSummary(), { consent: true, today: '2026-13-01' })!.period).toBeNull();
+    expect(anonymizeOutcomeSummary(distinctiveSummary(), { consent: true, today: '2027-02-31' })!.period).toBeNull();
+    expect(anonymizeOutcomeSummary(distinctiveSummary(), { consent: true, today: '2027-02-29' })!.period).toBeNull();
+    expect(anonymizeOutcomeSummary(distinctiveSummary(), { consent: true, today: '2028-02-29' })!.period).toBe('2028-02');
   });
 
   it('isAnonymizedOutcomeSummary rejects extra keys (e.g. smuggled region)', () => {
@@ -365,9 +371,53 @@ describe('aggregateOutcomeSummaries', () => {
     expect(agg.stages.applied.self_reported).toBe(12);
     expect(agg.stages.participated.self_reported).toBe(0);
     expect(agg.categories.self_reported.research).toBe(12);
-    expect(agg.period_from).toBe('2026-10');
-    expect(agg.period_to).toBe('2026-11');
+    // 两个月各只有 5 条：月份范围不给
+    expect(agg.period_from).toBeNull();
+    expect(agg.period_to).toBeNull();
     expect(agg.rejected).toBe(0);
+  });
+
+  it('period range only when every month present has at least 10 records', () => {
+    const sameMonth = aggregateOutcomeSummaries(Array.from({ length: 10 }, () => anon(1, 0, '2026-11')));
+    expect([sameMonth.period_from, sameMonth.period_to]).toEqual(['2026-11', '2026-11']);
+    const twoFull = aggregateOutcomeSummaries([
+      ...Array.from({ length: 10 }, () => anon(1, 0, '2026-10')),
+      ...Array.from({ length: 10 }, () => anon(1, 0, '2026-12')),
+    ]);
+    expect([twoFull.period_from, twoFull.period_to]).toEqual(['2026-10', '2026-12']);
+    // 一条离群月份的记录：不暴露它的月份，整个范围都不给
+    const outlier = aggregateOutcomeSummaries([...Array.from({ length: 10 }, () => anon(1, 0, '2026-11')), anon(1, 0, '2025-01')]);
+    expect(outlier.record_count).toBe(11);
+    expect(outlier.period_from).toBeNull();
+    expect(outlier.period_to).toBeNull();
+    expect(JSON.stringify(outlier)).not.toContain('2025-01');
+  });
+
+  it('minGroupSize can only be raised, never lowered below 10', () => {
+    const nine = Array.from({ length: 9 }, () => anon(1));
+    for (const m of [1, 0, -5, Number.NaN, 9]) {
+      const agg = aggregateOutcomeSummaries(nine, { minGroupSize: m });
+      expect(agg.suppressed).toBe(true);
+      expect(agg.min_group_size).toBe(10);
+      expect(agg.record_count).toEqual(SUPPRESSED);
+    }
+    const raised = aggregateOutcomeSummaries(Array.from({ length: 15 }, () => anon(1)), { minGroupSize: 20 });
+    expect(raised.suppressed).toBe(true);
+    expect(raised.min_group_size).toBe(20);
+  });
+
+  it('one heavy record cannot dominate a cell: each record contributes at most OUTCOME_CELL_CAP', () => {
+    expect(OUTCOME_CELL_CAP).toBe(5);
+    const recs = [anon(100), ...Array.from({ length: 9 }, () => anon(1))];
+    const agg = aggregateOutcomeSummaries(recs);
+    expect(agg.stages.applied.self_reported).toBe(OUTCOME_CELL_CAP + 9);
+    expect(agg.categories.self_reported.research).toBe(OUTCOME_CELL_CAP + 9);
+  });
+
+  it('aggregate disclaimer does not address the reader as the student; personal one separates simulated', () => {
+    expect(OUTCOME_AGGREGATE_DISCLAIMER).not.toMatch(/\byou\b/i);
+    expect(OUTCOME_AGGREGATE_DISCLAIMER).toMatch(/Simulated/);
+    expect(OUTCOME_PERSONAL_DISCLAIMER).toMatch(/Simulated counts come from sample/);
   });
 
   it('a cell contributed by fewer than 10 records is suppressed even when the total is large enough; sources stay separate', () => {
