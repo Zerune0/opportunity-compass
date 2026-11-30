@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { readBoardQuery, writeBoardQuery } from "./board-discovery";
 import { saveSavedOpportunityIds } from "../../lib/store";
@@ -73,6 +74,7 @@ export default function QuestBoard() {
     }
     else
         setNotice("Your browser could not save this change. Check storage settings and try again."); }
+    if (!context.loaded) return <PixelLoader label="Loading opportunities and checking recorded deadlines..." />;
     return <div className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
  <h1>Quest Board</h1><p>Explore official opportunities. Unknown details need confirmation with the organizer. Reachability does not guarantee admission.</p>
  <button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}>{filtersExpanded ? "Hide filters" : "Show filters"}{activeFilterCount > 0 && ` (${activeFilterCount} active)`}</button>
@@ -96,6 +98,7 @@ export default function QuestBoard() {
  {filters.closingSoon && <p className="rpg-muted">Includes deadlines from today through 30 days from today. Unknown deadlines are excluded.</p>}
  {filters.hours && <p className="rpg-muted">Opportunities with unknown weekly hours are excluded by the hours filter.</p>}
  {sort === "match" && <p>Interest matches appear first within each source group. No student scores or rankings are used.{!context.profile && <> <Link href="/passport">Load or create a profile</Link> to see matching reasons.</>}</p>}
+ <p className="rpg-muted">Past recorded deadlines are in the <Link href="/quests/archive">opportunity archive</Link>. Saved items and Journal entries are kept. Check the official page for a new application cycle.</p>
  <p role="status">{items.length} {items.length === 1 ? "opportunity" : "opportunities"}. {notice}</p>
  {!items.length && <p>No opportunities match these filters. Try resetting them.</p>}
  <SavedComparison context={context} enabled={filters.savedOnly} />
