@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { ageBandFrom } from "@/lib/auth/age";
+import { MINOR_SENSITIVE_CONFIRM_LABEL, canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
+import { downloadBackup } from "@/lib/backup";
 import { LEGAL_IS_DRAFT, PRIVACY_VERSION, TERMS_VERSION } from "@/lib/auth/legal";
 import { cloudConfigured, getSupabase } from "@/lib/auth/supabase";
 import { bindAccount, clearSyncedDataFromBrowser, isBoundTo, readLocalSides, resolveConflict, syncAll, unsyncedKeys } from "@/lib/sync/client";
@@ -58,6 +60,7 @@ export function AccountPage() {
           <p>Everything works without an account. Your profile, evidence and Quest Journal stay in this browser.</p>
           <p>To keep a copy or move to another browser, <Link href="/data">export a backup file in Your data</Link>.</p>
         </QuestCard>
+        <ExportData />
       </div>
     );
   }
@@ -167,10 +170,13 @@ function CloudAccount() {
             <p className="rpg-small rpg-muted">On a shared or school computer, use the second button.</p>
           </QuestCard>
           <SyncPanel accountId={account.id} allowSensitive={allowSensitive} onMessage={setMessage} />
-          <SensitiveConsent accountId={account.id} allowed={allowSensitive} onChange={loadAccount} onMessage={setMessage} />
+          {isMinorBand(account.age_band) && <MinorDefaults />}
+          <SensitiveConsent accountId={account.id} ageBand={account.age_band} allowed={allowSensitive} onChange={loadAccount} onMessage={setMessage} />
+          <ExportData signedIn />
           <DeleteAccount onMessage={setMessage} />
         </>
       )}
+      {!(session && account && hasCurrentConsent) && <ExportData />}
     </div>
   );
 }
@@ -420,10 +426,28 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
   );
 }
 
-function SensitiveConsent({ accountId, allowed, onChange, onMessage }: { accountId: string; allowed: boolean; onChange: () => void; onMessage: (m: string) => void }) {
+/** 13–17 accounts: what is stricter (lib/auth/minors.ts; same rule as the Talent Board in lib/connect/protection.ts). */
+function MinorDefaults() {
+  return (
+    <QuestCard>
+      <h2>Stricter defaults for ages 13–17</h2>
+      <ul className="rpg-list">
+        <li>Before you turn on syncing for sensitive details, you confirm that you talked with a parent, guardian or teacher. Turning it off never needs a confirmation.</li>
+        <li>Your age group cannot be changed from this page.</li>
+        <li>On the Talent Board, profiles under 18 or in grade 12 or below get stricter defaults: your collaboration note is not shared, and invitations are held until you review them with a trusted adult.</li>
+      </ul>
+    </QuestCard>
+  );
+}
+
+function SensitiveConsent({ accountId, ageBand, allowed, onChange, onMessage }: { accountId: string; ageBand: AgeBand; allowed: boolean; onChange: () => void; onMessage: (m: string) => void }) {
+  const [talkedWithAdult, setTalkedWithAdult] = useState(false);
+  const minor = isMinorBand(ageBand);
+  const canTurnOn = canTurnOnSensitiveSync(ageBand, talkedWithAdult);
   async function toggle() {
     const sb = getSupabase();
     if (!sb) return;
+    if (!allowed && !canTurnOn) return;
     const result = allowed
       ? await sb.from("consents").update({ withdrawn_on: localToday() /* the database sets today's date */ }).eq("account_id", accountId).eq("document", "sync_sensitive").is("withdrawn_on", null)
       : await sb.from("consents").insert({ account_id: accountId, document: "sync_sensitive", version: PRIVACY_VERSION });
@@ -434,7 +458,13 @@ function SensitiveConsent({ accountId, allowed, onChange, onMessage }: { account
     <QuestCard>
       <h2>Sensitive details</h2>
       <p>Your date of birth, status labels (for example first-generation or low-income), transport note and saved route plans {allowed ? "are synced to your account." : "stay only in this browser."}</p>
-      <RpgButton variant="secondary" onClick={() => void toggle()}>{allowed ? "Stop syncing sensitive details" : "Also sync sensitive details"}</RpgButton>
+      {!allowed && minor && (
+        <label className="rpg-row">
+          <input type="checkbox" checked={talkedWithAdult} onChange={(e) => setTalkedWithAdult(e.target.checked)} />
+          <span>{MINOR_SENSITIVE_CONFIRM_LABEL}</span>
+        </label>
+      )}
+      <RpgButton variant="secondary" disabled={!allowed && !canTurnOn} onClick={() => void toggle()}>{allowed ? "Stop syncing sensitive details" : "Also sync sensitive details"}</RpgButton>
       {allowed && <p className="rpg-small rpg-muted">Stopping does not delete copies already in your account; sync again after editing your profile, or delete your account to remove everything.</p>}
     </QuestCard>
   );
@@ -452,9 +482,37 @@ function DeleteAccount({ onMessage }: { onMessage: (m: string) => void }) {
   }
   return (
     <QuestCard>
-      <h2>Your data</h2>
-      <p><Link href="/data">Export a backup file</Link> at any time; it works with or without an account.</p>
+      <h2>Delete account</h2>
+      <p>Export your data above first if you want to keep a copy.</p>
       <RpgButton variant="secondary" onClick={() => void remove()}>Delete my account</RpgButton>
+    </QuestCard>
+  );
+}
+
+/**
+ * "Export all my data": the same backup file as Your data (lib/backup.ts), so it imports on /data in any browser.
+ * It holds what is stored in this browser; when signed in, syncing first brings in the account's newest data.
+ */
+function ExportData({ signedIn = false }: { signedIn?: boolean }) {
+  const [message, setMessage] = useState("");
+  function run() {
+    const result = downloadBackup(localToday());
+    if (!result.ok) { setMessage("Could not create the backup file in this browser."); return; }
+    setMessage(
+      `Download started: ${result.file_name}.` +
+        (result.too_large ? " This file is larger than the 2 MB import limit, so it cannot be imported back." : ""),
+    );
+  }
+  return (
+    <QuestCard aria-labelledby="account-export-title">
+      <h2 id="account-export-title">Export all my data</h2>
+      <p>
+        Downloads everything Opportunity Compass stores in this browser as one file (.json), the same file as on{" "}
+        <Link href="/data">Your data</Link>. You can import it there in any browser. It may include your date of birth, so keep it private.
+      </p>
+      {signedIn && <p className="rpg-small rpg-muted">The file holds the data in this browser. Select Sync now first so it includes your account&apos;s newest data.</p>}
+      <RpgButton onClick={run}>Export all my data (.json)</RpgButton>
+      <p role="status" className="rpg-small">{message}</p>
     </QuestCard>
   );
 }

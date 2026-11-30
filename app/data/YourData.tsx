@@ -5,9 +5,8 @@ import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import {
   MAX_BACKUP_BYTES,
   applyBackup,
-  backupFileName,
-  buildBackup,
   collectBackupData,
+  downloadBackup,
   parseBackup,
   summarizeBackup,
   type BackupFile,
@@ -80,22 +79,11 @@ export function YourData() {
   }, [refresh]);
 
   function exportData() {
-    try {
-      const today = localToday();
-      const backup = buildBackup(collectBackupData(), today);
-      const text = JSON.stringify(backup, null, 2);
-      setExportTooLarge(new Blob([text]).size > MAX_BACKUP_BYTES);
-      const blob = new Blob([text], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = backupFileName(today);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setExportMessage(`Download started: ${backupFileName(today)}.`);
-    } catch {
+    const result = downloadBackup(localToday());
+    if (result.ok) {
+      setExportTooLarge(result.too_large);
+      setExportMessage(`Download started: ${result.file_name}.`);
+    } else {
       setExportTooLarge(false);
       setExportMessage("Could not create the backup file in this browser.");
     }
