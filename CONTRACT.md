@@ -563,8 +563,10 @@
 ```ts
 loadCatalog(): { opportunities: Opportunity[]; rejected: RejectedRecord[]; warnings: { id: string; warnings: string[] }[] }
 loadSampleProfiles(): { profiles: StudentProfile[]; rejected: RejectedRecord[] }
-catalogOpportunities(): Opportunity[]
-findCatalogOpportunity(id: string | null | undefined): Opportunity | null
+catalogOpportunities(options?: { demo?: boolean }): Opportunity[]        // 正式模式不含示例机会，见「⑧ 上线版契约」
+findCatalogOpportunity(id: string | null | undefined, options?: { demo?: boolean }): Opportunity | null
+isDemoMode(value?: string): boolean
+filterCatalogForMode(list: readonly Opportunity[], demo: boolean): Opportunity[]
 sampleProfiles(): StudentProfile[]
 // 纯函数，可注入任意数据：
 partitionOpportunities(raw: unknown): ReturnType<typeof loadCatalog>
@@ -707,6 +709,8 @@ type RejectedRecord = { id: string | null; index: number; errors: string[] }  //
 | 队友 A | `data/opportunities.json`、`app/quests/` |
 | 队友 B | `app/map/`、`app/passport/`、`app/journal/`（新增）、`components/rpg/`、`app/globals.css`、`app/tokens.css`、`app/base.css` |
 
+**上线版新增目录**（2026-11-30，任务书 `private-docs/launch/`）：主导 `lib/sync/`、`lib/auth/`、`lib/outcomes/`、`app/account/`、`app/legal/`、`supabase/`（除 `connect_` / `organizer_` 开头的迁移）、`e2e/`、`.github/workflows/`；Charles（主办方端与 Connect 负责人）`lib/organizer-import/`、`lib/blind-spots/`、`supabase/migrations/connect_*`、`supabase/migrations/organizer_*`；队友 A `data/archive/`、`lib/intake/`、`app/admin/intake/`、`app/about/`、`app/guide/`、`scripts/opportunities/`；队友 B `messages/`（多语言文本）、`public/manifest.webmanifest`、`public/icons/`、Service Worker 文件。
+
 需要改别人目录里的东西：找对方，或在群里说明后由对方改。
 
 - **`lib/metrics/`**（第四阶段新增）：联合求解与基线的指标（`reliability.ts`、`format.ts`）归 Charles；学生端指标（`route-checker.ts`、`student-reliability.ts`、`format-student.ts`）归主导。入口 `run.metrics.ts`，用 `npm run metrics` 运行（只打印，不断言）。
@@ -721,7 +725,8 @@ type RejectedRecord = { id: string | null; index: number; errors: string[] }  //
 ## ④ 分支规则
 
 - 第二阶段每人只在自己的分支提交（从最新的 `main` 切出）：主导 `feat/core-p2`、主办方端与 Connect 负责人 `feat/joint-p2`、队友 A `feat/quests-p2`、队友 B `feat/map-p2`。
-- **不直接推 `main`**。合并一律走 Pull Request，由主导检查后合并，合并方式选 **Create a merge commit**。
+- **上线版起**：一项任务一个分支，名字用任务编号，如 `feat/l2-auth`、`feat/c1-organizer-import`、`feat/a1-intake`、`feat/b1-i18n`。
+- **不直接推 `main`**。合并一律走 Pull Request，由主导检查后合并，合并方式选 **Create a merge commit**。**PR 一律由 Zerune0 本人点合并**：Vercel 只为项目成员的提交自动部署，别人点合并的提交不会上线。
 - 开 PR 之前：先把最新的 `main` 合进自己的分支；本地跑通 `npm run build`、`npm test`、`npx tsc --noEmit`、`npm run lint` **四条**。
 - 提交信息里不加任何 AI 署名（`Co-Authored-By`、`Generated with …` 等）。
 - **一个工作目录只给一个 AI 会话用**：两个会话同时在同一个文件夹里切分支、开服务，会互相覆盖。要并行就各自克隆一份。
@@ -745,7 +750,8 @@ type RejectedRecord = { id: string | null; index: number; errors: string[] }  //
 - **领域标签**：`Opportunity.fields` 与档案的 `interests` 用同一套标签，数据里推荐统一写成小写加下划线（如 `computer_science`）。目前 `data/opportunities.json` 的 `fields` 里还有连字符写法（如 `biomedical-research`）；比较时一律用 `lib/tags.ts` 的 `normalizeTag`（连字符、下划线、空格、大小写视为相同），所以写法不同不影响 `explainMatch` / `findAlternatives` 的结果。页面做领域筛选时也必须用 `normalizeTag`。
 - **参与形式**：官网没写清是线上还是线下，`location.format` 就填 `unknown`，不要填 `hybrid`（「在线申请」不是线上参与的证据）。线下 / 混合项目尽量填到州 / 城市；只有国家时引擎会把地点列为待确认（`missing_info` 含 `opportunity.location`，交通可靠的学生也不会得到「可达」）。
 - 测试用的虚构机会写在测试文件里，链接用 `example.com`，不要混进 `data/opportunities.json`。
-- 学生填写的内容只存浏览器 localStorage，无后端、无数据库。API key 只放 `.env`。
+- 学生填写的内容默认只存浏览器 localStorage；上线版接入后端后，登录的学生可以选择云端同步（规则见「⑧ 上线版契约」），不登录时行为不变。API key 只放 `.env`（线上放 Vercel 环境变量），绝不提交进仓库。
+- 正式模式（`NEXT_PUBLIC_DEMO_MODE=0`）下不出现任何示例机会；示例机会（如 `sample-climate-code-club-2027`）只为演示存在，必须标 Sample、不显示官方链接（规则见「⑧ 上线版契约」）。
 - 不做排行榜、抽卡、签到；不用游戏进度锁住真实机会。
 
 ---
@@ -768,6 +774,63 @@ npm run build      # 生产构建（提交前必须通过）
 npx tsc --noEmit   # 类型检查（开 PR 前必须通过）
 npm run lint       # ESLint（开 PR 前必须通过）
 ```
+
+---
+
+## ⑧ 上线版契约（L1，2026-11-30）
+
+比赛版已提交，项目进入「公开上线」阶段，任务书在 `private-docs/launch/`（主导 L1–L7、Charles C1–C6、队友 A A1–A6、队友 B B1–B6）。本节是各任务之间交换数据的约定。**全部向后兼容**：只新增类型、常量和可选参数，现有字段不改名、不删除、不改类型；后端尚未接入，表结构是草案，等用户确认选型后在 L2 落地。
+
+### 新类型（`lib/types.ts` 末尾「上线版契约」一段）
+
+| 类型 | 用在哪个任务 | 要点 |
+|---|---|---|
+| `AgeBand`、`AGE_BANDS` | L3 | `under_13` / `13_17` / `18_plus`；注册时只问出生年月，算出年龄段后不保存出生日；`under_13` 不开放注册 |
+| `AccountRole`、`ACCOUNT_ROLES` | L2、C5、B6 | `student` / `organizer` / `reviewer` / `admin`；只有 `reviewer` 能核验发布者、审核任务、把证据标为 Reviewed |
+| `ConsentRecord` | L3、L6、B5 | 文件（`terms` / `privacy` / `sync_sensitive` / `share_outcomes`）+ 版本 + 同意日期 + 撤回日期；条款更新后要求重新同意，旧记录保留 |
+| `Account` | L2 | 不含姓名、学校、出生日；`profile_id` 指向学生自己的档案 |
+| `OpportunityStatus`、`OPPORTUNITY_STATUSES` | A3 | `active` / `archived`；`archived` 移到「往届」，Journal 里照常显示并标「已截止」。目前是独立类型，`Opportunity` 上加不加可选字段 `status?` 由 A3 时再定 |
+| `IntakeFieldState`、`IntakeDraft` | A1 | 每个字段 `draft` / `confirmed` + 官网原文；有任何 `draft` 字段不能导出；AI 起草的字段默认 `draft` |
+| `OrganizerImportRow` | C1 | 匿名名单一行；**刻意不含**姓名、学校、邮箱、出生日；缺值为 `null`（未知） |
+| `OutcomeStage`、`OUTCOME_STAGES`、`OutcomeRecord` | L6、B5、C6 | 五个阶段分别计数；`source` 区分 `self_reported` 与 `simulated`；匿名分享需要 `share_outcomes` 同意 |
+
+### 演示模式（`lib/data.ts`）
+
+```ts
+isDemoMode(value?: string): boolean            // 默认读 process.env.NEXT_PUBLIC_DEMO_MODE
+filterCatalogForMode(list: readonly Opportunity[], demo: boolean): Opportunity[]
+catalogOpportunities(options?: { demo?: boolean }): Opportunity[]
+findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
+```
+
+- 开关是构建时环境变量 `NEXT_PUBLIC_DEMO_MODE`：`0` 或 `false` = **正式模式**，其余（包括没设置）= **演示模式**。默认演示模式，所以现在的线上站和全部测试不变；**正式公开推广前在 Vercel 设为 `0`**（主导负责）。服务端和浏览器读到同一个值，不会出现两边不一致。
+- 正式模式：目录里不出现任何 `is_sample: true` 的机会，按 id 也找不到（详情页、地图页显示「找不到」）。Map 页的「一键示例地图」入口只在演示模式出现。
+- 还没接入、由各自负责人做：Organizer 正式模式下只显示导入的数据、不显示示例场景（Charles C1）；页面上的「演示模式」标签与切换（队友 B）；Quest Board 的显示（队友 A，数据层已经过滤好，通常不用改）。
+- 示例**档案**（Maya 等）两种模式都保留，作为「先试一试」的入口，界面照常标 Sample。
+- **切换模式时清掉构建缓存**：本地只改这个变量再 `npm run build`，可能复用上一次构建的缓存，出现「页面一半是演示模式、一半是正式模式」（L1 实测遇到过）。本地切换前先 `rm -rf .next`；Vercel 上改了这个变量后，用 Redeploy 并**取消勾选「Use existing Build Cache」**。
+
+### 后端表结构草案（L2，等用户确认选型后落地）
+
+建议 Supabase（登录 + Postgres + 行级权限 RLS）。下面是表和权限的草案，字段以 `lib/types.ts` 为准；每张表都开 RLS。
+
+| 表 | 内容 | 谁能读写 |
+|---|---|---|
+| `accounts` | `Account`（id 来自登录服务） | 本人；`admin` 可读角色 |
+| `consents` | `ConsentRecord` + `account_id` | 本人 |
+| `profiles` | `StudentProfile`（`birth_date`、`statuses` 等敏感字段见下） | 本人 |
+| `evidence`、`journal_entries`、`materials`、`plan_snapshots`、`saved_opportunities`、`grants` | 与 `lib/store.ts` 现有存储键一一对应，每行带 `account_id`、`updated_at` | 本人；`grants` 由主办方写入、学生只读（C6） |
+| `outcomes` | `OutcomeRecord` + `account_id` | 本人；匿名汇总视图只给 `organizer`，且组内少于 10 人不返回 |
+| `connect_*` | 发布者、任务、邀请、举报、审核记录（C5 起草，迁移文件以 `connect_` 开头） | 按 C5 的规则 |
+| `organizer_*` | 主办方保存的**汇总结果**（不是逐行名单，C6） | 该主办方 |
+
+- **不登录也能在本机使用全部学生功能**，和现在一样存 localStorage；登录只是多了云端同步。
+- **敏感字段**（`birth_date`、`statuses`、交通备注）只有在学生给了 `sync_sensitive` 同意后才同步，否则只留在本机。
+- **同步规则**（`lib/sync/`，纯函数、有测试）：每条记录带 `updated_at`，按记录合并，同一条记录以最后修改为准，冲突时在界面上提示；第一次登录时把本机数据（或 `/data` 备份文件）列给学生确认后再上传。
+- **删除账号**：立即删除所有带该 `account_id` 的行；数据库备份 30 天内过期。导出文件与现有 `/data` 备份格式兼容。
+
+### 判断逻辑不变
+
+后端只负责存取数据。资格判断、可达性、路线、差距、匹配理由、联合求解和验证仍然都是 `lib/` 下的纯函数，客户端和服务端算出的结果相同；AI 只可用于起草机会信息（A1，须人工逐项确认）和改写说明文字，不参与任何判断。
 
 ---
 
@@ -906,3 +969,4 @@ npm run lint       # ESLint（开 PR 前必须通过）
 - 2026-11-19：**准备项 `source_text` 的 `Official excerpt:` 前缀**（向后兼容；签名与类型不变）：数据里官方必需的准备项写作 `Official excerpt: "<官网原文>" <我们的核实说明>`，说明里有 "team estimates"，此前被 `prepOfficial` 全部判成 `team_suggestion`。新增纯函数 `lib/source-text.ts` 的 `parseSourceText`（拆出 `excerpt` / `notes` / `marked_official`）；`prepOfficial` 在原规则前加一条：必需 + 有前缀 + 引号内原文非空 → `official_requirement`；官方步骤的 `description` 只引引号内原文；地图节点显示 `Stated by the organizer — “<原文>”`，核实说明另起 `Our note: …`。没有前缀的写法行为不变。规则见「第四阶段第 1 层：引擎规则」与「⑤ 数据约定」。
 - 2026-11-19：**截止当天不再判为可达 / 来得及（行为变化）**：`analyzeReachability` 在 today 等于截止日时原来按「剩 1 天」算，必需准备 ≤ 每周小时 / 7 时可能为 `reachable: true`；现在为 `null`，`missing_info` 新增 `opportunity.deadline.closing_time`，`summary` 为截止当天的那句提醒（「今天做不完」的未化解时间障碍照旧为 false；截止已过与截止前一天及更早的行为不变；approved 的 grant 不能把它变成 true）。`planAcrossOpportunities` 截止当天的条目 `feasible_alone` 原来可能为 true / false，现在为 `null`，`note` 与 `warnings` 加同一句提醒。`explainMatch`（time 理由为 null，截止当天不再说「放得下」）、`analyzeGaps`（一条 `unknown_info:opportunity.deadline.closing_time`）、Quest 页面的「向主办方提问」与 Journal 的缺失信息说明都给新路径加了可读文字。`scenarioReadinessProblems`（`lib/joint/scenario-template.ts`）的演示窗口检查随之把截止日落在窗口最后一天也算作「在窗口里」。类型不变；真实数据（4 档案 × 13 机会，today = 2026-11-19）没有截止日为当天的机会，结果不变。
 - 2026-11-19（issue 70）：**`explainMatch` 的 format 理由不再把「附近交通可靠」当成能去外州 / 外国的线下或混合机会**：学生档案的州（或国家）与机会地点的州（或国家）都已知且不同时——有未化解的交通障碍（如需自费差旅）→ false；交通障碍都已被批准的支持化解，或主办方写明不需要自费差旅 → true；其余 → null。任一方没写州时行为不变。`analyzeReachability` 不变（它在「是否自费差旅」未写明时本来就不给 true）。
+- 2026-11-30（上线版 L1）：**新增「⑧ 上线版契约」**（全部向后兼容）：`lib/types.ts` 末尾新增 `AgeBand`、`AccountRole`、`ConsentRecord`、`Account`、`OpportunityStatus`、`IntakeFieldState`、`IntakeDraft`、`OrganizerImportRow`、`OutcomeStage`、`OutcomeRecord` 及取值常量；`lib/data.ts` 新增 `isDemoMode`、`filterCatalogForMode`，`catalogOpportunities` / `findCatalogOpportunity` 新增可选参数 `{ demo }`，正式模式（`NEXT_PUBLIC_DEMO_MODE=0`）下不返回示例机会，没设置时按演示模式，现有行为不变；Map 页一键示例入口只在演示模式出现。目录归属、分支规则（一项任务一个分支，PR 由 Zerune0 合并）、数据约定同步更新；后端表结构为草案，等用户确认选型。

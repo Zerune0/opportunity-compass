@@ -61,26 +61,25 @@ export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; pro
         <h1>Adventure Map</h1>
         <p>Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.</p>
       </header>
-      <section className="rpg-card rpg-stack" aria-labelledby="map-demo-title">
+      {/* Demo mode only: in production mode the sample opportunity is not in the catalog (lib/data isDemoMode). */}
+      {demo && <section className="rpg-card rpg-stack" aria-labelledby="map-demo-title">
         <h2 id="map-demo-title">See a sample map</h2>
         {hasProfile ? (
           <>
             <p>Using your current profile{profileName ? ` (${profileName})` : ""}.</p>
-            {demo && (
-              <Link className="rpg-button rpg-button--primary" href={mapHref(demo.id)}>
-                Open the map for {demo.title}
-              </Link>
-            )}
+            <Link className="rpg-button rpg-button--primary" href={mapHref(demo.id)}>
+              Open the map for {demo.title}
+            </Link>
           </>
         ) : (
           <>
-            <p>No profile is loaded in this browser yet.{demo ? ` This opens the map for ${demo.title}.` : ""}</p>
+            <p>No profile is loaded in this browser yet. This opens the map for {demo.title}.</p>
             <LoadSampleAndOpenMap />
           </>
         )}
-      </section>
+      </section>}
       <section className="rpg-stack" aria-labelledby="map-pick-title">
-        <h2 id="map-pick-title">Or choose any opportunity</h2>
+        <h2 id="map-pick-title">{demo ? "Or choose any opportunity" : "Choose an opportunity"}</h2>
         <ul className="rpg-list">
           {catalog.map((o) => (
             <li key={o.id}>
