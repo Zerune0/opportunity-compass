@@ -810,5 +810,20 @@
   "Exact closing time on the deadline day — check the official page": "Hora exacta de cierre el día límite: consulta la página oficial",
   "An opportunity": "Una oportunidad",
   "More opportunity information is needed — check the official page": "Se necesita más información sobre la oportunidad: consulta la página oficial",
-  "More planning information is needed": "Se necesita más información para planificar"
+  "More planning information is needed": "Se necesita más información para planificar",
+  "account.title": "Cuenta",
+  "account.unavailable.title": "Las cuentas todavía no están disponibles",
+  "account.unavailable.local": "Todas las funciones sirven sin una cuenta. Tu perfil, tus pruebas y Quest Journal permanecen en este navegador.",
+  "account.unavailable.backup.before": "Para conservar una copia o cambiar de navegador,",
+  "account.unavailable.backup.link": "exporta un archivo de respaldo en Tus datos",
+  "account.unavailable.backup.after": ".",
+  "account.export.title": "Exportar todos mis datos",
+  "account.export.description.before": "Descarga todo lo que Opportunity Compass guarda en este navegador en un archivo .json, igual que en",
+  "account.export.description.link": "Tus datos",
+  "account.export.description.after": ". Puedes importarlo allí desde cualquier navegador. Puede incluir tu fecha de nacimiento; guárdalo en privado.",
+  "account.export.signed_in": "El archivo contiene los datos de este navegador. Selecciona Sincronizar ahora primero para incluir los datos más recientes de tu cuenta.",
+  "account.export.button": "Exportar todos mis datos (.json)",
+  "account.export.error": "No se pudo crear el archivo de respaldo en este navegador.",
+  "account.export.started": "Descarga iniciada: {name}.",
+  "account.export.too_large": "Este archivo supera el límite de importación de 2 MB, así que no se puede volver a importar."
 }

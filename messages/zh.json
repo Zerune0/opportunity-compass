@@ -810,5 +810,20 @@
   "Exact closing time on the deadline day — check the official page": "截止当天的具体结束时间——请查看官网",
   "An opportunity": "某个机会",
   "More opportunity information is needed — check the official page": "需要更多机会信息——请查看官网",
-  "More planning information is needed": "需要更多规划信息"
+  "More planning information is needed": "需要更多规划信息",
+  "account.title": "账号",
+  "account.unavailable.title": "账号功能尚未开放",
+  "account.unavailable.local": "无需账号也能使用全部功能。你的档案、经历证据和任务日志保存在此浏览器中。",
+  "account.unavailable.backup.before": "如需保留副本或换浏览器使用，请在",
+  "account.unavailable.backup.link": "“你的数据”页面导出备份文件",
+  "account.unavailable.backup.after": "。",
+  "account.export.title": "导出我的全部数据",
+  "account.export.description.before": "将 Opportunity Compass 保存在此浏览器中的全部数据下载为一个 .json 文件，与",
+  "account.export.description.link": "“你的数据”页面",
+  "account.export.description.after": "提供的文件相同。你可以在任何浏览器的该页面导入。文件可能包含出生日期，请妥善保管。",
+  "account.export.signed_in": "此文件包含当前浏览器中的数据。请先选择“立即同步”，以包含账号中的最新数据。",
+  "account.export.button": "导出我的全部数据（.json）",
+  "account.export.error": "无法在此浏览器中创建备份文件。",
+  "account.export.started": "已开始下载：{name}。",
+  "account.export.too_large": "此文件超过 2 MB 的导入上限，无法重新导入。"
 }

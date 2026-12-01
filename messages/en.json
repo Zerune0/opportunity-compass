@@ -810,5 +810,20 @@
   "Exact closing time on the deadline day — check the official page": "Exact closing time on the deadline day — check the official page",
   "An opportunity": "An opportunity",
   "More opportunity information is needed — check the official page": "More opportunity information is needed — check the official page",
-  "More planning information is needed": "More planning information is needed"
+  "More planning information is needed": "More planning information is needed",
+  "account.title": "Account",
+  "account.unavailable.title": "Accounts are not switched on yet",
+  "account.unavailable.local": "Everything works without an account. Your profile, evidence and Quest Journal stay in this browser.",
+  "account.unavailable.backup.before": "To keep a copy or move to another browser,",
+  "account.unavailable.backup.link": "export a backup file in Your data",
+  "account.unavailable.backup.after": ".",
+  "account.export.title": "Export all my data",
+  "account.export.description.before": "Downloads everything Opportunity Compass stores in this browser as one file (.json), the same file as on",
+  "account.export.description.link": "Your data",
+  "account.export.description.after": ". You can import it there in any browser. It may include your date of birth, so keep it private.",
+  "account.export.signed_in": "The file holds the data in this browser. Select Sync now first so it includes your account's newest data.",
+  "account.export.button": "Export all my data (.json)",
+  "account.export.error": "Could not create the backup file in this browser.",
+  "account.export.started": "Download started: {name}.",
+  "account.export.too_large": "This file is larger than the 2 MB import limit, so it cannot be imported back."
 }

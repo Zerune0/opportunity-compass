@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { useOnline } from "@/components/rpg/use-online";
+import { useTranslation } from "@/components/rpg/translation";
 import { ageBandFrom } from "@/lib/auth/age";
 import { accountActions } from "@/lib/auth/actions";
 import { MINOR_SENSITIVE_CONFIRM_LABEL, canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
@@ -53,14 +54,15 @@ function rememberAgeBlock(): void {
 
 /** Account page (launch task L2/L3): sign in with an email link, create an account (13+), sync this browser with the cloud. */
 export function AccountPage() {
+  const { t, locale } = useTranslation();
   if (!cloudConfigured()) {
     return (
-      <div className="rpg-stack rpg-stack--loose">
-        <header className="rpg-head crt"><h1>Account</h1></header>
+      <div className="rpg-stack rpg-stack--loose" lang={locale}>
+        <header className="rpg-head crt"><h1>{t("account.title")}</h1></header>
         <QuestCard>
-          <h2>Accounts are not switched on yet</h2>
-          <p>Everything works without an account. Your profile, evidence and Quest Journal stay in this browser.</p>
-          <p>To keep a copy or move to another browser, <Link href="/data">export a backup file in Your data</Link>.</p>
+          <h2>{t("account.unavailable.title")}</h2>
+          <p>{t("account.unavailable.local")}</p>
+          <p>{t("account.unavailable.backup.before")} <Link href="/data">{t("account.unavailable.backup.link")}</Link>{t("account.unavailable.backup.after")}</p>
         </QuestCard>
         <ExportData />
       </div>
@@ -507,25 +509,23 @@ function DeleteAccount({ onMessage }: { onMessage: (m: string) => void }) {
  * It holds what is stored in this browser; when signed in, syncing first brings in the account's newest data.
  */
 function ExportData({ signedIn = false }: { signedIn?: boolean }) {
-  const [message, setMessage] = useState("");
+  const { t, locale } = useTranslation();
+  const [notice, setNotice] = useState<{ kind: "error" } | { kind: "started"; name: string; tooLarge: boolean } | null>(null);
   function run() {
     const result = downloadBackup(localToday());
-    if (!result.ok) { setMessage("Could not create the backup file in this browser."); return; }
-    setMessage(
-      `Download started: ${result.file_name}.` +
-        (result.too_large ? " This file is larger than the 2 MB import limit, so it cannot be imported back." : ""),
-    );
+    if (!result.ok) { setNotice({ kind: "error" }); return; }
+    setNotice({ kind: "started", name: result.file_name, tooLarge: result.too_large });
   }
   return (
-    <QuestCard aria-labelledby="account-export-title">
-      <h2 id="account-export-title">Export all my data</h2>
+    <QuestCard aria-labelledby="account-export-title" lang={locale}>
+      <h2 id="account-export-title">{t("account.export.title")}</h2>
       <p>
-        Downloads everything Opportunity Compass stores in this browser as one file (.json), the same file as on{" "}
-        <Link href="/data">Your data</Link>. You can import it there in any browser. It may include your date of birth, so keep it private.
+        {t("account.export.description.before")}{" "}
+        <Link href="/data">{t("account.export.description.link")}</Link>{t("account.export.description.after")}
       </p>
-      {signedIn && <p className="rpg-small rpg-muted">The file holds the data in this browser. Select Sync now first so it includes your account&apos;s newest data.</p>}
-      <RpgButton onClick={run}>Export all my data (.json)</RpgButton>
-      <p role="status" className="rpg-small">{message}</p>
+      {signedIn && <p className="rpg-small rpg-muted">{t("account.export.signed_in")}</p>}
+      <RpgButton onClick={run}>{t("account.export.button")}</RpgButton>
+      <p role="status" className="rpg-small">{notice?.kind === "error" ? t("account.export.error") : notice?.kind === "started" ? `${t("account.export.started", { name: notice.name })}${notice.tooLarge ? ` ${t("account.export.too_large")}` : ""}` : ""}</p>
     </QuestCard>
   );
 }
