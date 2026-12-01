@@ -169,9 +169,10 @@ function validFile(data: Partial<Record<keyof BackupData, unknown>>, extra: Reco
 }
 
 describe('backup：键的范围', () => {
-  it('备份的数据键与 STORE_KEYS 完全一致（一个不漏，也不多；同步记录 sync_meta 是本机的记账，不进备份）', () => {
+  it('备份的数据键与 STORE_KEYS 完全一致（一个不漏，也不多；同步记录 sync_meta 是本机的记账、主办方导入的名单 organizer_import 只留本机，都不进备份）', () => {
     const keys = Object.keys(buildBackup({}, '2026-11-18').data).sort();
-    expect(keys).toEqual(Object.values(STORE_KEYS).filter((k) => k !== STORE_KEYS.syncMeta).sort());
+    const localOnly: string[] = [STORE_KEYS.syncMeta, STORE_KEYS.organizerImport];
+    expect(keys).toEqual(Object.values(STORE_KEYS).filter((k) => !localOnly.includes(k)).sort());
     expect([...BACKUP_DATA_KEYS].sort()).toEqual(keys);
   });
 

@@ -48,3 +48,46 @@ test("Adventure Map offers no one-click sample and lists no sample opportunity",
   await expect(picker.getByRole("link")).toHaveCount(real.length);
   for (const o of samples) await expect(picker.getByRole("link", { name: o.title })).toHaveCount(0);
 });
+
+/**
+ * Organizer in production mode shows only the import entry: no What-if, no sample scenario, no barrier tables.
+ * Scenario texts come straight from data/scenarios/*.json (titles, opportunity titles, student names, measure titles).
+ */
+type ScenarioJson = {
+  title?: string;
+  opportunities?: { title?: string }[];
+  students?: { display_name?: string }[];
+  interventions?: { title?: string }[];
+};
+const SCENARIO_FILES = ["device-loan", "venue-tradeoff", "shared-support"];
+const scenarioTexts: string[] = SCENARIO_FILES.flatMap((name) => {
+  const s: ScenarioJson = JSON.parse(readFileSync(join(__dirname, "..", "data", "scenarios", `${name}.json`), "utf8"));
+  return [
+    s.title,
+    ...(s.opportunities ?? []).map((o) => o.title),
+    ...(s.students ?? []).map((o) => o.display_name),
+    ...(s.interventions ?? []).map((o) => o.title),
+  ].filter((t): t is string => typeof t === "string" && t !== "");
+});
+const IMPORT_LINK = "Import an anonymous student list";
+
+test("scenario data still has sample texts to hide (otherwise the organizer checks prove nothing)", () => {
+  expect(scenarioTexts.length).toBeGreaterThan(SCENARIO_FILES.length);
+});
+
+for (const { path, heading } of [
+  { path: "/organizer", heading: "Organizer" },
+  { path: "/organizer/barriers", heading: "Barrier summary" },
+]) {
+  test(`${path} shows the import entry and no sample scenario`, async ({ page }) => {
+    await page.goto(path);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+    await expect(main.getByRole("link", { name: IMPORT_LINK, exact: true })).toHaveAttribute("href", "/organizer/import");
+    await expect(main.getByRole("heading", { name: /What-if/ })).toHaveCount(0);
+    await expect(main.locator("table")).toHaveCount(0);
+    const text = await main.innerText();
+    expect(text).not.toMatch(/sample|simulat/i);
+    for (const t of scenarioTexts) expect(text, t).not.toContain(t);
+  });
+}

@@ -9,8 +9,9 @@
  * 归属：主导（lib/store.ts）。需要新增键请找主导。
  */
 import { applyJournalEvent, isJournalEvent } from './journal';
-import { isStrictISODate } from './validation';
+import { DEVICE_TYPES, STUDENT_STATUSES, TRANSPORT_LEVELS, isStrictISODate } from './validation';
 import {
+  AGE_BANDS,
   MATERIAL_KINDS,
   MATERIAL_STATUSES,
   PLAN_TRIGGERS,
@@ -26,6 +27,8 @@ import {
   type Material,
   type MaterialStatus,
   type Opportunity,
+  type OrganizerImportRecord,
+  type OrganizerImportRow,
   type PlanSnapshot,
   type ResourceGrant,
   type ShareSettings,
@@ -62,6 +65,11 @@ export const STORE_KEYS = {
   viewPreference: 'view_preference',
   /** （上线版 L2）云端同步的记录：每个同步键在本机的最后修改时间和上次同步时间。 */
   syncMeta: 'sync_meta',
+  /**
+   * （上线版 C1 / C2）主办方导入的匿名名单（OrganizerImportRecord）。只留在这台设备：
+   * 不在 SYNC_KEYS（不同步到云端）、不进备份 / 导出（lib/backup.ts），clearAll 会清掉。
+   */
+  organizerImport: 'organizer_import',
 } as const;
 
 export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS];
@@ -1205,6 +1213,59 @@ export function loadViewPreference(): ViewPreference {
 export function saveViewPreference(v: ViewPreference): void {
   if (!isViewPreference(v)) return;
   writeJSON(STORE_KEYS.viewPreference, v);
+}
+
+// ───────────── 主办方导入的名单（上线版 C1 / C2）─────────────
+
+function isNullableNonNegativeNumber(v: unknown): boolean {
+  return v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+}
+
+function isNullableEnumArray<T extends string>(list: readonly T[], v: unknown): boolean {
+  return v === null || (Array.isArray(v) && v.every((x) => oneOf(list, x)));
+}
+
+function isOrganizerImportRow(v: unknown): v is OrganizerImportRow {
+  if (!isRecord(v)) return false;
+  return (
+    typeof v.row === 'number' &&
+    Number.isInteger(v.row) &&
+    v.row >= 2 &&
+    (v.grade === null || (typeof v.grade === 'number' && Number.isFinite(v.grade))) &&
+    (v.age_band === null || oneOf(AGE_BANDS, v.age_band)) &&
+    isStringOrNull(v.country) &&
+    isStringOrNull(v.state) &&
+    isNullableNonNegativeNumber(v.hours_per_week_available) &&
+    isNullableNonNegativeNumber(v.budget_usd) &&
+    (v.transport_level === null || oneOf(TRANSPORT_LEVELS, v.transport_level)) &&
+    isNullableEnumArray(DEVICE_TYPES, v.devices) &&
+    isNullableEnumArray(STUDENT_STATUSES, v.statuses)
+  );
+}
+
+/** 整份记录的校验：日期严格 `YYYY-MM-DD`、rows 是数组且每行形状正确（任何一行不对 → 整份无效）。 */
+function isOrganizerImportRecord(v: unknown): v is OrganizerImportRecord {
+  return isRecord(v) && isStrictISODate(v.imported_on) && Array.isArray(v.rows) && v.rows.every(isOrganizerImportRow);
+}
+
+/** 读取导入的名单；没存过、JSON 损坏、形状不对或 SSR 时返回 null（不做部分修复）。 */
+export function loadOrganizerImport(): OrganizerImportRecord | null {
+  return readJSON<OrganizerImportRecord | null>(
+    STORE_KEYS.organizerImport,
+    null,
+    (v): v is OrganizerImportRecord | null => isOrganizerImportRecord(v),
+  );
+}
+
+/** 保存导入的名单（整份替换）。形状不对时不写、返回 false；SSR / 写入失败（如配额满）也返回 false。 */
+export function saveOrganizerImport(record: OrganizerImportRecord): boolean {
+  if (!isOrganizerImportRecord(record)) return false;
+  return writeJSON(STORE_KEYS.organizerImport, { imported_on: record.imported_on, rows: record.rows });
+}
+
+/** 清除导入的名单。 */
+export function clearOrganizerImport(): void {
+  removeKey(STORE_KEYS.organizerImport);
 }
 
 // ───────────── 校验工具（只读导出，供 lib/backup.ts 复用同一套规则）─────────────

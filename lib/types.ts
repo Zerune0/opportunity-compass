@@ -899,8 +899,17 @@ export interface CoveragePair {
 export interface Scenario {
   id: string;
   title: string;
-  /** 场景一律是示例 / 模拟，界面标「示例 / 模拟」。 */
-  is_sample: true;
+  /**
+   * 是否示例数据（2026-12-01 起从字面量 true 放宽为 boolean）。
+   * 规则：origin = 'imported'（主办方导入的匿名真实名单）⇒ is_sample = false；示例场景（origin 缺省或 'sample'）一律 is_sample = true，
+   * 界面标「示例 / 模拟」。无论哪种来源，求解结果都只是「模拟 / 可达」，不是真实影响。
+   */
+  is_sample: boolean;
+  /**
+   * 场景来源（C1）：'sample' = 示例场景；'imported' = 主办方导入的匿名名单（见 OrganizerImportRow）。
+   * 缺省按 'sample' 处理（向后兼容），读取一律用 scenarioOrigin(s)。
+   */
+  origin?: 'sample' | 'imported';
   /**
    * 统一评估时间（docs：R0 与 R1 必须在同一评估时间和假设下比较）。
    * 必须严格是合法的 `YYYY-MM-DD`（前后不得有空格），否则 UNSUPPORTED_INPUT。
@@ -940,6 +949,11 @@ export interface Scenario {
    * 键引用场景里不存在的机会 id、或标签不是非空字符串 → UNSUPPORTED_INPUT。为 null 视同未给。
    */
   opportunity_time_slots?: Record<string, string>;
+}
+
+/** 场景来源；`origin` 缺省按 'sample'（向后兼容旧的示例场景）。 */
+export function scenarioOrigin(s: Pick<Scenario, 'origin'>): 'sample' | 'imported' {
+  return s.origin === 'imported' ? 'imported' : 'sample';
 }
 
 /** 下列字段值为 null 时一律视同未给（求解器与验证器同一口径）。 */
@@ -2068,7 +2082,7 @@ export interface IntakeDraft {
  * 刻意不含姓名、学校、邮箱、出生日；缺的值为 null（= 未知）。
  */
 export interface OrganizerImportRow {
-  /** 名单里的行号（从 1 起），只用于报错定位。 */
+  /** 电子表格里显示的行号（表头 = 第 1 行，第一名学生 = 第 2 行），只用于报错定位。 */
   row: number;
   grade: GradeLevel | null;
   age_band: AgeBand | null;
@@ -2080,6 +2094,18 @@ export interface OrganizerImportRow {
   devices: DeviceType[] | null;
   /** 自报身份，可留空（null = 没填，不等于没有）。 */
   statuses: StudentStatus[] | null;
+}
+
+/**
+ * 主办方导入的名单在本机的保存形式（lib/store.ts 的 organizer_import 键，C1 / C2）。
+ * 只存原始行和导入日期，C2 用 rosterToScenario 重新拼场景。
+ * 规则：只留在这台设备的 localStorage——不同步到云端（不在 SYNC_KEYS）、不进备份 / 导出，clearAll 会清掉。
+ */
+export interface OrganizerImportRecord {
+  /** 导入日期（调用方传入，`YYYY-MM-DD`）。 */
+  imported_on: ISODate;
+  /** 每名学生一行，按文件顺序（= importRoster 返回的 rows）。 */
+  rows: OrganizerImportRow[];
 }
 
 /** 自愿结果汇总的阶段（L6 / B5，说明书 05）。每个阶段单独计数，后一阶段不代表前一阶段。 */
