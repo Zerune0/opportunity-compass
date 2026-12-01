@@ -7,7 +7,8 @@ export const metadata: Metadata = { title: "Privacy Policy (draft) · Opportunit
 /**
  * Privacy Policy draft in English and Simplified Chinese (launch task L3). Keep both versions saying the same thing,
  * and keep them matching what the code does: lib/sync (what is synced, sensitive details), lib/monitoring (error
- * reports), supabase/migrations (tables, deletion), app/account (age gate, minors), lib/backup.ts (export).
+ * reports), supabase/migrations (tables, deletion), app/account (age gate, minors), lib/backup.ts (export),
+ * lib/outcomes (anonymous results summary).
  * Changing the meaning means a new PRIVACY_VERSION in lib/auth/legal.ts, so signed-in students agree again.
  */
 const en = (
@@ -30,6 +31,17 @@ const en = (
         <li><strong>Where:</strong> a hosted database service (Supabase). Region and retention of backups are listed here once chosen.</li>
         <li><strong>How long:</strong> as long as your account exists. Data already synced stays in your account after you stop syncing it, until you delete your account.</li>
         <li><strong>Deleting:</strong> deleting your account on the Account page removes your account, your agreement records and everything synced to it at once; backups expire within 30 days. The data in your browser is kept until you delete it there. On a shared computer, use &quot;Sign out and remove my data from this browser&quot;.</li>
+      </ul>
+    </section>
+    <section className="rpg-stack">
+      <h2>Sharing your results anonymously (optional)</h2>
+      <ul className="rpg-list">
+        <li><strong>Off by default.</strong> Nothing is shared unless you are signed in and turn on &quot;Share my results anonymously&quot;. Without it, &quot;My results&quot; only shows on this device.</li>
+        <li><strong>What is shared:</strong> a summary with four parts only: a format version, the month (year and month), how many opportunities reached each stage (found a new one, understood eligibility, prepared materials, applied, took part), counted separately for things you reported yourself and for examples or simulations, and the same counts by type of opportunity. You see this summary before it is sent, and what is sent is exactly what you saw.</li>
+        <li><strong>What is not shared:</strong> your name, school, birth date, any location, notes, evidence, profile or opportunity ids, exact dates, or admission decisions.</li>
+        <li><strong>One copy per month:</strong> sharing again in the same month replaces that month&apos;s copy. It is stored with your account, so only you and the people who run the service can reach it.</li>
+        <li><strong>Turning it off:</strong> turn the same switch off at any time. That withdraws your agreement and deletes every copy you shared. Deleting your account deletes them too.</li>
+        <li><strong>Organizers:</strong> they will only ever see totals combining at least 10 people, never one student&apos;s summary. This organizer view is not built yet.</li>
       </ul>
     </section>
     <section className="rpg-stack">
@@ -72,6 +84,17 @@ const zh = (
         <li><strong>存在哪里：</strong>一个托管数据库服务（Supabase）。数据所在地区和备份保留期确定后会写在这里。</li>
         <li><strong>保存多久：</strong>账号存在期间一直保存。你停止同步之后，已经同步过的数据仍会留在账号里，直到你删除账号。</li>
         <li><strong>怎么删除：</strong>在账号页删除账号，会立即删除你的账号、同意记录和同步到账号里的全部数据；备份在 30 天内过期。你浏览器里的数据会保留，直到你在浏览器里删除。在公用电脑上，请用「退出并从这个浏览器删除我的数据」。</li>
+      </ul>
+    </section>
+    <section className="rpg-stack">
+      <h2>匿名分享你的结果（自愿）</h2>
+      <ul className="rpg-list">
+        <li><strong>默认关闭。</strong>只有你登录并打开「愿意匿名分享结果」后才会分享。不打开时，「我的结果」只在这台设备上显示。</li>
+        <li><strong>分享什么：</strong>一份只有四部分的汇总：格式版本；月份（年和月）；每个阶段（发现新机会、看懂资格、准备好材料、已申请、已参加）达到的机会数，自己记录的和示例 / 模拟的分开计数；以及按机会类型的同样计数。发送前你会先看到这份汇总，发送的就是你看到的那一份。</li>
+        <li><strong>不分享什么：</strong>你的姓名、学校、出生日期、任何地点、备注、证据、档案或机会的编号、精确日期，以及录取结果。</li>
+        <li><strong>每月一份：</strong>同一个月再次分享会替换这个月的那一份。它和你的账号存在一起，只有你和运营这个服务的人能访问。</li>
+        <li><strong>关闭：</strong>随时可以用同一个开关关闭。关闭即撤回同意，并删除你分享过的全部汇总。删除账号也会一并删除。</li>
+        <li><strong>主办方：</strong>只会看到至少 10 人合在一起的总数，永远看不到单个学生的汇总。这个主办方页面还没有做。</li>
       </ul>
     </section>
     <section className="rpg-stack">
