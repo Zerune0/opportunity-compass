@@ -49,6 +49,7 @@ export function OutcomesSection({ profile, entries, opportunities, today }: {
       const current = ++request;
       setAccountId(id);
       setConsent(null);
+      setPreview(null);
       const next = id ? await fetchShareOutcomesConsent(sb!, id) : false;
       if (alive && current === request) setConsent(next);
     }

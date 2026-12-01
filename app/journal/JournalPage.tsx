@@ -73,7 +73,7 @@ export function JournalPage() {
     <div lang={locale} className="journal-page rpg-stack rpg-stack--loose print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">
       <header className="rpg-head crt print:bg-[#fff] print:text-black print:[&_*]:text-black print:[&_*]:[text-shadow:none] print:after:hidden">
         <h1>{t("Quest Journal")}</h1>
-        <p>{t("Everything here is recorded by you and stays in this browser. Nothing is sent to any organizer.")}</p>
+        <p>{t("Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.")}</p>
         {profile?.is_sample && (
           <p className="rpg-row">
             <StatusTag tone="warning">{t("Sample")}</StatusTag>
@@ -94,7 +94,7 @@ export function JournalPage() {
       {context && profile && (
         <>
           <RecordSummary entries={context.entries} profileId={profile.id} isSample={profile.is_sample} findOpportunity={findOpportunity} />
-          <OutcomesSection profile={profile} entries={context.entries} opportunities={[...catalog, ...context.userPosted]} today={context.today} />
+          <OutcomesSection key={profile.id} profile={profile} entries={context.entries} opportunities={[...catalog, ...context.userPosted]} today={context.today} />
           <nav className="rpg-row journal-jumps print:hidden" aria-label={t("Journal sections")}>
             <a href="#journal-record-summary">{t("Your record so far")}</a>
             <a href="#journal-outcomes">{t("My outcomes")}</a>

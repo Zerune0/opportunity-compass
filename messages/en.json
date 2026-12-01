@@ -826,5 +826,7 @@
   "Sharing consent was withdrawn and your shared summaries were deleted.": "Sharing consent was withdrawn and your shared summaries were deleted.",
   "Withdrawal failed. Please try again.": "Withdrawal failed. Please try again.",
   "Willing to anonymously share my outcomes": "Willing to anonymously share my outcomes",
-  "Account": "Account"
+  "Account": "Account",
+  "Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.": "Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.",
+  "These counts come from what you recorded on this device. Sharing an anonymous summary is optional.": "These counts come from what you recorded on this device. Sharing an anonymous summary is optional."
 }

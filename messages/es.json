@@ -826,5 +826,7 @@
   "Sharing consent was withdrawn and your shared summaries were deleted.": "Se retiró el consentimiento y se eliminaron los resúmenes compartidos.",
   "Withdrawal failed. Please try again.": "No se pudo retirar el consentimiento. Inténtalo de nuevo.",
   "Willing to anonymously share my outcomes": "Quiero compartir mis resultados de forma anónima",
-  "Account": "Cuenta"
+  "Account": "Cuenta",
+  "Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.": "Tus entradas del diario permanecen en este navegador. Puedes elegir compartir solo un resumen anónimo de tus resultados.",
+  "These counts come from what you recorded on this device. Sharing an anonymous summary is optional.": "Estos recuentos proceden de lo que registraste en este dispositivo. Compartir un resumen anónimo es opcional."
 }

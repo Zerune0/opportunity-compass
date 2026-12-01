@@ -16,7 +16,7 @@ export function RecordSummary({ entries, profileId, isSample, findOpportunity }:
   return (
     <section lang={locale} className="rpg-card" aria-labelledby="journal-record-summary">
       <h2 id="journal-record-summary">{t("Your record so far")}</h2>
-      <p>{t("Only what you recorded on this device. Nothing here is sent anywhere.")}</p>
+      <p>{t("These counts come from what you recorded on this device. Sharing an anonymous summary is optional.")}</p>
       {isSample && <p><StatusTag tone="warning">{t("Sample")}</StatusTag></p>}
       <p>{t("Each stage is counted separately from your current records. Submitting an application does not mean eligibility was confirmed, admission was granted, or participation happened. Counts update when you correct or remove a record.")}</p>
       <dl className="rpg-facts">

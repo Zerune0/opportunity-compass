@@ -826,5 +826,7 @@
   "Sharing consent was withdrawn and your shared summaries were deleted.": "已撤回分享同意，并删除已分享的汇总。",
   "Withdrawal failed. Please try again.": "撤回失败，请重试。",
   "Willing to anonymously share my outcomes": "愿意匿名分享我的结果",
-  "Account": "账号"
+  "Account": "账号",
+  "Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.": "你的 Journal 条目保存在此浏览器中。你可以自行选择仅分享结果的匿名汇总。",
+  "These counts come from what you recorded on this device. Sharing an anonymous summary is optional.": "这些数字来自你在此设备上的记录。分享匿名汇总完全由你决定。"
 }
