@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { useTranslation } from "@/components/rpg/translation";
 import type { MessageKey } from "@/messages/catalog";
+import { backupText } from "@/messages/backup";
 import {
   MAX_BACKUP_BYTES,
   applyBackup,
@@ -153,7 +154,7 @@ export function YourData() {
   }
 
   const incoming = pending ? summarizeBackup(pending.backup) : null;
-  const noticeText = (notice: Notice | null) => !notice ? "" : "raw" in notice ? `${notice.raw}${notice.suffix ? ` ${t(notice.suffix)}` : ""}` : t(notice.key, notice.values);
+  const noticeText = (notice: Notice | null) => !notice ? "" : "raw" in notice ? `${backupText(locale, notice.raw)}${notice.suffix ? ` ${t(notice.suffix)}` : ""}` : t(notice.key, notice.values);
 
   return (
     <div className="rpg-stack rpg-stack--loose" lang={locale}>
@@ -253,7 +254,7 @@ export function YourData() {
                 <p className="rpg-small">{t("data.import.problems_note")}</p>
                 <ul className="rpg-list">
                   {pending.warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
+                    <li key={warning}>{backupText(locale, warning)}</li>
                   ))}
                 </ul>
               </div>
