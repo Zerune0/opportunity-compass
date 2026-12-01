@@ -69,7 +69,7 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
                     <td data-label="Reachability">{reachabilityLabel(explanation?.reachable)}</td>
                 </>}
                 <td data-label="Saved">
-                    <button type="button" className="rpg-button rpg-button--secondary" disabled={!loaded} aria-pressed={isSaved} aria-label={`${isSaved ? "Unsave" : "Save"} ${o.title}`} onClick={() => onToggleSaved(o.id)}>{isSaved ? "Saved" : "Save"}</button>
+                    <button type="button" className="rpg-button rpg-button--secondary" disabled={!loaded} aria-pressed={isSaved} aria-label={`${isSaved ? "Saved" : "Save"}: ${o.title}`} onClick={() => onToggleSaved(o.id)}>{isSaved ? "Saved" : "Save"}</button>
                 </td>
             </tr>;
         })}</tbody>

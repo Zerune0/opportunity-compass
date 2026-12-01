@@ -93,12 +93,7 @@ const SCENARIOS = PRODUCTION_MODE ? PRODUCTION_SCENARIOS : DEMO_SCENARIOS;
  * Key: scenario name + axe rule id. Remove an entry once the fix lands (the test fails while a stale entry remains).
  */
 const KNOWN_AXE_ISSUES: { scenario: string; rule: string; owner: string; why: string }[] = [
-  ...["/quests", "/quests @390px", "/quests (zh)", "/quests (filter: Online or hybrid)", "/quests [production mode]"].map((scenario) => ({
-    scenario,
-    rule: "label-content-name-mismatch",
-    owner: "teammate A (app/quests/page.tsx)",
-    why: 'Adventure Quest Board card button shows "Save opportunity" but its aria-label is "Save <title>"; the visible words must be part of the name (WCAG 2.5.3), e.g. "Save opportunity: <title>"',
-  })),
+  // Empty: the Quest Board save-button name mismatch (label-content-name-mismatch) was fixed on 2026-12-01.
 ];
 
 function describeNode(node: { target: unknown[]; failureSummary?: string }): string {
