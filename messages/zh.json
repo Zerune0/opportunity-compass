@@ -810,5 +810,21 @@
   "Exact closing time on the deadline day — check the official page": "截止当天的具体结束时间——请查看官网",
   "An opportunity": "某个机会",
   "More opportunity information is needed — check the official page": "需要更多机会信息——请查看官网",
-  "More planning information is needed": "需要更多规划信息"
+  "More planning information is needed": "需要更多规划信息",
+  "An application is not an admission. Sample records are shown separately.": "申请不等于录取。示例记录单独显示。",
+  "self-reported": "自行记录",
+  "sample or simulated": "示例或模拟",
+  "Sign in to share an anonymous summary. Your personal results remain available without an account.": "登录后可分享匿名汇总。没有账号也能查看个人结果。",
+  "Sharing status is unavailable. Try again later.": "暂时无法读取分享状态，请稍后重试。",
+  "Anonymous sharing is on.": "匿名分享已开启。",
+  "Review and update shared summary": "预览并更新已分享的汇总",
+  "Only month, stage counts, and opportunity category counts are shared. No name, school, location, notes, or opportunity IDs.": "仅分享月份、各阶段数量和机会类别数量。不含姓名、学校、地点、备注或机会编号。",
+  "I agree, share this exact summary": "我同意，分享这份汇总",
+  "Sharing needs an internet connection.": "分享需要联网。",
+  "Your anonymous summary was shared.": "匿名汇总已分享。",
+  "Sharing failed. Please try again.": "分享失败，请重试。",
+  "Sharing consent was withdrawn and your shared summaries were deleted.": "已撤回分享同意，并删除已分享的汇总。",
+  "Withdrawal failed. Please try again.": "撤回失败，请重试。",
+  "Willing to anonymously share my outcomes": "愿意匿名分享我的结果",
+  "Account": "账号"
 }

@@ -810,5 +810,21 @@
   "Exact closing time on the deadline day — check the official page": "Hora exacta de cierre el día límite: consulta la página oficial",
   "An opportunity": "Una oportunidad",
   "More opportunity information is needed — check the official page": "Se necesita más información sobre la oportunidad: consulta la página oficial",
-  "More planning information is needed": "Se necesita más información para planificar"
+  "More planning information is needed": "Se necesita más información para planificar",
+  "An application is not an admission. Sample records are shown separately.": "Presentar una solicitud no equivale a ser admitido. Los registros de ejemplo se muestran por separado.",
+  "self-reported": "declarados por ti",
+  "sample or simulated": "de ejemplo o simulados",
+  "Sign in to share an anonymous summary. Your personal results remain available without an account.": "Inicia sesión para compartir un resumen anónimo. Puedes ver tus resultados personales sin una cuenta.",
+  "Sharing status is unavailable. Try again later.": "No se puede consultar el estado de uso compartido. Inténtalo más tarde.",
+  "Anonymous sharing is on.": "El uso compartido anónimo está activado.",
+  "Review and update shared summary": "Revisar y actualizar el resumen compartido",
+  "Only month, stage counts, and opportunity category counts are shared. No name, school, location, notes, or opportunity IDs.": "Solo se comparten el mes y los recuentos por etapa y categoría de oportunidad. No se incluyen nombre, escuela, ubicación, notas ni identificadores de oportunidades.",
+  "I agree, share this exact summary": "Acepto compartir exactamente este resumen",
+  "Sharing needs an internet connection.": "Se necesita conexión a Internet para compartir.",
+  "Your anonymous summary was shared.": "Se compartió tu resumen anónimo.",
+  "Sharing failed. Please try again.": "No se pudo compartir. Inténtalo de nuevo.",
+  "Sharing consent was withdrawn and your shared summaries were deleted.": "Se retiró el consentimiento y se eliminaron los resúmenes compartidos.",
+  "Withdrawal failed. Please try again.": "No se pudo retirar el consentimiento. Inténtalo de nuevo.",
+  "Willing to anonymously share my outcomes": "Quiero compartir mis resultados de forma anónima",
+  "Account": "Cuenta"
 }

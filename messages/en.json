@@ -810,5 +810,21 @@
   "Exact closing time on the deadline day — check the official page": "Exact closing time on the deadline day — check the official page",
   "An opportunity": "An opportunity",
   "More opportunity information is needed — check the official page": "More opportunity information is needed — check the official page",
-  "More planning information is needed": "More planning information is needed"
+  "More planning information is needed": "More planning information is needed",
+  "An application is not an admission. Sample records are shown separately.": "An application is not an admission. Sample records are shown separately.",
+  "self-reported": "self-reported",
+  "sample or simulated": "sample or simulated",
+  "Sign in to share an anonymous summary. Your personal results remain available without an account.": "Sign in to share an anonymous summary. Your personal results remain available without an account.",
+  "Sharing status is unavailable. Try again later.": "Sharing status is unavailable. Try again later.",
+  "Anonymous sharing is on.": "Anonymous sharing is on.",
+  "Review and update shared summary": "Review and update shared summary",
+  "Only month, stage counts, and opportunity category counts are shared. No name, school, location, notes, or opportunity IDs.": "Only month, stage counts, and opportunity category counts are shared. No name, school, location, notes, or opportunity IDs.",
+  "I agree, share this exact summary": "I agree, share this exact summary",
+  "Sharing needs an internet connection.": "Sharing needs an internet connection.",
+  "Your anonymous summary was shared.": "Your anonymous summary was shared.",
+  "Sharing failed. Please try again.": "Sharing failed. Please try again.",
+  "Sharing consent was withdrawn and your shared summaries were deleted.": "Sharing consent was withdrawn and your shared summaries were deleted.",
+  "Withdrawal failed. Please try again.": "Withdrawal failed. Please try again.",
+  "Willing to anonymously share my outcomes": "Willing to anonymously share my outcomes",
+  "Account": "Account"
 }

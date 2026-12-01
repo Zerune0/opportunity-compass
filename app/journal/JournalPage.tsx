@@ -19,6 +19,7 @@ import { CrossPlanSection } from "./CrossPlanSection";
 import { MaterialsSection } from "./MaterialsSection";
 import { QuestList } from "./QuestList";
 import { RecordSummary } from "./RecordSummary";
+import { OutcomesSection } from "./OutcomesSection";
 import { localToday } from "./labels";
 
 const catalog = catalogOpportunities();
@@ -93,8 +94,10 @@ export function JournalPage() {
       {context && profile && (
         <>
           <RecordSummary entries={context.entries} profileId={profile.id} isSample={profile.is_sample} findOpportunity={findOpportunity} />
+          <OutcomesSection profile={profile} entries={context.entries} opportunities={[...catalog, ...context.userPosted]} today={context.today} />
           <nav className="rpg-row journal-jumps print:hidden" aria-label={t("Journal sections")}>
             <a href="#journal-record-summary">{t("Your record so far")}</a>
+            <a href="#journal-outcomes">{t("My outcomes")}</a>
             <a href="#journal-quests">{t("My quests")}</a>
             <a href="#journal-materials">{t("My materials")}</a>
             {context.entries.length > 0 && <a href="#journal-plan">{t("Plan across my quests")}</a>}
