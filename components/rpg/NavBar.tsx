@@ -1,3 +1,7 @@
+"use client";
+
+import { useTranslation } from "./translation";
+
 const destinations = [
   { href: "/quests", label: "Quest Board" },
   { href: "/map", label: "Adventure Map" },
@@ -12,8 +16,9 @@ type NavBarProps = {
 };
 
 export function NavBar({ activePath = "", opportunityId }: NavBarProps) {
+  const { label: translate, locale } = useTranslation();
   return (
-    <nav className="rpg-nav" aria-label="Main navigation">
+    <nav className="rpg-nav" lang={locale} aria-label={translate("Main navigation")}>
       {destinations.map(({ href, label }) => {
         const current = activePath === href || activePath.startsWith(`${href}/`);
         const destination = href === "/map" && opportunityId
@@ -21,7 +26,7 @@ export function NavBar({ activePath = "", opportunityId }: NavBarProps) {
           : href;
         return (
           <a key={href} href={destination} aria-current={current ? "page" : undefined}>
-            {label}
+            {translate(label)}
           </a>
         );
       })}
