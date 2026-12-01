@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { opportunityStatus } from "../catalog-lifecycle";
+import { CorrectionReportPanel } from "../correction-report-panel";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { localRecordTag, sourceLabelFor } from "../../../lib/sample-origin";
 import { sourceLabels, useQuestContext } from "../use-quest-context";
@@ -27,5 +28,5 @@ export function QuestDetails({ id }: {
  {opportunity.deadline_note && <p>{opportunity.deadline_note}</p>}
  {!posted && !opportunity.is_sample && <a className="rpg-button rpg-button--primary" href={opportunity.official_url}>{opportunityStatus(opportunity, context.today) === "archived" ? "Check official site for future cycles" : "Apply on the official site"}</a>}
  {posted && <p>This is a local demonstration. There is no real publisher or contact taking place.</p>}
- </header><QuestAssessment opportunity={opportunity} context={context}/></div>;
+ </header><QuestAssessment opportunity={opportunity} context={context}/>{showsOfficialLink(opportunity) && <CorrectionReportPanel key={opportunity.id} opportunity={opportunity} />}</div>;
 }

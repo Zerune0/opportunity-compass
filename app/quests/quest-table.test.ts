@@ -60,15 +60,16 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
     });
 
     it("has every title link, save button and source marker in both views", () => {
-        for (const html of [cardHtml, tableHtml]) {
+        // The accessible name starts with the visible button text (WCAG 2.5.3): "Save opportunity" on cards, "Save" in the table.
+        for (const [html, saveText] of [[cardHtml, "Save opportunity"], [tableHtml, "Save"]] as const) {
             const controls = markupControls(html);
             for (const o of catalog) {
                 expect(html).toContain(`href="/quests/${encodeURIComponent(o.id)}"`);
                 expect(html).toContain(o.title);
                 expect(html).toContain(o.organizer);
             }
-            expect(controls).toContain("button: Unsave Fixture Robotics Camp");
-            expect(controls).toContain("button: Save Fixture Club Quest");
+            expect(controls).toContain("button: Saved: Fixture Robotics Camp");
+            expect(controls).toContain(`button: ${saveText}: Fixture Club Quest`);
             expect(html).toContain(localRecordTag(posted)!);
         }
         // Both views keep only the official link (details on hover in the table and on the details page) and say when

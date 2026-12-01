@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isDemoMode } from "@/lib/data";
 
 const steps = [
   ["/passport", "Load a sample profile", "Choose a fictional student in Skill Passport."],
@@ -8,6 +9,8 @@ const steps = [
 ];
 
 export default function Home() {
+  // 正式模式下主办方页没有示例场景，只有导入名单的入口（C1）。
+  const organizerLabel = isDemoMode() ? "Organizer simulation" : "Organizer: import a student list";
   return (
     <div className="rpg-stack rpg-stack--loose home-refresh">
       <section className="home-hero" aria-labelledby="home-title">
@@ -39,7 +42,7 @@ export default function Home() {
       <section className="home-footer-note rpg-stack" aria-labelledby="boundaries-title">
         <h2 id="boundaries-title">Planning support. Your decisions.</h2>
         <p>Eligibility, practical reachability and admission are different. This app does not predict admission or rank students. You can always apply directly on the official page.</p>
-        <div className="rpg-row"><Link href="/passport">Skill Passport</Link><Link href="/journal">Quest Journal</Link><Link href="/organizer">Organizer simulation</Link><Link href="/connect">Connect · local sample demo</Link><Link href="/data">Export your data</Link></div>
+        <div className="rpg-row"><Link href="/passport">Skill Passport</Link><Link href="/journal">Quest Journal</Link><Link href="/organizer">{organizerLabel}</Link><Link href="/connect">Connect · local sample demo</Link><Link href="/data">Export your data</Link></div>
       </section>
     </div>
   );

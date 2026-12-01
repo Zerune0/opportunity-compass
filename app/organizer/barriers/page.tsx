@@ -1,6 +1,7 @@
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { isDemoMode } from "@/lib/data";
 import { SCENARIOS } from "@/lib/joint/scenarios";
 import { NOT_REMOVABLE_REASONS, NOT_REMOVABLE_REASON_TEXT, summarizeBarriers } from "@/lib/joint/barrier-report";
 import type { BarrierRow, BarrierSummary } from "@/lib/joint/barrier-report";
@@ -17,12 +18,19 @@ import {
   TH_COL_NUM,
   TH_ROW,
 } from "./detail-tables";
+import { importText } from "../import/text";
 
-export const metadata: Metadata = {
-  title: "Barrier summary (Sample) · Opportunity Compass",
-  description:
-    "Aggregate counts of (student, opportunity) pairs on sample organizer scenarios: eligibility, real-world barriers (time, cost, transport, device), how many pairs approved support measures could help (upper bound), participation format, and team and materials demands. Sample data. Not a measure of real need.",
-};
+/** 演示模式（默认）与正式模式（NEXT_PUBLIC_DEMO_MODE=0，构建时定下）的元数据不同：正式模式下不提 sample。 */
+export const metadata: Metadata = isDemoMode()
+  ? {
+      title: "Barrier summary (Sample) · Opportunity Compass",
+      description:
+        "Aggregate counts of (student, opportunity) pairs on sample organizer scenarios: eligibility, real-world barriers (time, cost, transport, device), how many pairs approved support measures could help (upper bound), participation format, and team and materials demands. Sample data. Not a measure of real need.",
+    }
+  : {
+      title: importText("import.entry.barriers.meta_title"),
+      description: importText("import.entry.barriers.meta_description"),
+    };
 
 /**
  * 主办方「障碍汇总」页面（server component，静态）。
@@ -34,7 +42,28 @@ export const metadata: Metadata = {
  * 不渲染任何单个学生的信息；不使用客户端组件（Link 只拿到固定的 href 与文字），场景与学生对象不会进入浏览器。
  * lib/joint/scenarios 只在这里（服务器端）import，客户端组件不要 import 它。
  * 全部是示例 / 模拟数据；可达 ≠ 录取；「可去掉」的计数都是上界（不看名额、预算等）。
+ * 正式模式（isDemoMode() 为 false）下不计算、不渲染任何示例场景，只显示一句「还不可用」和去导入页的链接
+ * （契约：正式模式下 Organizer 只显示导入的数据）。
  */
+
+function ProductionNotice() {
+  return (
+    <div className="space-y-4">
+      <p>
+        <Link href="/organizer" className="inline-flex min-h-11 items-center underline">
+          {importText("import.entry.back_to_organizer")}
+        </Link>
+      </p>
+      <h1 className="text-2xl font-bold">{importText("import.entry.barriers.heading")}</h1>
+      <p>{importText("import.entry.barriers.not_available")}</p>
+      <p>
+        <Link href="/organizer/import" className="inline-flex min-h-11 items-center font-semibold underline">
+          {importText("import.entry.import_link")}
+        </Link>
+      </p>
+    </div>
+  );
+}
 
 function EligibilityTable({ title, summary }: { title: string; summary: BarrierSummary }) {
   return (
@@ -335,6 +364,7 @@ function ScenarioSection({
 }
 
 export default function BarrierSummaryPage() {
+  if (!isDemoMode()) return <ProductionNotice />;
   // 服务器端计算；只把人数与固定文字交给渲染。
   const sections = SCENARIOS.map((e) => ({
     id: e.id,

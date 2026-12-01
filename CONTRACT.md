@@ -24,7 +24,7 @@
 | `PlanResult` | `planRoutes` 的返回 | `status: 'routes'` → `routes`（2–3 条；传了 `options.catalog` 时可能在最后多一条 competition，最多 4 条）；`status: 'blocked'` → `routes: []` + `blocking_requirements`、`reasons`、`alternatives`（下一届 / 同领域替代） |
 | `RouteDiff` | 两次规划的变化 | `status_change`、`route_changes[]`（新增 / 移除 / 新跳过 / 取消跳过的步骤，小时与费用变化）、**`reasons`（为什么变）** |
 | `SupportType` | 支持 / 资源类型（grant 与措施共用） | `device`、`transport_subsidy`、`fee_waiver`、`time_support`、**`alternative_access`**（替代参与方式，如线上参与入口、卫星会场，让学生不必前往主会场；与 `transport_subsidy` 同等化解 transport 障碍） |
-| `Scenario` | 主办方 what-if 场景（一律示例/模拟） | `students`、`opportunities`、`interventions`、`budget_usd`、`evaluation_date`、`existing_grants`（`id` 必须唯一；带 `intervention_id` 的已有 grant 不论 status 都占用该措施的容量，按不同学生计；只有 **approved** 的已有 grant 让同一 (措施, 学生) 的分配免成本；`intervention_id` 指向场景内措施的 grant **可被方案撤回**，撤回后不计入 R1、不占容量、不免成本）、`opportunity_time_slots?`（机会 id → 非空字符串时段标签；未列出的机会归入同一个默认时段） |
+| `Scenario` | 主办方 what-if 场景（示例场景，或主办方导入的匿名名单；结果一律是模拟） | `is_sample: boolean`、`origin?`（见「⑧ 主办方导入的名单」）、`students`、`opportunities`、`interventions`、`budget_usd`、`evaluation_date`、`existing_grants`（`id` 必须唯一；带 `intervention_id` 的已有 grant 不论 status 都占用该措施的容量，按不同学生计；只有 **approved** 的已有 grant 让同一 (措施, 学生) 的分配免成本；`intervention_id` 指向场景内措施的 grant **可被方案撤回**，撤回后不计入 R1、不占容量、不免成本）、`opportunity_time_slots?`（机会 id → 非空字符串时段标签；未列出的机会归入同一个默认时段） |
 | `Intervention` | 可选支持措施 | `type`、`resolves`（障碍类型，仅展示）、`unit_cost_usd`（每服务一位**不同学生**的边际成本）、`fixed_cost_usd`（只计一次）、`capacity`（最多可服务的**不同学生**人数；null 或缺省 = 不限）、`amount_usd?` / `hours_per_week?`（给出时须非负）、`opportunity_ids?`、`mutually_exclusive_with`、`status?`（approved / pending，缺省 approved）、`requires?`（前置依赖）、`capacity_scope?`（total / per_time_slot，缺省 total）。同一学生凭同一措施参加多个机会，只占 1 个容量、只计一次成本 |
 | `SolveOptions` | `solveJoint` 的可选第二参数 | `mode?`（protect = 默认保护模式，L = 0 且不撤回任何已有 grant；tradeoff = 权衡分析模式，允许撤回，L ≤ `loss_cap`）、`loss_cap?`、`max_search_nodes?`、`required_intervention_ids?`、`min_gain?`、`fairness_floors?`（后三项是主办方的**软要求**） |
 | `FairnessFloor` | 公平底线（软要求） | `id`、`label`、`basis`（分组依据，必填）、`statuses_any_of`（按学生自己声明的 `statuses` 定义群体）、`min_ratio`（0–1） |
@@ -588,6 +588,8 @@ type RejectedRecord = { id: string | null; index: number; errors: string[] }  //
 
 第一阶段（不变）：`loadProfile / saveProfile / clearProfile`、`loadEvidence / addEvidence / removeEvidence`（证据存在档案里）、`loadSavedOpportunityIds / saveSavedOpportunityIds / toggleSavedOpportunity / clearSavedOpportunityIds`、`loadGrants / saveGrants / grantsFor / clearGrants`、`clearAll`（现在也会清除第二阶段新增的键）。
 
+上线版新增：`sync_meta`（同步记账，见「⑧ 后端」）、`organizer_import`（主办方导入的名单：`loadOrganizerImport / saveOrganizerImport / clearOrganizerImport`，不同步、不进备份，见「⑧ 主办方导入的名单」）。
+
 **主办方 grants：追加与按 id 撤回**（第三阶段新增；上面四个 grants 函数的行为不变）
 - **页面不要直接操作 localStorage，也不要为了加 / 删几条而先 `loadGrants` 再整体 `saveGrants`**：主办方端的桥用 `addGrants` 写入、`removeGrants` 撤回；学生端照旧用 `grantsFor` / `loadGrants` 读取。
 - `addGrants(grants: ResourceGrant[]): ResourceGrant[]` —— 追加：过不了 `isGrant` 的条目（如缺 `opportunity_id`、缺 `id` / `student_id`、不是对象）丢弃；**每条一律强制 `is_sample: true`**（本应用里所有支持都是模拟的，学生端靠它显示 "Simulated support"；与 `lib/backup.ts` 导入时的做法一致；不修改调用方传入的对象）；按 `id` 去重——同 id 的新条目替换已存的旧条目（保持旧条目的位置），同一批里同 id 以最后一条为准；新 id 接在末尾。返回写入后存储里的完整列表。传入的不是数组、或没有合法条目时不写入，返回当前列表。
@@ -791,7 +793,8 @@ npm run lint       # ESLint（开 PR 前必须通过）
 | `Account` | L2 | 不含姓名、学校、出生日；`profile_id` 指向学生自己的档案 |
 | `OpportunityStatus`、`OPPORTUNITY_STATUSES` | A3 | `active` / `archived`；`archived` 移到「往届」，Journal 里照常显示并标「已截止」。目前是独立类型，`Opportunity` 上加不加可选字段 `status?` 由 A3 时再定 |
 | `IntakeFieldState`、`IntakeDraft` | A1 | 每个字段 `draft` / `confirmed` + 官网原文；有任何 `draft` 字段不能导出；AI 起草的字段默认 `draft` |
-| `OrganizerImportRow` | C1 | 匿名名单一行；**刻意不含**姓名、学校、邮箱、出生日；缺值为 `null`（未知） |
+| `OrganizerImportRow` | C1 | 匿名名单一行；**刻意不含**姓名、学校、邮箱、出生日；缺值为 `null`（未知）；`row` = 电子表格里显示的行号（表头 = 第 1 行，第一名学生 = 第 2 行） |
+| `OrganizerImportRecord` | C1、C2 | 本机保存的导入名单：`{ imported_on: ISODate; rows: OrganizerImportRow[] }`，规则见「主办方导入的名单」 |
 | `OutcomeStage`、`OUTCOME_STAGES`、`OutcomeRecord` | L6、B5、C6 | 五个阶段分别计数；`source` 区分 `self_reported` 与 `simulated`；匿名分享需要 `share_outcomes` 同意 |
 
 ### 演示模式（`lib/data.ts`）
@@ -808,6 +811,12 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 还没接入、由各自负责人做：Organizer 正式模式下只显示导入的数据、不显示示例场景（Charles C1）；页面上的「演示模式」标签与切换（队友 B）；Quest Board 的显示（队友 A，数据层已经过滤好，通常不用改）。
 - 示例**档案**（Maya 等）两种模式都保留，作为「先试一试」的入口，界面照常标 Sample。
 - **切换模式时清掉构建缓存**：本地只改这个变量再 `npm run build`，可能复用上一次构建的缓存，出现「页面一半是演示模式、一半是正式模式」（L1 实测遇到过）。本地切换前先 `rm -rf .next`；Vercel 上改了这个变量后，用 Redeploy 并**取消勾选「Use existing Build Cache」**。
+
+### 主办方导入的名单（C1 / C2，2026-12-01）
+
+- **`Scenario.origin?: 'sample' | 'imported'`**：缺省 = `'sample'`（向后兼容），读取一律用 `scenarioOrigin(s)`（`lib/types.ts`）。`Scenario.is_sample` 从字面量 `true` 放宽为 `boolean`。规则：`origin: 'imported'` ⇒ `is_sample: false`（导入的是匿名的真实名单，不标「示例」）；示例场景一律 `is_sample: true`，界面照常标「示例 / 模拟」。无论哪种来源，求解结果都只是模拟 / 可达，不是真实影响、不是录取。`solveJoint` / `verifyPlan` 不读这两个字段，行为不变；`lib/joint` 里只给示例数据用的形状检查（`assertScenarioShape` 等）仍要求 `is_sample: true`，导入的场景不要经过它们。
+- **存储键 `organizer_import`**（完整键名 `oc:v1:organizer_import`，`STORE_KEYS.organizerImport`），值是 `OrganizerImportRecord`（只存原始行和导入日期，C2 用 `rosterToScenario` 重新拼场景）。函数：`loadOrganizerImport(): OrganizerImportRecord | null`（没存过 / JSON 损坏 / 形状不对 → `null`，任何一行不对整份无效）、`saveOrganizerImport(record): boolean`（形状不对不写、返回 false；整份替换）、`clearOrganizerImport()`。
+- 规则：只留在这台设备——**不在 `SYNC_KEYS`**（不同步到云端，也不记同步修改时间）、**不进备份 / 导出**（`lib/backup.ts`、/data 页）；`clearAll`（「Delete everything」）、退出时的「从这台设备清除」、以及导入备份（先 `clearAll` 再写）都会清掉它。
 
 ### 后端（L2，2026-11-30 用户确认用 Supabase）
 
@@ -1029,3 +1038,4 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 - 2026-11-30（上线版 L5，端到端测试与自动检查）：新增 `e2e/`（Playwright：演示主线、数据导出 / 删除 / 导入、账号页未开启、全部页面 × 4 个示例学生 × 390/1280px × 两种视图的排版检查、正式模式不出现示例机会）、`playwright.config.ts`、`.github/workflows/ci.yml`（PR 和推送到 `main` 时跑 lint、typecheck、单元测试、build、e2e、正式模式 e2e；不用任何 secret）；`.github/dependabot.yml` 新增 `github-actions`。新增开发依赖 `@playwright/test`（固定 1.65.1）；`package.json` 新增脚本 `typecheck`、`e2e`、`e2e:production-mode`；`next.config.ts` 的 `distDir` 可由 `NEXT_DIST_DIR` 改（只给正式模式 e2e 用，默认仍是 `.next`），`tsconfig.json` 相应加入 `.next-production-mode/types`。e2e 只按角色 / 标签 / 可见文字找元素，不加 `data-testid`；改了主线上的按钮文字或标题要同步改 `e2e/`。排版检查发现、需要页面负责人修的问题列在 `e2e/layout.spec.ts` 的 `KNOWN_ISSUES`（修好后删掉对应条目）。
 - 2026-11-30（上线版 L6，自愿结果汇总数据层）：新增 `lib/outcomes/`（`summarizeOutcomes`、`anonymizeOutcomeSummary`、`aggregateOutcomeSummaries`、`hasShareOutcomesConsent`、`isAnonymizedOutcomeSummary`、`entryReachedStage` 及常量），规则见「⑧ 自愿结果汇总」。`lib/types.ts` 不变；匿名汇总用本目录的 `AnonymizedOutcomeSummary`，不用 `OutcomeRecord`（原因见该节）。
 - 2026-11-30（上线版 L6 评审修正）：`aggregateOutcomeSummaries` 的最小组规模不能调到 10 以下；新增 `OUTCOME_CELL_CAP`（每条记录每格最多计 5）；年月范围只在每个月份都够 10 条时给出；`OUTCOME_DISCLAIMER` 拆成 `OUTCOME_PERSONAL_DISCLAIMER` 和 `OUTCOME_AGGREGATE_DISCLAIMER`；不存在的日期（如 2027-02-31）不给年月；写明云端汇总只能按固定周期、重复提交由服务端去重。
+- 2026-12-01（上线版 C1 / C2 契约，Charles 提出、用户批准）：**`Scenario.is_sample` 从字面量 `true` 放宽为 `boolean`**（依赖字面量类型的代码——如把 `scenario.is_sample` 赋给 `true` 类型的字段——可能需要加判断）；新增可选字段 `Scenario.origin?: 'sample' | 'imported'`（缺省 = `'sample'`）和 `scenarioOrigin()`；新增类型 `OrganizerImportRecord`；`lib/store.ts` 新增存储键 `organizer_import` 及 `loadOrganizerImport` / `saveOrganizerImport` / `clearOrganizerImport`（不同步、不进备份、`clearAll` 会清掉）；`OrganizerImportRow.row` 的注释写明是电子表格行号（表头 = 第 1 行）。首页 /organizer 链接在正式模式下改为「Organizer: import a student list」。规则见「⑧ 主办方导入的名单」。
