@@ -46,10 +46,11 @@ hours and costs. Conditional materials and award-stage documents are not
 promoted to universal initial requirements. Source excerpts are distinct from
 the team's paraphrases in labels and notes.
 
-This catalog still lacks a real `project` category listing; GSoC must not be
-relabelled as currently open to fill that gap. Coverage of the other required
-categories and online/in-person formats is present. An additional valid
-practice-project listing is needed before claiming complete A2 category coverage.
+Eterna's hands-on RNA-design work is typed as `project`, retaining its life-science
+and biomedical fields and its explicitly unverified editor/task status. This is
+an internal category mapping, not an official claim of task availability. The
+required categories and online/in-person formats are represented; GSoC is not
+relabelled as open to supply a category.
 
 No new weekly-hour value is derived from a tutorial, total project hours,
 stipend, full-time label or ten-week duration. Explicitly free Eterna/Foldit games
