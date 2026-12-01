@@ -1124,6 +1124,700 @@
     "posted_by": null
   },
   {
+    "category": "research",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No explicit participation deadline was confirmed; unknown does not mean permanently open.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Only the browser-based research-movie workflow is included. Use any supported internet-connected device; a particular device type and home internet are not mandatory."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "No numeric weekly commitment or total duration was confirmed. Tutorial duration is not weekly participation hours."
+    },
+    "required_devices": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null,
+    "id": "stall-catchers",
+    "title": "Stall Catchers",
+    "organizer": "Human Computation Institute / EyesOnALZ",
+    "fields": [
+      "biomedical_research",
+      "life_sciences",
+      "citizen_science"
+    ],
+    "summary": "Classify blood-flow stalls in mouse-brain vessel movies through a browser. No age limit or scientific background is required. Registration is required. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Participation: https://stallcatchers.com/",
+    "official_url": "https://stallcatchers.com/techfaq",
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Participation fee was not explicitly confirmed. This online workflow does not require travel; internet/device costs are separate."
+    },
+    "requirements": [
+      {
+        "id": "registered-account",
+        "type": "manual",
+        "hard": true,
+        "label": "Register a Stall Catchers account",
+        "source_text": "Sign up"
+      },
+      {
+        "id": "view-and-answer",
+        "type": "manual",
+        "hard": true,
+        "label": "Be able to view vessel movies and record answers",
+        "source_text": "view the vessel movies and record your answers"
+      },
+      {
+        "id": "browser-access",
+        "type": "manual",
+        "hard": true,
+        "label": "Access an internet-connected device with a modern JavaScript-enabled browser",
+        "source_text": "internet-connected device"
+      }
+    ]
+  },
+  {
+    "category": "research",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No explicit participation deadline was confirmed; unknown does not mean permanently open.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "The Identify workflow uses existing observations online; this record does not require outdoor observation or travel."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "No numeric weekly commitment or total duration was confirmed. Tutorial duration is not weekly participation hours."
+    },
+    "required_devices": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null,
+    "id": "inaturalist-identify",
+    "title": "iNaturalist Identify",
+    "organizer": "iNaturalist",
+    "fields": [
+      "life_sciences",
+      "environmental_science",
+      "citizen_science"
+    ],
+    "summary": "Identify other users' biological observations online. No formal research credential is required, but identify only what you can independently support with evidence. An account is required; users under 13 need the parent/guardian child-account process. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Participation: https://www.inaturalist.org/observations/identify",
+    "official_url": "https://help.inaturalist.org/en/support/solutions/articles/151000171681-how-to-use-the-identify-page",
+    "cost": {
+      "fee_usd": 0,
+      "requires_travel_expense": false,
+      "note": "Ordinary accounts and use are free. Creating a child account for someone under 13 requires parent/guardian verification that may incur an additional charge; this zero is not a promise that the child-account process costs nothing. Source: https://help.inaturalist.org/en/support/solutions/articles/151000189329"
+    },
+    "requirements": [
+      {
+        "id": "registered-account",
+        "type": "manual",
+        "hard": true,
+        "label": "Use a registered iNaturalist account to add identifications",
+        "source_text": "You will need an account"
+      },
+      {
+        "id": "child-account-permission",
+        "type": "manual",
+        "hard": true,
+        "label": "If under 13, use the parent/guardian child-account permission process; under-13 users are not automatically excluded",
+        "source_text": "must obtain an adult's permission"
+      },
+      {
+        "id": "evidence-backed-identification",
+        "type": "manual",
+        "hard": true,
+        "label": "Only identify or agree when you can independently verify the identification and support it with evidence",
+        "source_text": "unless you can independently verify it and be able to back it up with evidence"
+      }
+    ]
+  },
+  {
+    "category": "research",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No explicit participation deadline was confirmed; unknown does not mean permanently open.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Online image classification only. Wisconsin is the image-collection region, not a residence or travel requirement for classifiers. Camera installation and maintenance are excluded."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "No numeric weekly commitment or total duration was confirmed. Tutorial duration is not weekly participation hours."
+    },
+    "required_devices": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null,
+    "id": "snapshot-wisconsin-online",
+    "title": "Snapshot Wisconsin - Online Classification",
+    "organizer": "Wisconsin Department of Natural Resources / Snapshot Wisconsin",
+    "fields": [
+      "environmental_science",
+      "life_sciences",
+      "citizen_science"
+    ],
+    "summary": "Classify wildlife in existing camera-trap images through Zooniverse, open to participants worldwide with no prior scientific knowledge. Wisconsin residency and camera-hosting obligations belong to a separate offline activity. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Participation: https://www.zooniverse.org/projects/zooniverse/snapshot-wisconsin",
+    "official_url": "https://science.nasa.gov/citizen-science/snapshot-wisconsin/",
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "An explicit online participation fee was not confirmed. The free equipment/training offer for selected offline camera hosts is not used as evidence that online classification is free."
+    },
+    "requirements": [
+      {
+        "id": "internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Access an internet-connected computer, tablet OR smartphone; any one supported device is sufficient",
+        "source_text": "Equipment: internet connected computer, tablet, or smartphone"
+      },
+      {
+        "id": "project-tutorial",
+        "type": "manual",
+        "hard": true,
+        "label": "Complete the online project tutorial before classifying",
+        "source_text": "Complete the in-project tutorial."
+      }
+    ]
+  },
+  {
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No unified participation deadline was confirmed. Individual projects or datasets may close when completed.",
+    "recurring_annually": null,
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Participation fee was not explicitly confirmed. Free account registration is not treated as an explicit free-participation promise. This online workflow requires no travel."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "No numeric weekly commitment or total duration was confirmed; self-paced participation does not mean zero hours."
+    },
+    "required_devices": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null,
+    "id": "smithsonian-transcription-center",
+    "title": "Smithsonian Transcription Center",
+    "organizer": "Smithsonian Institution",
+    "category": "public_service",
+    "fields": [
+      "digital_humanities",
+      "history"
+    ],
+    "summary": "Transcribe historical documents and manuscripts online. Anonymous transcription requires no account or professional background; participation is self-paced.",
+    "official_url": "https://transcription.si.edu/instructions/begin",
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Anonymous transcription only. Optional registered accounts require age 14 or older and are needed for reviewing others' work and tracking contributions; these account conditions do not exclude younger anonymous transcribers. Jiale Li personally viewed real task content and editable/operable controls on 2026-12-01 (America/New_York), without entering, saving or submitting content. This dated check does not guarantee future task availability. Task entry: https://transcription.si.edu/projects?status=active . Eligibility source: https://transcription.si.edu/faqs"
+    },
+    "requirements": [
+      {
+        "id": "internet-access",
+        "type": "manual",
+        "hard": true,
+        "label": "Access the online transcription task through an internet-connected browser",
+        "source_text": "anyone with an internet connection"
+      }
+    ]
+  },
+  {
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No unified participation deadline was confirmed. Individual projects or datasets may close when completed.",
+    "recurring_annually": null,
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Participation fee was not explicitly confirmed. Free account registration is not treated as an explicit free-participation promise. This online workflow requires no travel."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "No numeric weekly commitment or total duration was confirmed; self-paced participation does not mean zero hours."
+    },
+    "required_devices": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null,
+    "id": "library-of-congress-by-the-people",
+    "title": "Library of Congress - By the People",
+    "organizer": "Library of Congress",
+    "category": "public_service",
+    "fields": [
+      "digital_humanities",
+      "history"
+    ],
+    "summary": "Help make historical documents discoverable by transcribing them online. Volunteers of all ages can transcribe without an account at their own pace.",
+    "official_url": "https://ask.loc.gov/crowd/faq/401448",
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Anonymous transcription only; an account is needed for reviewing, tagging and tracking contributions. No professional credential or minimum age was recorded for anonymous transcription. Jiale Li personally viewed real task content and editable/operable controls on 2026-12-01 (America/New_York), without entering, saving or submitting content. This dated check does not guarantee future task availability. Task entry: https://crowd.loc.gov/get-started/ . Eligibility source: https://ask.loc.gov/crowd/faq/414480 . An earlier automated HTTP 403 is not evidence that human access or tasks are unavailable."
+    },
+    "requirements": []
+  },
+  {
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No unified participation deadline was confirmed. Individual projects or datasets may close when completed.",
+    "recurring_annually": null,
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Participation fee was not explicitly confirmed. Free account registration is not treated as an explicit free-participation promise. This online workflow requires no travel."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Weekly hours and total duration are unknown. NASA's approximately ten-minute introduction is learning time, not a weekly commitment."
+    },
+    "required_devices": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null,
+    "id": "galaxy-zoo",
+    "title": "Galaxy Zoo",
+    "organizer": "Galaxy Zoo research team / Zooniverse",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Classify real galaxy images online without prior astronomy knowledge. Anonymous classification is available. The workflow seen during human review was not recorded.",
+    "official_url": "https://science.nasa.gov/citizen-science/galaxy-zoo/",
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Anonymous image classification only. Jiale Li personally viewed real task content and editable/operable controls on 2026-12-01 (America/New_York), without entering, saving or submitting content. This dated check does not guarantee future task availability. Actual workflow name and ID are unknown: NASA describes JWST images while the project homepage currently introduces Rubin; neither is attributed to the reviewer's observed task. Task entry: https://www.zooniverse.org/projects/zookeeper/galaxy-zoo/classify . Optional accounts track contributions; under-16 registrants should consult the platform youth privacy policy. No account-creation age limit is imposed on anonymous classification in this record."
+    },
+    "requirements": [
+      {
+        "id": "internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Access an internet-connected device for the browser classification task",
+        "source_text": "Equipment: an internet-connected device"
+      }
+    ]
+  },
+  {
+    "id": "backyard-worlds-planet-9",
+    "title": "Backyard Worlds: Planet 9",
+    "organizer": "Backyard Worlds: Planet 9 research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Search sequences of sky images for moving objects.",
+    "official_url": "https://science.nasa.gov/citizen-science/backyard-worlds-planet-9/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. The observed workflow name and ID were not recorded. A previously completed Reboot 2023 workflow is not claimed to have reopened. Task entry: https://www.zooniverse.org/projects/marckuchner/backyard-worlds-planet-9/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Internet connected mobile device or computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "disk-detective",
+    "title": "Disk Detective",
+    "organizer": "Disk Detective research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Compare star images to help identify debris disks.",
+    "official_url": "https://science.nasa.gov/citizen-science/disk-detective/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. The 300-classification threshold concerns the optional advanced group, not ordinary classification. Task entry: https://www.zooniverse.org/projects/ssilverberg/disk-detective/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Internet connected mobile device or computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "burst-chaser",
+    "title": "Burst Chaser",
+    "organizer": "Burst Chaser research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Classify gamma-ray burst light curves in a browser.",
+    "official_url": "https://science.nasa.gov/citizen-science/burst-chaser/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Mobile-app compatibility is not promised; use a compatible browser. The observed workflow is unknown, not assumed to be Fermi: Pulse shapes. Task entry: https://www.zooniverse.org/projects/amylien/burst-chaser/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Web-connected device."
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "daily-minor-planet",
+    "title": "Daily Minor Planet",
+    "organizer": "Daily Minor Planet research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Inspect image sequences to check candidate asteroids.",
+    "official_url": "https://science.nasa.gov/citizen-science/daily-minor-planet/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. A contributor-credit form is optional, not a prerequisite for ordinary classification. Task entry: https://www.zooniverse.org/projects/fulsdavid/the-daily-minor-planet/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "internet connected computer, tablet, or smartphone"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "sungrazer-project",
+    "title": "The Sungrazer Project",
+    "organizer": "The Sungrazer Project research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Analyze solar-observatory images to identify candidate comets.",
+    "official_url": "https://science.nasa.gov/citizen-science/the-sungrazer-project/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. This is independent image analysis, not a Zooniverse workflow. Strong network access and a pixel-coordinate measurement tool are needed. Account conditions and the report form edit/submission state were not independently recorded. Task entry: https://sungrazer.nrl.navy.mil/"
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use a laptop OR desktop, a strong internet connection, and the official image-analysis tools",
+        "source_text": "Laptop or desktop computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "active-asteroids",
+    "title": "Active Asteroids",
+    "organizer": "Active Asteroids research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Look for comet-like activity in asteroid images.",
+    "official_url": "https://science.nasa.gov/citizen-science/active-asteroids/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Do not assume the observed workflow was Flipbook. Rubin Comet Catchers and HyperActive Asteroids are separate projects, excluded here. Task entry: https://www.zooniverse.org/projects/orionnau/active-asteroids/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Internet connected mobile device or computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "gravity-spy",
+    "title": "Gravity Spy",
+    "organizer": "Gravity Spy research team / Zooniverse",
+    "category": "research",
+    "fields": [
+      "physics",
+      "citizen_science"
+    ],
+    "summary": "Classify unusual noise patterns from gravitational-wave detectors.",
+    "official_url": "https://www.zooniverse.org/projects/zooniverse/gravity-spy/about/faq",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Only the dated observed task is confirmed. Anonymous beginner participation does not imply advanced workflows were unlocked; workflow name, ID and level are unknown. Task entry: https://www.zooniverse.org/projects/zooniverse/gravity-spy/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "dark-energy-explorers",
+    "title": "Dark Energy Explorers",
+    "organizer": "Dark Energy Explorers research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Inspect astronomical images and spectra for distant objects.",
+    "official_url": "https://science.nasa.gov/citizen-science/dark-energy-explorers/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Do not attribute the observed task to the previously completed Fishing for Real Galaxies in a Sea of Noise workflow (18558). Task entry: https://www.zooniverse.org/projects/erinmc/dark-energy-explorers/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Web-connected device."
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
     "id": "sample-climate-code-club-2027",
     "title": "Climate Code Club (sample)",
     "organizer": "Example Climate Code Club (fictional)",
