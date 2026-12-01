@@ -30,6 +30,7 @@ import { localToday } from "../today";
 import {
   CSV_MIME_TYPE,
   columnGuide,
+  bandLine,
   columnRules,
   downloadStartedLine,
   fileHintLine,
@@ -502,14 +503,13 @@ function ListDetails({
                     </>
                   )}
                 </th>
-                <td className={TD_NUM}>
-                  {c.count === null ? <span className="text-gray-700">{renderLine(t, blank.suppressed)}</span> : c.count}
-                </td>
+                <td className={TD_NUM}>{renderLine(t, bandLine(c.count))}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {blank.kind === "table" && <p className="text-sm text-gray-700">{renderLine(t, blank.bands)}</p>}
       <p className="text-sm text-gray-700">{t("import.page.ok.no_breakdown")}</p>
       {smallList !== null && <p>{renderLine(t, smallList)}</p>}
       <div>

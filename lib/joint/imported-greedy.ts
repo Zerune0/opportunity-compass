@@ -132,6 +132,13 @@ export function greedyImportedPlan(scenario: Scenario, options: SolveOptions = {
   return { selected_intervention_ids: [...selected].sort(cmpStr), allocations, revoked_grant_ids: [] };
 }
 
+/**
+ * 换成贪心方案时代替求解器「Search limit reached …」那句的说明（那句说的是「没有启用任何措施的占位方案」，与显示的方案不符）。
+ * 不含数字。
+ */
+export const GREEDY_FALLBACK_NOTE =
+  'Search limit reached; optimality is not proven. The plan shown comes from a simple rule (cheapest pairs first, within budget and places). It passed independent verification and reaches more pairs than the search found before it stopped. A better plan may exist.';
+
 /** solveImported 的结果：fallback = 'greedy' 时主方案换成了复核通过、更好的贪心方案。 */
 export interface ImportedSolveOutcome {
   result: JointResult;
@@ -169,6 +176,8 @@ export function solveImported(scenario: Scenario, options: SolveOptions = {}): I
     lost_pairs: metrics.lost_pairs,
     revocations: metrics.revocations,
     verification: v,
+    // 求解器那句「Search limit reached … placeholder plan with no measures enabled」说的是它自己的空方案，换掉。
+    notes: [...r.notes.filter((n) => !n.startsWith('Search limit reached')), GREEDY_FALLBACK_NOTE],
   };
   if (metrics.fairness !== null) result.fairness = metrics.fairness;
   else delete result.fairness;

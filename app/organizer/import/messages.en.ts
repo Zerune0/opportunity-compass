@@ -221,11 +221,10 @@ export const IMPORT_MESSAGES = {
   'import.page.ok.blank_col_column': 'Column',
   'import.page.ok.blank_col_count': 'Students with this column empty',
   'import.page.ok.blank_not_in_file': '(not in your file)',
-  'import.page.ok.blank_suppressed': 'Not shown (to protect a group of fewer than {min} students)',
   'import.page.ok.blank_hidden': 'Counts of empty cells are not shown, because the list has fewer than {min} students.',
   'import.page.ok.no_breakdown': 'Counts by answer, such as by grade or state, are not shown on this page.',
   'import.page.ok.small_list':
-    'This list has fewer than {min} students. In the reports, no table cell and no total shows a number for it. Only the size of the list is shown.',
+    'This list has fewer than {min} students. In the reports, every count shows 0 or "fewer than {min}". Only the size of the list is exact.',
   'import.page.ok.missing_heading': 'What the list does not contain',
   'import.page.ok.missing.citizenship':
     'No citizenship or residency status. Requirements that depend on it will show as unknown for every student, not guessed.',
@@ -258,11 +257,15 @@ export const IMPORT_MESSAGES = {
   'import.source.hint': 'Sample scenarios use made-up students. My imported list uses the anonymous list saved in this browser.',
 
   // ── C2：小组人数保护 ──
-  'import.protected.too_few': 'Too few to show',
+  'import.band.zero': '0',
+  'import.band.fewer_than': 'fewer than {min}',
+  'import.band.range': '{low}–{high}',
+  'import.band.usd_exact': '{usd}',
+  'import.band.usd_range': '{low}–{high}',
   'import.protected.rule':
-    'A count that covers fewer than {min} students shows "Too few to show". So does a count that leaves fewer than {min} other students on the list, and any other count, in a table or in the totals, that could be used to work a hidden count out by subtracting. Only the size of the list is always shown.',
+    'Counts of students and of (student, opportunity) pairs are shown in bands of {width}: 0, "fewer than {width}", {width}–{next}, and so on. Amounts worked out from those counts are shown as a range. This way a small group cannot be worked out by adding or subtracting numbers. Only the size of the list is exact.',
   'import.protected.all_suppressed':
-    'This list has fewer than {min} students, so no table cell and no total shows a number. Only the size of the list is shown.',
+    'This list has fewer than {min} students, so every count shows 0 or "fewer than {min}". Only the size of the list is exact.',
   'import.protected.per_query':
     'Each change to the step 1 settings is a new query. Numbers are protected within each query, but comparing two queries can still narrow down a small group. This list stays in your own browser and contains no names.',
   'import.report.computing': 'Computing…',
@@ -389,7 +392,11 @@ export const IMPORT_MESSAGES = {
   'import.whatif.l': 'Lost L',
   'import.whatif.l_hint': 'Pairs reachable before but not after the plan',
   'import.whatif.n': 'Net change N',
-  'import.whatif.n_hint': 'N = G − L',
+  'import.whatif.n_hint': 'G compared with L (no exact number)',
+  'import.whatif.net.no_change': 'No change',
+  'import.whatif.net.gain_exceeds_loss': 'More gained than lost',
+  'import.whatif.net.loss_exceeds_gain': 'More lost than gained',
+  'import.whatif.net.unclear': 'Unclear from the ranges',
   'import.whatif.r0': 'Reachable before (pairs)',
   'import.whatif.r1': 'Reachable after the plan (pairs)',
   'import.whatif.total_cost': 'Total cost',
@@ -401,7 +408,6 @@ export const IMPORT_MESSAGES = {
   'import.whatif.selected_none': 'The plan enables no support measures.',
   'import.whatif.selected_item': '{name}: students served {students}; subtotal {subtotal} (fixed {fixed} + per student {per_student})',
   'import.whatif.capacity_item': '{name}: used {used} of {capacity}',
-  'import.whatif.capacity_full': '{name}: used {used} of {capacity} (full)',
   'import.whatif.capacity_unlimited': '{name}: no limit',
   'import.whatif.verification_passed': 'Independent verification: Passed',
   'import.whatif.verification_failed': 'Independent verification: Failed',
@@ -410,7 +416,7 @@ export const IMPORT_MESSAGES = {
   'import.whatif.checks_summary': 'Check by check (checks: {count})',
   'import.whatif.check_passed': 'Passed · {label}',
   'import.whatif.check_failed': 'Failed · {label}',
-  'import.whatif.withheld': 'Explanations not shown because they mention a group of fewer than {min} students: {count}.',
+  'import.whatif.withheld': 'Explanations not shown because they contain exact counts: {count}.',
   'import.whatif.uncovered_heading': 'Still not covered',
   'import.whatif.uncovered_pairs_label': '(Student, opportunity) pairs still not reachable after the plan',
   'import.whatif.uncovered_none_label': 'Students with no reachable opportunity after the plan',
@@ -431,7 +437,7 @@ export const IMPORT_MESSAGES = {
   'import.whatif.reference_heading': 'Comparison and assumptions (simulated)',
   'import.whatif.baselines_heading': 'Baseline comparison (simulated)',
   'import.whatif.baselines_intro':
-    'Same list, same budget and capacity, same rules: one independent verifier checks the plan from each approach. The table shows only the numbers the verifier works out again. It does not show how many pairs each approach claims it can reach, because that number could reveal a small group of students. Verified reachable pairs include pairs that were already reachable. New, lost and net change are relative to what was reachable before.',
+    'Same list, same budget and capacity, same rules: one independent verifier checks the plan from each approach. The table shows only the numbers the verifier works out again. It does not show how many pairs each approach claims it can reach, because that number could reveal a small group of students. Counts are shown in bands and costs as ranges. Verified reachable pairs include pairs that were already reachable. New, lost and net change are relative to what was reachable before.',
   'import.whatif.baselines_none': 'No baseline comparison was run (see the notes below).',
   'import.whatif.baselines_withheld':
     "Notes not shown because they contain an approach's own counts, which could reveal a small group of students: {count}.",

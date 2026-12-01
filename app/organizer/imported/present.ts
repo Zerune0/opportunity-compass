@@ -4,7 +4,9 @@
  *
  * - 每个 lib 问题代码（自己的项目、措施、场景）都有对应的键 import.problem.<种类>.<代码>（./present.test.ts 逐个代码检查），
  *   并给出它显示在哪个控件旁边（字段键，如 program.fee_usd、measure.0.unit_cost_usd、budget）。
- * - 受保护的格子（kind: 'suppressed'）一律是固定文字 import.protected.too_few：不是数字，也不是空白。
+ * - 学生数与对数只有档位（lib/joint/bands 的 CountBand）：一律经 ../import/present 的 bandLine / bandText 写成
+ *   「0」「fewer than 10」「10–19」；由计数算出来的金额经 usdRangeLine / usdRangeText 写成范围。没有别的写法，
+ *   所以页面上不会出现确切的计数（lib 的输出里本来就没有）。净值 N 只有比较（netLine）。
  * - 有占位符的文字只由这里的函数产生（页面上不手拼参数）。机器值（状态代码、机会 id、字段名、设备名）与主办方
  *   自己写的文字（项目名称、措施名称）作为参数原样传入，不翻译。lib/joint 已有的固定英文也原样作为参数。
  * - 金额：`$` + 四舍五入到分；没有评估出来的数字显示「—」（同示例页面的 usd / num / signed）。
@@ -12,7 +14,6 @@
 import type { MeasureProblem, ScenarioProblem, ScenarioProblemCode } from "@/lib/organizer-import";
 import type { OrganizerProgramFormat, ProgramProblem } from "@/lib/joint/organizer-program";
 import type { ProtectedBarrierSummary } from "@/lib/joint/barrier-report-imported";
-import type { ProtectedCount } from "@/lib/joint/small-cells";
 import type {
   ImportedBaselineMetrics,
   ImportedBaselineRow,
@@ -21,10 +22,10 @@ import type {
   ImportedSelected,
   ImportedWhatIfUncovered,
   ImportedWhatIfView,
-  ProtectedUsd,
+  NetComparison,
 } from "@/lib/joint/whatif-imported";
 import type { OrganizerImportRecord, SupportType } from "@/lib/types";
-import { importLine, type ImportLine } from "../import/present";
+import { bandText, bandsRuleLine, importLine, usdRangeText, type ImportLine } from "../import/present";
 import type { ImportMessageKey } from "../import/messages.en";
 import type { ImportText } from "../import/text";
 import { measureIdAt, type ImportedSettings, type ResolvedSettings } from "./settings";
@@ -38,31 +39,25 @@ export const signed = (x: number | null | undefined): string =>
   typeof x === "number" && Number.isFinite(x) ? (x > 0 ? `+${x}` : `${x}`) : "—";
 export const num = (x: number | null | undefined): string => (typeof x === "number" && Number.isFinite(x) ? String(x) : "—");
 
-// ───────────────────────────── 受保护的格子 ─────────────────────────────
+// ───────────────────────────── 分档 ─────────────────────────────
 
-/** 一个受保护格子显示什么：确切数字，或固定文字「Too few to show」。 */
-export type ProtectedShown = { kind: "number"; text: string } | { kind: "too_few"; line: ImportLine };
+export { bandLine, bandText, bandsRuleLine, usdRangeLine, usdRangeText } from "../import/present";
 
-const TOO_FEW = importLine("import.protected.too_few");
-
-/** 受保护的计数（对数或人数，ProtectedCount）。 */
-export function shownCount(cell: ProtectedCount): ProtectedShown {
-  return cell.kind === "exact" ? { kind: "number", text: String(cell.count) } : { kind: "too_few", line: TOO_FEW };
+/** 「计数按 10 一档显示」的说明（两份报告各说一次）。 */
+export function protectedRuleLine(): ImportLine {
+  return bandsRuleLine();
 }
 
-/**
- * 受保护的数字在一行文字里的写法（参数是字符串）：确切数字、「Too few to show」（tooFew = 页面取的
- * import.protected.too_few 文字），没有评估出来时「—」。
- */
-export const pnum = (cell: ProtectedCount | null | undefined, tooFew: string): string =>
-  cell == null ? "—" : cell.kind === "exact" ? num(cell.count) : tooFew;
-export const psigned = (cell: ProtectedCount | null | undefined, tooFew: string): string =>
-  cell == null ? "—" : cell.kind === "exact" ? signed(cell.count) : tooFew;
-export const pusd = (cell: ProtectedUsd | null | undefined, tooFew: string): string =>
-  cell == null ? "—" : cell.kind === "exact" ? usd(cell.usd) : tooFew;
+const NET_KEY: Record<NetComparison, ImportMessageKey> = {
+  no_change: "import.whatif.net.no_change",
+  gain_exceeds_loss: "import.whatif.net.gain_exceeds_loss",
+  loss_exceeds_gain: "import.whatif.net.loss_exceeds_gain",
+  unclear: "import.whatif.net.unclear",
+};
 
-export function protectedRuleLine(min: number): ImportLine {
-  return importLine("import.protected.rule", { min });
+/** 净值：只比较 G 与 L 的档位（没有确切数）。null = 没有评估出来（「—」）。 */
+export function netText(t: ImportText, net: NetComparison | null | undefined): string {
+  return net == null ? "—" : t(NET_KEY[net]);
 }
 
 export function allSuppressedLine(min: number): ImportLine {
@@ -376,8 +371,8 @@ export function settingsSummaryLine(opportunities: number, measures: number, bud
   return importLine("import.whatif.settings_summary", { opportunities, measures, budget: usd(budget) });
 }
 
-export function liveLine(view: ImportedWhatIfView, tooFew: string): ImportLine {
-  return importLine("import.whatif.live", { status: view.status_label, g: pnum(view.G, tooFew), l: pnum(view.L, tooFew), n: psigned(view.N, tooFew) });
+export function liveLine(view: ImportedWhatIfView, t: ImportText): ImportLine {
+  return importLine("import.whatif.live", { status: view.status_label, g: bandText(t, view.G), l: bandText(t, view.L), n: netText(t, view.net) });
 }
 
 /** 学生数 × 机会数超过测试过的规模时的提醒；没有时为 null。 */
@@ -394,42 +389,36 @@ export function modeLine(view: ImportedWhatIfView): ImportLine {
 }
 
 /** 总成本；没有评估时为 null（页面显示 import.whatif.not_evaluated）。 */
-export function costLine(view: ImportedWhatIfView, tooFew: string): ImportLine | null {
+export function costLine(view: ImportedWhatIfView, t: ImportText): ImportLine | null {
   if (view.cost.total_usd === null) return null;
   return importLine("import.whatif.cost_value", {
-    total: pusd(view.cost.total_usd, tooFew),
+    total: usdRangeText(t, view.cost.total_usd),
     fixed: usd(view.cost.fixed_usd),
-    per_student: pusd(view.cost.per_student_usd, tooFew),
+    per_student: usdRangeText(t, view.cost.per_student_usd),
   });
 }
 
-export function budgetLine(view: ImportedWhatIfView, tooFew: string): ImportLine {
-  return importLine("import.whatif.budget_value", { budget: usd(view.cost.budget_usd), remaining: pusd(view.cost.remaining_usd, tooFew) });
+export function budgetLine(view: ImportedWhatIfView, t: ImportText): ImportLine {
+  return importLine("import.whatif.budget_value", { budget: usd(view.cost.budget_usd), remaining: usdRangeText(t, view.cost.remaining_usd) });
 }
 
 const nameOf = (names: Readonly<Record<string, string>>, id: string, fallback: string): string => names[id] ?? fallback;
 
-export function selectedLine(s: ImportedSelected, names: Readonly<Record<string, string>>, tooFew: string): ImportLine {
+export function selectedLine(s: ImportedSelected, names: Readonly<Record<string, string>>, t: ImportText): ImportLine {
   return importLine("import.whatif.selected_item", {
     name: nameOf(names, s.id, s.title),
-    students: pnum(s.students_served, tooFew),
-    subtotal: pusd(s.subtotal_usd, tooFew),
+    students: bandText(t, s.students_served),
+    subtotal: usdRangeText(t, s.subtotal_usd),
     fixed: usd(s.fixed_usd),
-    per_student: pusd(s.per_student_usd, tooFew),
+    per_student: usdRangeText(t, s.per_student_usd),
   });
 }
 
-/** 名额占用：不限一行；否则每个范围一行（导入的名单只有整份名单这一个范围）。占用不显示时不说是否已满。 */
-export function capacityLines(c: ImportedCapacity, names: Readonly<Record<string, string>>, tooFew: string): ImportLine[] {
+/** 名额占用：不限一行；否则每个范围一行（导入的名单只有整份名单这一个范围）。占用是档位，不说是否已满。 */
+export function capacityLines(c: ImportedCapacity, names: Readonly<Record<string, string>>, t: ImportText): ImportLine[] {
   const name = nameOf(names, c.id, c.title);
   if (c.unlimited || c.slots.length === 0) return [importLine("import.whatif.capacity_unlimited", { name })];
-  return c.slots.map((sl) =>
-    importLine(sl.full === true ? "import.whatif.capacity_full" : "import.whatif.capacity_item", {
-      name,
-      used: pnum(sl.used, tooFew),
-      capacity: sl.capacity ?? 0,
-    }),
-  );
+  return c.slots.map((sl) => importLine("import.whatif.capacity_item", { name, used: bandText(t, sl.used), capacity: sl.capacity ?? 0 }));
 }
 
 export function checksSummaryLine(count: number): ImportLine {
@@ -441,7 +430,7 @@ export function checkLine(passed: boolean, label: string): ImportLine {
 }
 
 export function withheldLine(view: ImportedWhatIfView): ImportLine {
-  return importLine("import.whatif.withheld", { min: view.min_group_size, count: view.withheld_text_count });
+  return importLine("import.whatif.withheld", { count: view.withheld_text_count });
 }
 
 /** 基线对比里因含各做法自己的计数（或提到所选公平底线）而不给的说明条数。 */
@@ -470,21 +459,21 @@ export function coordinationLine(text: string): ImportLine {
   return importLine("import.whatif.coordination", { text });
 }
 
-export function repairedNetLine(n: ProtectedCount, tooFew: string): ImportLine {
-  return importLine("import.whatif.repaired_net", { n: psigned(n, tooFew) });
+export function repairedNetLine(net: NetComparison, t: ImportText): ImportLine {
+  return importLine("import.whatif.repaired_net", { n: netText(t, net) });
 }
 
 export function repairedTitleLine(row: ImportedBaselineRow): ImportLine {
   return importLine("import.whatif.repaired_title", { approach: row.label });
 }
 
-export function repairedValuesLine(m: ImportedBaselineMetrics, tooFew: string): ImportLine {
+export function repairedValuesLine(m: ImportedBaselineMetrics, t: ImportText): ImportLine {
   return importLine("import.whatif.repaired_values", {
-    r1: pnum(m.R1_count, tooFew),
-    g: pnum(m.G, tooFew),
-    l: pnum(m.L, tooFew),
-    n: psigned(m.N, tooFew),
-    cost: pusd(m.total_usd, tooFew),
+    r1: bandText(t, m.R1_count),
+    g: bandText(t, m.G),
+    l: bandText(t, m.L),
+    n: netText(t, m.net),
+    cost: usdRangeText(t, m.total_usd),
   });
 }
 
@@ -499,9 +488,9 @@ export function barrierTotalsLine(summary: ProtectedBarrierSummary, evaluationDa
   });
 }
 
-/** 总数行：全名单现在可达的对数（= What-if 的 Reachable before，同一格，受保护）。 */
-export function reachableNowTotalLine(summary: ProtectedBarrierSummary, tooFew: string): ImportLine {
-  return importLine("import.barriers.reachable_now_total", { count: pnum(summary.R0_count, tooFew) });
+/** 总数行：全名单现在可达的对数的档位（= What-if 的 Reachable before）。 */
+export function reachableNowTotalLine(summary: ProtectedBarrierSummary, t: ImportText): ImportLine {
+  return importLine("import.barriers.reachable_now_total", { count: bandText(t, summary.R0_count) });
 }
 
 export function eligibilityWhyTitleLine(statusLabel: string): ImportLine {

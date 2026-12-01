@@ -3,11 +3,12 @@
  * - 第 1 步的草稿 → lib 的输入（programInput / measureInput / numberOrNull）：空 = 没填（null），不替主办方编数字；
  * - resolveSettings：合格时给出 origin 'imported' 的场景，不合格时只有 lib 的问题（自己的项目没填完时不重复报）；
  * - 每个 lib 问题代码（自己的项目、措施、场景）都有文字（键 import.problem.<种类>.<代码>），并显示在对应的控件旁边；
- * - 受保护的格子 → 固定文字「Too few to show」（不是数字，也不是空白）；
+ * - 计数 → 档位的文字（0、fewer than 10、10–19），金额 → 确切或范围，净值 → 比较；
  * - 内存里的设置 store、数据来源（?source=）、保存的名单状态；
  * - 目录里每个新的键都在 meta 里、有参数的都由呈现层产生（另见 ../import/messages.test.ts 与 ../import/present.test.ts）。
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { bandCount } from '@/lib/joint/bands';
 import { PROGRAM_PROBLEM_CODES, organizerProgramId } from '@/lib/joint/organizer-program';
 import { MEASURE_PROBLEM_CODES, SCENARIO_PROBLEM_CODES } from '@/lib/organizer-import';
 import { scenarioOrigin, type Opportunity } from '@/lib/types';
@@ -26,7 +27,10 @@ import {
   scenarioProblemField,
   scenarioProblemLine,
   settingsProblems,
-  shownCount,
+  bandText,
+  netText,
+  protectedRuleLine,
+  usdRangeText,
   usd,
   signed,
   num,
@@ -340,25 +344,32 @@ describe('每个 lib 问题代码都有文字', () => {
 
 // ───────────────────────────── 受保护的格子与数字 ─────────────────────────────
 
-describe('受保护的格子', () => {
-  it('不显示的格子 → 固定文字「Too few to show」（不是数字，也不是空白）', () => {
-    const shown = shownCount({ kind: 'suppressed' });
-    expect(shown.kind).toBe('too_few');
-    if (shown.kind === 'too_few') expect(render(shown.line)).toBe('Too few to show');
+describe('分档的计数', () => {
+  const text = (b: Parameters<typeof bandText>[1]) => bandText(formatImportMessage, b);
+
+  it('0 → 「0」；1–9 → 「fewer than 10」；n ≥ 10 → 宽度 10 的一档；没有评估 → 「—」', () => {
+    expect(text(bandCount(0))).toBe('0');
+    for (const n of [1, 3, 9]) expect(text(bandCount(n)), String(n)).toBe('fewer than 10');
+    expect(text(bandCount(10))).toBe('10–19');
+    expect(text(bandCount(19))).toBe('10–19');
+    expect(text(bandCount(20))).toBe('20–29');
+    expect(text(bandCount(1999))).toBe('1990–1999');
+    expect(text(null)).toBe('—');
   });
 
-  it('显示的格子 → 确切数字（每个格子只有一个数）', () => {
-    expect(shownCount({ kind: 'exact', count: 0 })).toEqual({ kind: 'number', text: '0' });
-    expect(shownCount({ kind: 'exact', count: 24 })).toEqual({ kind: 'number', text: '24' });
+  it('金额：不涉及计数时确切，否则是范围；净值只有比较', () => {
+    expect(usdRangeText(formatImportMessage, { kind: 'exact', usd: 100 })).toBe('$100');
+    expect(usdRangeText(formatImportMessage, { kind: 'range', low: 250, high: 475.5 })).toBe('$250–$475.5');
+    expect(usdRangeText(formatImportMessage, null)).toBe('—');
+    expect(netText(formatImportMessage, 'gain_exceeds_loss')).toBe('More gained than lost');
+    expect(netText(formatImportMessage, 'unclear')).toBe('Unclear from the ranges');
   });
 
-  it('隐私说明如实：少于 10 人的计数不显示（其余学生少于 10 人也一样）、能相减算出它的也不显示、名单级总数同样受保护；每次改设置是新的查询；不做过头的保证', () => {
-    const rule = formatImportMessage('import.protected.rule', { min: 10 });
-    expect(rule).toContain('A count that covers fewer than 10 students shows "Too few to show".');
-    expect(rule).toMatch(/leaves fewer than 10 other students/);
-    expect(rule).toMatch(/subtracting/);
-    expect(rule).toMatch(/in a table or in the totals/);
-    expect(rule).toMatch(/Only the size of the list is always shown/);
+  it('说明如实：计数按 10 一档、金额给范围、加减算不出小组、只有名单大小确切；每次改设置是新的查询；不做过头的保证', () => {
+    const rule = formatImportMessage(protectedRuleLine().key, protectedRuleLine().values);
+    expect(rule).toBe(
+      'Counts of students and of (student, opportunity) pairs are shown in bands of 10: 0, "fewer than 10", 10–19, and so on. Amounts worked out from those counts are shown as a range. This way a small group cannot be worked out by adding or subtracting numbers. Only the size of the list is exact.',
+    );
     const perQuery = formatImportMessage('import.protected.per_query');
     expect(perQuery).toMatch(/new query/);
     expect(perQuery).toMatch(/comparing two queries can still narrow down a small group/);
@@ -371,10 +382,10 @@ describe('受保护的格子', () => {
       formatImportMessage('import.protected.all_suppressed', { min: 10 }),
       perQuery,
     ];
-    for (const text of texts) {
-      expect(text, text).not.toMatch(/never any individual|any number that would let|any group of fewer/i);
-      // 不用破折号。
-      expect(text, text).not.toMatch(/[—–]| - /);
+    for (const t of texts) {
+      expect(t, t).not.toMatch(/never any individual|any number that would let|any group of fewer/i);
+      // 不用破折号（数字范围 10–19 里的短横除外）。
+      expect(t.replace(/\d–\d/g, ''), t).not.toMatch(/[—–]| - /);
     }
     expect(formatImportMessage('import.whatif.aggregate')).toBe('This page shows only counts. It never shows any row of your list.');
   });

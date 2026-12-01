@@ -1,8 +1,9 @@
 /**
  * 导入名单上的两份报告（C2）渲染成静态 HTML 后的检查（node 环境，没有 DOM）：
- * - 8 名学生：障碍汇总的表格里一个数字都没有（每格都是「Too few to show」，包括「现在可达」）；总数行有数字
- *   （学生、项目与机会、对数、现在可达的对数）；一句话说明为什么；表格有表题、表头有 scope。
- * - 50 名学生：What-if 结果里方案总数与 runImportedWhatIf 的视图逐个对得上；「仍未覆盖」每个原因只有一个数（对数），
+ * - 8 名学生：障碍汇总的表格里每格都是「0」或「fewer than 10」（包括「现在可达」）；总数行只有名单的大小是确切的；
+ *   一句话说明为什么；表格有表题、表头有 scope。
+ * - 对抗性的名单（重叠的分组、两样都缺的小组）：两份报告渲染出来的文字里没有任何小组的确切人数。
+ * - 50 名学生：What-if 结果里的档位与 runImportedWhatIf 的视图逐个对得上；「仍未覆盖」每个原因只有一个档位（对数），
  *   没有学生数一列；整段标记里没有「sample」；没有「回到学生端的桥」；复核各项只有名称。
  * - 第 3 步：基线对比来自 runImportedBaselines（还在算时「Computing…」，名单太大时一句说明）；假设开头是 lib 的说明代码。
  * - 服务器端渲染时（还没读本机数据）两个客户端组件只显示「正在读」与去导入页的链接，没有任何结果。
@@ -23,7 +24,7 @@ import OrganizerShell from '../organizer-shell';
 import BarrierShell from '../barriers/barrier-shell';
 import { ImportedBarrierReport } from './barrier-tables';
 import ImportedBarriers from './barriers-imported';
-import { measureNames, noteLine } from './present';
+import { bandText, measureNames, netText, noteLine, protectedRuleLine } from './present';
 import { resetSettings, resolveSettings } from './settings';
 import { SourceChoice } from './source';
 import { READY, importRows, type RosterRow } from '@/lib/joint/testing/imported-fixtures';
@@ -33,7 +34,9 @@ import { ImportedReference, ImportedResults, RESULTS_HEADING_ID } from './whatif
 
 afterEach(() => resetSettings());
 
-const TOO_FEW = formatImportMessage('import.protected.too_few');
+/** 档位的文字（与页面同一个写法）。 */
+const bt = (b: Parameters<typeof bandText>[1]) => bandText(formatImportMessage, b);
+const RULE = formatImportMessage(protectedRuleLine().key, protectedRuleLine().values);
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const textOf = (html: string) => decode(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -67,27 +70,27 @@ function scenarioFor(n: number) {
 describe('障碍汇总（导入的名单）', () => {
   it('8 名学生：表格里一个数字都没有（包括「现在可达」）；总数行只有名单的大小；一句话说明为什么', () => {
     const summary = summarizeImportedBarriers(scenarioFor(8));
-    expect(summary.all_suppressed).toBe(true);
+    expect(summary.small_list).toBe(true);
     const html = renderToStaticMarkup(createElement(ImportedBarrierReport, { summary, evaluationDate: EVAL_DATE }));
     const rows = tableRows(html);
     expect(rows.length).toBeGreaterThan(30);
     expect(rows.some((r) => r.header === formatImportMessage('import.barriers.summary.reachable'))).toBe(true);
     for (const row of rows) {
       for (const cell of row.cells) {
-        expect(cell, `${row.header}: ${cell}`).not.toMatch(/\d/);
+        // 每个计数格子只能是「0」或「fewer than 10」（其余的格子是「为什么」的按钮）。
+        // 计数只能是「0」或「fewer than 10」：去掉这两种写法后不剩任何数字。
+        expect(cell.replace(/fewer than 10/g, '').replace(/\b0\b/g, ''), `${row.header}: ${cell}`).not.toMatch(/\d/);
         expect(cell, `${row.header}: empty cell`).not.toBe('');
       }
     }
-    expect(html).toContain(TOO_FEW);
     const text = textOf(html);
     expect(text).toContain(formatImportMessage('import.protected.all_suppressed', { min: 10 }));
     // 规则只说一次。
-    const rule = formatImportMessage('import.protected.rule', { min: 10 });
-    expect(text.split(rule).length - 1).toBe(1);
-    // 名单的大小照常显示（在总数行，不在表格里）；现在可达的对数是名单级总数，8 人的名单也不显示。
+    expect(text.split(RULE).length - 1).toBe(1);
+    // 名单的大小照常显示（在总数行，不在表格里）；现在可达的对数只有档位。
     expect(text).toContain(formatImportMessage('import.barriers.totals', { students: 8, opportunities: 1, pairs: 8, date: EVAL_DATE }));
-    expect(summary.R0_count).toEqual({ kind: 'suppressed' });
-    expect(text).toContain(formatImportMessage('import.barriers.reachable_now_total', { count: TOO_FEW }));
+    expect(['zero', 'fewer_than']).toContain(summary.R0_count.kind);
+    expect(text).toContain(formatImportMessage('import.barriers.reachable_now_total', { count: bt(summary.R0_count) }));
     // 表格：每张都有表题，表头格子都有 scope。
     expect((html.match(/<table/g) ?? []).length).toBe((html.match(/<caption/g) ?? []).length);
     const ths = html.match(/<th(?:\s[^>]*)?>/g) ?? [];
@@ -97,7 +100,7 @@ describe('障碍汇总（导入的名单）', () => {
     expect(html).not.toMatch(/Sample data|sample student|sample scenario/i);
   });
 
-  it('总数行的「现在可达」与 What-if 的「Reachable before」是同一格（同一个结论）', () => {
+  it('总数行的「现在可达」与 What-if 的「Reachable before」是同一个档位', () => {
     const scenario = scenarioFor(30);
     const summary = summarizeImportedBarriers(scenario);
     const view = runImportedWhatIf(scenario, defaultWhatIfInput(scenario));
@@ -105,16 +108,16 @@ describe('障碍汇总（导入的名单）', () => {
     expect(summary.summary.reachable_now).toEqual(view.R0_count);
   });
 
-  it('30 名学生：能显示的格子显示确切数字（每格一个数），与 lib 的结果一致；不显示的仍是固定文字', () => {
+  it('30 名学生：每格是一个档位（0、fewer than 10、10–19……），与 lib 的结果一致', () => {
     const summary = summarizeImportedBarriers(scenarioFor(30));
-    expect(summary.all_suppressed).toBe(false);
+    expect(summary.small_list).toBe(false);
     const html = renderToStaticMarkup(createElement(ImportedBarrierReport, { summary, evaluationDate: EVAL_DATE }));
     const eligible = summary.eligibility[0].pairs;
     const row = tableRows(html).find((r) => r.header === summary.eligibility[0].label)!;
-    expect(row.cells[0]).toBe(eligible.kind === 'exact' ? String(eligible.count) : TOO_FEW);
+    expect(row.cells[0]).toBe(bt(eligible));
     const readWhy = formatImportMessage('import.report.read_why');
     for (const r of tableRows(html)) {
-      for (const c of r.cells) expect(/^\d+$/.test(c) || c === TOO_FEW || c.includes('—') || c.includes(readWhy), `${r.header}: ${c}`).toBe(true);
+      for (const c of r.cells) expect(/^(0|fewer than 10|\d+0–\d+9)$/.test(c) || c.includes('—') || c.includes(readWhy), `${r.header}: ${c}`).toBe(true);
     }
     expect(textOf(html)).not.toContain(formatImportMessage('import.protected.all_suppressed', { min: 10 }));
   });
@@ -128,15 +131,16 @@ describe('What-if（导入的名单）', () => {
   const results = renderToStaticMarkup(createElement(ImportedResults, { view, names }));
   const reference = renderToStaticMarkup(createElement(ImportedReference, { view, baselines }));
 
-  it('方案总数按 lib 的结论显示：状态、G / L / N、方案前后可达、成本、每项措施服务的人数（不显示的写「Too few to show」）', () => {
+  it('方案总数只有档位：状态、G / L、N 的比较、方案前后可达、成本范围、每项措施服务的人数', () => {
     const text = textOf(results);
-    const shown = (c: { kind: 'exact'; count: number } | { kind: 'suppressed' } | null) => (c === null ? '—' : c.kind === 'exact' ? String(c.count) : TOO_FEW);
     expect(text).toContain(formatImportMessage('import.whatif.status', { status: view.status_label, code: view.status }));
-    expect(text).toContain(`${formatImportMessage('import.whatif.r0')} ${shown(view.R0_count)}`);
-    expect(text).toContain(`${formatImportMessage('import.whatif.r1')} ${shown(view.R1_count)}`);
-    expect(text).toContain(`${formatImportMessage('import.whatif.g')} ${shown(view.G)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.r0')} ${bt(view.R0_count)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.r1')} ${bt(view.R1_count)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.g')} ${bt(view.G)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.n')} ${netText(formatImportMessage, view.net)}`);
     expect(view.selected.length).toBeGreaterThan(0);
-    for (const s of view.selected) expect(text).toContain(`students served ${shown(s.students_served)};`);
+    for (const s of view.selected) expect(text).toContain(`students served ${bt(s.students_served)};`);
+    expect(text).toContain(RULE);
     expect(text).toContain(formatImportMessage('import.protected.per_query'));
     expect(text).toContain(formatImportMessage('import.whatif.verification_passed'));
     // 求解状态播报给读屏软件；结果标题可以接收焦点（算完后焦点移到这里）。
@@ -169,19 +173,17 @@ describe('What-if（导入的名单）', () => {
     expect(items).toEqual(view.verification.checks.map((c) => formatImportMessage(c.passed ? 'import.whatif.check_passed' : 'import.whatif.check_failed', { label: c.label })));
   });
 
-  it('「仍未覆盖」：总对数照常；没有可达机会的学生数受保护；每个原因只有一个数（对数），没有学生数一列', () => {
+  it('「仍未覆盖」：总对数、没有可达机会的学生数与每个原因都是档位（对数），没有学生数一列', () => {
     const text = textOf(results);
     const u = view.uncovered!;
-    expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_pairs_label')} ${u.pairs.kind === 'exact' ? u.pairs.count : TOO_FEW}`);
-    const none = u.students_with_none_reachable;
-    expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_none_label')} ${none.kind === 'exact' ? none.count : TOO_FEW}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_pairs_label')} ${bt(u.pairs)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_none_label')} ${bt(u.students_with_none_reachable)}`);
     const rows = tableRows(results);
     for (const r of u.reasons) {
       const row = rows.find((x) => x.header === kindLabel(r.kind))!;
-      expect(row.cells).toEqual([r.pairs.kind === 'exact' ? String(r.pairs.count) : TOO_FEW]);
+      expect(row.cells).toEqual([bt(r.pairs)]);
     }
     expect(results).not.toContain('>Students<');
-    expect(text).toContain(formatImportMessage('import.protected.rule', { min: view.min_group_size }));
   });
 
   it('不叫「sample」，没有回到学生端的桥；结果标为模拟', () => {
@@ -248,10 +250,14 @@ describe('What-if（导入的名单）', () => {
     const b = runImportedBaselines(s, defaultWhatIfInput(s));
     if (b.status !== 'ok') throw new Error(b.status);
     const v = runImportedWhatIf(s, defaultWhatIfInput(s));
-    // 现在可达 27（其余 23 人）照常；方案后 32 不显示（32 − 27 就是借到笔记本的 5 人）。
-    expect([v.R0_count, v.R1_count, v.G]).toEqual([{ kind: 'exact', count: 27 }, { kind: 'suppressed' }, { kind: 'suppressed' }]);
+    // 现在可达 27 → 20–29；方案后 32 → 30–39；新增 5 → fewer than 10。
+    expect([v.R0_count, v.R1_count, v.G]).toEqual([
+      { kind: 'range', low: 20, high: 29 },
+      { kind: 'range', low: 30, high: 39 },
+      { kind: 'fewer_than', limit: 10 },
+    ]);
     const text = textOf(renderToStaticMarkup(createElement(ImportedReference, { view: v, baselines: b })));
-    expect(text).not.toMatch(/\b47\b/);
+    for (const n of [47, 3, 27, 32, 5]) expect(text).not.toMatch(new RegExp(`(^|[^\\d–])${n}([^\\d–]|$)`));
   });
 
   it('第 3 步：假设说明开头是 lib 的说明代码（导入名单的说法），然后是通用的假设', () => {
@@ -272,16 +278,60 @@ describe('What-if（导入的名单）', () => {
     expect(notAvailable).not.toContain(formatImportMessage('import.whatif.baselines_heading'));
   });
 
-  it('8 名学生：方案总数与「仍未覆盖」的每个原因都不显示数字', () => {
+  it('8 名学生：方案总数与「仍未覆盖」的每个原因都只是「0」或「fewer than 10」', () => {
     const small = scenarioFor(8);
     const v = runImportedWhatIf(small, defaultWhatIfInput(small));
     const html = renderToStaticMarkup(createElement(ImportedResults, { view: v, names }));
-    for (const r of v.uncovered!.reasons) expect(r.pairs.kind).toBe('suppressed');
+    for (const r of v.uncovered!.reasons) expect(['zero', 'fewer_than']).toContain(r.pairs.kind);
     const labels = new Set(v.uncovered!.reasons.map((r) => kindLabel(r.kind)));
-    for (const row of tableRows(html).filter((x) => labels.has(x.header))) expect(row.cells).toEqual([TOO_FEW]);
-    expect(v.R0_count).toEqual({ kind: 'suppressed' });
-    for (const label of ['import.whatif.r0', 'import.whatif.r1'] as const) expect(textOf(html)).toContain(`${formatImportMessage(label)} ${TOO_FEW}`);
+    for (const row of tableRows(html).filter((x) => labels.has(x.header))) expect(row.cells[0]).toMatch(/^(0|fewer than 10)$/);
+    for (const c of [v.R0_count, v.R1_count, v.G, v.L]) expect(['zero', 'fewer_than']).toContain(c?.kind);
+    for (const label of ['import.whatif.r0', 'import.whatif.r1'] as const) expect(textOf(html)).toMatch(new RegExp(`${formatImportMessage(label).replace(/[()]/g, '\\$&')} (0|fewer than 10)`));
     expect(textOf(html)).toContain(formatImportMessage('import.protected.all_suppressed', { min: 10 }));
+  });
+
+  it('对抗性名单（40 人：12 人只缺笔记本、3 人两样都缺、10 人只缺交通）：两份报告的文字里没有 3、12、13、15、25 这些确切人数', () => {
+    // 线下项目（需要笔记本）+ 借笔记本 + 交通补助（每人 $20 / $50，不限名额），预算 $5000。
+    const rows: RosterRow[] = [
+      ...Array.from({ length: 12 }, () => ({ ...READY, devices: 'smartphone;home_internet' })),
+      ...Array.from({ length: 3 }, () => ({ ...READY, devices: 'smartphone;home_internet', transport: 'none' })),
+      ...Array.from({ length: 10 }, () => ({ ...READY, transport: 'none' })),
+      ...Array.from({ length: 15 }, () => READY),
+    ];
+    const settings = fullSettings();
+    const r = resolveSettings(
+      {
+        ...settings,
+        program: { ...settings.program, fee: '0', gradeMin: '', gradeMax: '' },
+        measures: [
+          { ...settings.measures[0], quantity: '', unlimited: true, unitCost: '20', fixedCost: '' },
+          { ...settings.measures[1], type: 'transport_subsidy', feeMode: '', amount: '', unitCost: '50', label: '' },
+        ],
+        budget: '5000',
+      },
+      importRows(rows),
+      EVAL_DATE,
+      [],
+    );
+    if (r.scenario === null) throw new Error(JSON.stringify([r.programProblems, r.measureProblems, r.scenarioProblems]));
+    const s = r.scenario;
+    const v = runImportedWhatIf(s, defaultWhatIfInput(s));
+    const b = runImportedBaselines(s, defaultWhatIfInput(s));
+    const summary = summarizeImportedBarriers(s);
+    const pages = [
+      renderToStaticMarkup(createElement(ImportedBarrierReport, { summary, evaluationDate: EVAL_DATE })),
+      renderToStaticMarkup(createElement(ImportedResults, { view: v, names: {} })),
+      renderToStaticMarkup(createElement(ImportedReference, { view: v, baselines: b })),
+    ]
+      // 去掉评估日期与固定的行名（材料负担的「1–2 items」「3 or more items」）。
+      .map((html) => textOf(html).replace(/\b\d{4}-\d{2}-\d{2}\b/g, '').replace(/1–2 items|3 or more items/g, ''));
+    for (const text of pages) {
+      // 数字只能是：档位的上下界（x0 / x9）、名单大小 40 与对数 40、机会数 1、0、设置里的金额与小时数。
+      for (const n of [3, 12, 13, 15, 25]) {
+        const m = text.match(new RegExp(`.{0,60}(^|[^\\d.$])${n}([^\\d]|$).{0,40}`));
+        expect(m?.[0] ?? null, `${n}`).toBeNull();
+      }
+    }
   });
 });
 

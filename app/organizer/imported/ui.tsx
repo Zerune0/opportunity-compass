@@ -1,13 +1,13 @@
 /**
- * 导入名单上的两份报告共用的小组件：名单状态、受保护的格子、横向滚动的表格外层、控件旁边的问题。
+ * 导入名单上的两份报告共用的小组件：名单状态、分档的计数格子、横向滚动的表格外层、控件旁边的问题。
  * 文字全部经 ../import/text（目录 ../import/messages.en.ts）。由客户端组件 import（本文件不加 use client）。
  */
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
-import type { ProtectedCount } from "@/lib/joint/small-cells";
+import type { CountBand } from "@/lib/joint/bands";
 import { renderLine, type ImportLine } from "../import/present";
 import { useImportText } from "../import/text";
-import { savedSummaryLine, shownCount, type ProtectedShown } from "./present";
+import { bandLine, savedSummaryLine } from "./present";
 import type { SavedListState } from "./saved-list";
 
 // 表格样式（与 ../barriers/detail-tables 的同名常量相同）。
@@ -32,15 +32,10 @@ export function ScrollRegion({ label, children }: { label: string; children: Rea
   );
 }
 
-function Shown({ shown }: { shown: ProtectedShown }) {
+/** 分档的计数格子（对数或人数）：只接受 CountBand，写成「0」「fewer than 10」「10–19」。 */
+export function BandText({ cell }: { cell: CountBand }) {
   const t = useImportText();
-  // 不显示数字的格子：固定文字（不是数字，也不是空白）。
-  return shown.kind === "number" ? <>{shown.text}</> : <span className="text-gray-700">{renderLine(t, shown.line)}</span>;
-}
-
-/** 受保护的计数格子（对数或人数）：只接受 ProtectedCount，不显示时是「Too few to show」。 */
-export function ProtectedCountText({ cell }: { cell: ProtectedCount }) {
-  return <Shown shown={shownCount(cell)} />;
+  return <>{renderLine(t, bandLine(cell))}</>;
 }
 
 /** 计算期间的状态（读屏会读出）。 */

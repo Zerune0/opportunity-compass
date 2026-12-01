@@ -1,13 +1,13 @@
 /**
  * 导入名单上的障碍汇总的表格：只接受 lib/joint/barrier-report-imported 的 ProtectedBarrierSummary（受保护的视图类型），
- * 每个计数格子都经 ./ui 的 ProtectedCountText——不显示时是固定文字「Too few to show」，不是数字、也不是空白。
+ * 每个计数格子都经 ./ui 的 BandText——只有档位（0、fewer than 10、10–19……），没有确切数。
  * 表与示例页面（../barriers/page.tsx、../barriers/detail-tables.tsx）相同，区别：
  * - 表的形状固定：资格明细、不可去掉的原因、缺失信息三张表总是列出（看不出哪一格是 0）；「为什么」的弹窗每行都有；
  * - 表头不写「共 N 对」之类会带出分组人数的数字；名单的大小（学生、项目与机会、对数）在小节开头照常显示；
- *   现在可达的对数 R0_count（与 What-if 的「Reachable before」、汇总表的「现在可达」是同一格）也在总数行，但受保护；
- *   表格里的每一格都是受保护的格子，名单不到 10 人时表格与总数里都没有数字；
+ *   现在可达的对数 R0_count（与 What-if 的「Reachable before」、汇总表的「现在可达」同一个档位）也在总数行；
+ *   名单不到 10 人时每个计数都是 0 或 fewer than 10；
  * - 说一次「每次改第 1 步的设置都是一次新的查询」（两次查询相比仍可能缩小到小组）；
- * - 每个格子只有一个数（对数），没有学生数；
+ * - 每个格子只有一个档位（对数），没有学生数；
  * - 新的文字经 ../import/text；lib 的行名、说明与注意事项原样显示（已去掉「Sample data」两句）。
  * 由客户端组件 ./barriers-imported 渲染（本文件不加 use client）；测试直接用 renderToStaticMarkup 渲染。
  */
@@ -15,13 +15,14 @@ import { DetailDialog } from "@/components/rpg/DetailDialog";
 import { useId } from "react";
 import { NOT_REMOVABLE_REASONS, NOT_REMOVABLE_REASON_TEXT } from "@/lib/joint/barrier-report";
 import type { ProtectedBarrierRow, ProtectedBarrierSummary } from "@/lib/joint/barrier-report-imported";
-import type { ProtectedCount } from "@/lib/joint/small-cells";
+import type { CountBand } from "@/lib/joint/bands";
 import { renderLine } from "../import/present";
 import { useImportText } from "../import/text";
 import { allSuppressedLine, barrierTotalsLine, eligibilityWhyTitleLine, perQueryLine, protectedRuleLine, reachableNowTotalLine } from "./present";
-import { CAPTION_CLASS, HEAD_ROW_CLASS, ProtectedCountText, ROW_CLASS, ScrollRegion, TD_NUM, TH_COL, TH_COL_NUM, TH_ROW } from "./ui";
+import { CAPTION_CLASS, HEAD_ROW_CLASS, BandText, ROW_CLASS, ScrollRegion, TD_NUM, TH_COL, TH_COL_NUM, TH_ROW } from "./ui";
 
-const SUPPRESSED: ProtectedCount = { kind: "suppressed" };
+/** 没有列出的原因 = 0 个对。 */
+const ZERO: CountBand = { kind: "zero" };
 
 /** 整份报告（计数小节）。 */
 export function ImportedBarrierReport({ summary, evaluationDate }: { summary: ProtectedBarrierSummary; evaluationDate: string }) {
@@ -34,9 +35,9 @@ export function ImportedBarrierReport({ summary, evaluationDate }: { summary: Pr
           {t("import.barriers.section_heading")}
         </h2>
         <p className="text-sm">{renderLine(t, barrierTotalsLine(summary, evaluationDate))}</p>
-        <p className="text-sm">{renderLine(t, reachableNowTotalLine(summary, t("import.protected.too_few")))}</p>
-        <p className="text-sm font-medium">{renderLine(t, protectedRuleLine(summary.min_group_size))}</p>
-        {summary.all_suppressed && <p className="text-sm font-semibold">{renderLine(t, allSuppressedLine(summary.min_group_size))}</p>}
+        <p className="text-sm">{renderLine(t, reachableNowTotalLine(summary, t))}</p>
+        <p className="text-sm font-medium">{renderLine(t, protectedRuleLine())}</p>
+        {summary.small_list && <p className="text-sm font-semibold">{renderLine(t, allSuppressedLine(summary.band_width))}</p>}
         <p className="text-sm">{renderLine(t, perQueryLine())}</p>
         {summary.short_caveats.length > 0 && (
           <ul className="list-disc space-y-1 rounded border border-amber-600 bg-amber-50 py-2 pl-6 pr-2 text-sm text-amber-950">
@@ -68,10 +69,10 @@ export function ImportedBarrierReport({ summary, evaluationDate }: { summary: Pr
   );
 }
 
-function Num({ cell }: { cell: ProtectedCount }) {
+function Num({ cell }: { cell: CountBand }) {
   return (
     <td className={TD_NUM}>
-      <ProtectedCountText cell={cell} />
+      <BandText cell={cell} />
     </td>
   );
 }
@@ -211,8 +212,8 @@ function BarrierTable({ summary }: { summary: ProtectedBarrierSummary }) {
 }
 
 /** 每行障碍按原因键取格子（不靠数组下标）；找不到时当作不显示。 */
-function reasonCell(row: ProtectedBarrierRow, reason: (typeof NOT_REMOVABLE_REASONS)[number]): ProtectedCount {
-  return row.not_removable_by_reason.find((x) => x.reason === reason)?.pairs ?? SUPPRESSED;
+function reasonCell(row: ProtectedBarrierRow, reason: (typeof NOT_REMOVABLE_REASONS)[number]): CountBand {
+  return row.not_removable_by_reason.find((x) => x.reason === reason)?.pairs ?? ZERO;
 }
 
 /** 不可去掉的原因：行 = 原因，列 = 障碍类型。总是列出（形状固定）。 */
@@ -262,7 +263,7 @@ function NotApplicable() {
   );
 }
 
-function OptionalNum({ cell }: { cell: ProtectedCount | undefined }) {
+function OptionalNum({ cell }: { cell: CountBand | undefined }) {
   return cell === undefined ? <NotApplicable /> : <Num cell={cell} />;
 }
 
@@ -330,7 +331,7 @@ function DemandTable({
 }: {
   caption: string;
   firstColumn: string;
-  rows: { key: string; label: string; pairs: ProtectedCount; eligible_pairs: ProtectedCount }[];
+  rows: { key: string; label: string; pairs: CountBand; eligible_pairs: CountBand }[];
   note: string;
 }) {
   const t = useImportText();
@@ -397,7 +398,7 @@ function OtherDemands({ summary }: { summary: ProtectedBarrierSummary }) {
 function SummaryTable({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
   const m = summary.summary;
-  const items: { key: string; label: string; cell: ProtectedCount }[] = [
+  const items: { key: string; label: string; cell: CountBand }[] = [
     { key: "reachable", label: t("import.barriers.summary.reachable"), cell: m.reachable_now },
     { key: "not-eligible", label: t("import.barriers.summary.not_eligible"), cell: m.not_eligible },
     { key: "unknown", label: t("import.barriers.summary.unknown"), cell: m.reachability_unknown },

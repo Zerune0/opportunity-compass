@@ -56,9 +56,10 @@ import {
   formatImportMessage,
   presentNotice,
   presentRejection,
+  bandLine,
+  bandsRuleLine,
   presentResult,
   presentRowError,
-  protectBlankCounts,
   readFailedView,
   rosterDownloads,
   savedListView,
@@ -194,7 +195,7 @@ function linesOfView(view: ResultView): ImportLine[] {
       return [
         view.title,
         ...view.notices,
-        view.blankCells.kind === 'table' ? view.blankCells.suppressed : view.blankCells.reason,
+        ...(view.blankCells.kind === 'table' ? [view.blankCells.bands, ...view.blankCells.rows.map((r) => bandLine(r.count))] : [view.blankCells.reason]),
         ...(view.smallList ? [view.smallList] : []),
       ];
   }
@@ -242,7 +243,7 @@ const SAVED_RECORDS: OrganizerImportRecord[] = [
 
 function savedLinesOf(record: OrganizerImportRecord): ImportLine[] {
   const v = savedListView(record);
-  return [v.title, ...v.notices, v.blankCells.kind === 'table' ? v.blankCells.suppressed : v.blankCells.reason, ...(v.smallList ? [v.smallList] : [])];
+  return [v.title, ...v.notices, ...(v.blankCells.kind === 'table' ? [v.blankCells.bands, ...v.blankCells.rows.map((r) => bandLine(r.count))] : [v.blankCells.reason]), ...(v.smallList ? [v.smallList] : [])];
 }
 
 // ───────────────────────────── 每个代码都有文字 ─────────────────────────────
@@ -478,17 +479,21 @@ describe('行内错误', () => {
   });
 });
 
-describe('导入成功：只有汇总，计数经小组人数保护', () => {
-  it('示例文件（12 人）：标题、学生数；每列留空数按模板顺序，1–9 人或其余只有 1–9 人的格子不显示数字', () => {
+const Z = { kind: 'zero' };
+const FEW = { kind: 'fewer_than', limit: 10 };
+const range = (low: number) => ({ kind: 'range', low, high: low + 9 });
+
+describe('导入成功：只有汇总，计数只给档位', () => {
+  it('示例文件（12 人）：标题、学生数；每列留空数按模板顺序，只给档位（0、fewer than 10、10–19），下面一句说明分档', () => {
     const view = presentResult(importRoster(exampleCsv()));
     if (view.kind !== 'ok') throw new Error('expected ok');
     expect(view.notices.map(render)).toEqual(['Students in the list: 12']);
     if (view.blankCells.kind !== 'table') throw new Error('expected a table');
     expect(view.blankCells.rows.map((c) => c.column)).toEqual(COLUMN_NAMES);
-    // grade 留空 2 人 → 不显示；没有一格的计数落在 1–9 或 3–11（补集 1–9）还显示出来。
-    expect(view.blankCells.rows.find((c) => c.column === 'grade')).toEqual({ column: 'grade', count: null, missing: false });
-    for (const c of view.blankCells.rows) expect(c.count === null || c.count === 0 || c.count === 12, c.column).toBe(true);
-    expect(render(view.blankCells.suppressed)).toBe('Not shown (to protect a group of fewer than 10 students)');
+    // grade 留空 2 人 → fewer than 10（不是 2）。
+    expect(view.blankCells.rows.find((c) => c.column === 'grade')).toEqual({ column: 'grade', count: FEW, missing: false });
+    for (const c of view.blankCells.rows) expect(['zero', 'fewer_than', 'range'], c.column).toContain(c.count.kind);
+    expect(render(view.blankCells.bands)).toMatch(/^Counts of students and of \(student, opportunity\) pairs are shown in bands of 10: 0, "fewer than 10", 10–19, and so on\./);
     expect(view.smallList).toBeNull();
     expect(Object.keys(view).sort()).toEqual(['blankCells', 'kind', 'notices', 'smallList', 'title']);
     // 不显示单个学生，也不按取值分组：结果区里没有任何单元格的值。
@@ -496,21 +501,20 @@ describe('导入成功：只有汇总，计数经小组人数保护', () => {
     for (const v of ['Ontario', 'Jalisco', 'high_school_student', 'smartphone', 'reliable', '13_17']) expect(json).not.toContain(v);
   });
 
-  it('30 人：这一组和其余的人都是 0 或不少于 10 才显示数字；state − country 是 1–9 人时 state 也不显示', () => {
+  it('30 人：每格是档位；state − country 两个档位相减算不出确切人数', () => {
     const view = presentResult(importRoster(THIRTY));
     if (view.kind !== 'ok' || view.blankCells.kind !== 'table') throw new Error('expected a table');
     const counts = Object.fromEntries(view.blankCells.rows.map((c) => [c.column, c.count]));
     expect(counts).toEqual({
-      grade: 10,
-      age_band: 0,
-      country: null,
-      // 文件里没有 state（30 人都空），country 空 25 人：30 − 25 = 5 → 不显示。
-      state: null,
-      hours_per_week: null,
-      budget_usd: 30,
-      transport: 30,
-      devices: 30,
-      self_reported_status: 30,
+      grade: range(10),
+      age_band: Z,
+      country: range(20),
+      state: range(30),
+      hours_per_week: FEW,
+      budget_usd: range(30),
+      transport: range(30),
+      devices: range(30),
+      self_reported_status: range(30),
     });
     expect(view.blankCells.rows.filter((c) => c.missing).map((c) => c.column)).toEqual([
       'state',
@@ -521,41 +525,24 @@ describe('导入成功：只有汇总，计数经小组人数保护', () => {
     ]);
   });
 
-  it('protectBlankCounts：state 留空数 − country 留空数（有国家、没填州的人数）是 1–9 时，state 也不显示', () => {
-    const blank = (country: number, state: number) =>
-      ({ grade: 0, age_band: 0, country, state, hours_per_week: 0, budget_usd: 0, transport: 0, devices: 0, self_reported_status: 0 }) as Record<
-        ColumnName,
-        number
-      >;
-    // 提到的例子：30 人，country 空 10，state 空 13 → 两格各自都能显示，但 13 − 10 = 3。
-    expect(protectBlankCounts(blank(10, 13), 30)).toMatchObject({ country: 10, state: null });
-    expect(protectBlankCounts(blank(10, 20), 30)).toMatchObject({ country: 10, state: 20 });
-    expect(protectBlankCounts(blank(10, 10), 30)).toMatchObject({ country: 10, state: 10 });
-    expect(protectBlankCounts(blank(0, 0), 30)).toMatchObject({ country: 0, state: 0 });
-    // 差的补集是 1–9 也不行：state 30 人都空（单看能显示），country 空 5 → 差 25，补集 5。
-    expect(protectBlankCounts(blank(5, 30), 30)).toMatchObject({ country: null, state: null });
-    // 别的列只看自己。
-    expect(protectBlankCounts(blank(10, 13), 30).grade).toBe(0);
-  });
-
-  it('真实文件：country 空 10、state 空 13 的 30 人 → state 那一格不显示', () => {
+  it('真实文件：country 空 10、state 空 13 的 30 人 → 两格都是 10–19（以前 state 要隐藏，现在一减也算不出 3）', () => {
     const text = `grade,country,state\n${Array.from({ length: 30 }, (_, i) =>
       i < 10 ? '9,,' : i < 13 ? '9,US,' : '9,US,CA',
     ).join('\n')}\n`;
     const view = presentResult(importRoster(text));
     if (view.kind !== 'ok' || view.blankCells.kind !== 'table') throw new Error('expected a table');
     const counts = Object.fromEntries(view.blankCells.rows.map((c) => [c.column, c.count]));
-    expect(counts).toMatchObject({ grade: 0, country: 10, state: null });
+    expect(counts).toMatchObject({ grade: Z, country: range(10), state: range(10) });
   });
 
-  it(`少于 ${MIN_GROUP_SIZE} 人：整张留空数表不显示（一句话说明）；另一句如实说报告的表格与总数里都没有数字、只显示名单的大小`, () => {
+  it(`少于 ${MIN_GROUP_SIZE} 人：整张留空数表不显示（一句话说明）；另一句如实说报告里每个计数都是 0 或 fewer than 10、只有名单的大小是确切的`, () => {
     const view = presentResult(importRoster('grade\n9\n10\n\n'));
     if (view.kind !== 'ok') throw new Error('expected ok');
     expect(view.blankCells.kind).toBe('hidden');
     if (view.blankCells.kind !== 'hidden') return;
     expect(render(view.blankCells.reason)).toBe('Counts of empty cells are not shown, because the list has fewer than 10 students.');
     expect(view.smallList && render(view.smallList)).toBe(
-      'This list has fewer than 10 students. In the reports, no table cell and no total shows a number for it. Only the size of the list is shown.',
+      'This list has fewer than 10 students. In the reports, every count shows 0 or "fewer than 10". Only the size of the list is exact.',
     );
     expect(view.notices.map(render)).toEqual([
       'Students in the list: 2',
@@ -692,17 +679,16 @@ describe('页面渲染出来的文字都来自目录', () => {
     expect(html).toMatch(/<th scope="row"[^>]*>3<\/th><td[^>]*><code>grade<\/code><\/td>/);
   });
 
-  it('成功：有「Remove this list」按钮和每列留空数表（人数少的格子写 Not shown），没有单个学生的值', () => {
+  it('成功：有「Remove this list」按钮和每列留空数表（每格是档位：0、fewer than 10、10–19），没有单个学生的值', () => {
     const html = area({ kind: 'result', result: importRoster(exampleCsv()) });
     expect(html).toContain(`>${formatImportMessage('import.page.ok.remove')}</button>`);
     expect(html).toContain(formatImportMessage('import.page.ok.blank_caption'));
-    expect(html).toContain('Not shown (to protect a group of fewer than 10 students)');
+    expect(html).toContain(escapeHtml(render(bandsRuleLine())));
     for (const v of ['Ontario', 'Jalisco', 'high_school_student']) expect(html).not.toContain(v);
     const thirty = area({ kind: 'result', result: importRoster(THIRTY) });
-    expect(thirty).toMatch(/<code>grade<\/code><\/th><td[^>]*>10<\/td>/);
-    expect(thirty).toMatch(
-      /<code>country<\/code><\/th><td[^>]*><span[^>]*>Not shown \(to protect a group of fewer than 10 students\)<\/span><\/td>/,
-    );
+    expect(thirty).toMatch(/<code>grade<\/code><\/th><td[^>]*>10–19<\/td>/);
+    expect(thirty).toMatch(/<code>hours_per_week<\/code><\/th><td[^>]*>fewer than 10<\/td>/);
+    expect(thirty).toMatch(/<code>age_band<\/code><\/th><td[^>]*>0<\/td>/);
     expect(html).toContain(formatImportMessage('import.page.ok.no_breakdown'));
     expect(formatImportMessage('import.page.ok.no_breakdown')).toBe('Counts by answer, such as by grade or state, are not shown on this page.');
   });

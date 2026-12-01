@@ -21,7 +21,7 @@
  * 主办方导入的名单（C2，Scenario.origin = 'imported'，见 CONTRACT「主办方导入的名单」）：
  * - runImportedWhatIf / runImportedBaselines（./whatif-imported；基线对比单独算，名单超过 IMPORTED_BASELINE_PAIR_LIMIT 个对时
  *   不算）与 summarizeImportedBarriers（./barrier-report-imported）：同样的计算，
- *   分组格子按 MIN_GROUP_SIZE（./small-cells 的 protectCount / protectTable，全仓库唯一的一份规则）保护；
+ *   每个学生数与对数只给档位（./bands 的 bandCount：0、fewer than 10、10–19……），由计数算出的金额给范围；
  *   示例场景用的 runWhatIf / runWhatIfWithPlan / summarizeBarriers 对导入的场景抛错，反之亦然。
  * - buildOrganizerProgram（./organizer-program）：主办方描述自己的项目（未核实，id 前缀 org-program-）。
  * - 求解器与验证器不读 origin（只有说明文字按 origin 换措辞）；回到学生端的桥对导入的名单不可用。

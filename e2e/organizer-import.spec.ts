@@ -11,12 +11,12 @@ import { collectConsoleErrors, cspViolations, watchCspViolations } from "./helpe
  * - a file with a student_name column is rejected and none of its names appear on the page;
  * - a file with bad cells lists the problems by spreadsheet row number;
  * - the empty template downloads as a CSV with the header row only;
- * - an 8-student list: the barrier summary on the imported list has no number in any table cell or total (only the size of the
- *   list is shown), and the tab title does not say Sample;
+ * - an 8-student list: every count on the barrier summary for the imported list is "0" or "fewer than 10" (only the size of
+ *   the list is exact), and the tab title does not say Sample;
  * - a 50-student list with "Your program" and one support measure: What-if step 2 shows a solver status and plan totals
  *   after a short "Computing…" status, and step 3 computes the baseline comparison only when it is opened;
- * - 50 students of whom 4 lack a laptop, a program that needs one and a laptop loan: the hidden "Device" row's count (4),
- *   and the counts that would give it away (46 reachable now, 4 served, $80), never appear in a total on either report;
+ * - 40 students with overlapping gaps (12 lack only a laptop, 3 lack both a laptop and transport, 10 lack only transport):
+ *   every count is shown in bands of 10, so none of 3, 12, 13, 15 or 25 appears on either report or in the money;
  * - opening ?source=imported directly renders the imported view on the server (no sample report first);
  * - no console errors and no Content Security Policy violations throughout.
  * Each test starts in a fresh browser context. All files are built here from fixed, made-up values (no randomness).
@@ -75,13 +75,29 @@ function rosterOf(n: number): string {
   return `${HEADER}\r\n${rows.join("\r\n")}\r\n`;
 }
 
-/** n valid rows, all ready to take part (California, grade 10, reliable transport), except that the first `noLaptop` have no laptop. */
-function rosterWithoutLaptops(n: number, noLaptop: number): string {
-  const rows = Array.from({ length: n }, (_, i) =>
-    ["10", "13_17", "US", "CA", "10", "100", "reliable", i < noLaptop ? "smartphone;home_internet" : "laptop;smartphone;home_internet", "high_school_student"].join(","),
-  );
+/**
+ * 40 valid rows (California, grade 10) with overlapping gaps: 12 lack only a laptop, 3 lack both a laptop and transport,
+ * 10 lack only transport, 15 lack nothing. Device row 15, transport row 13, with a barrier 25: 15 + 13 − 25 = 3.
+ */
+function rosterWithGaps(): string {
+  const row = (laptop: boolean, transport: boolean) =>
+    ["10", "13_17", "US", "CA", "10", "100", transport ? "reliable" : "none", laptop ? "laptop;smartphone;home_internet" : "smartphone;home_internet", "high_school_student"].join(",");
+  const rows = [
+    ...Array.from({ length: 12 }, () => row(false, true)),
+    ...Array.from({ length: 3 }, () => row(false, false)),
+    ...Array.from({ length: 10 }, () => row(true, false)),
+    ...Array.from({ length: 15 }, () => row(true, true)),
+  ];
   return `${HEADER}\r\n${rows.join("\r\n")}\r\n`;
 }
+
+/** Drops numbers that are not counts: dates, fixed row labels ("1–2 items", "3 or more items"), and band bounds such as 10–19. */
+const withoutFixedNumbers = (text: string): string =>
+  text
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
+    .replace(/1–2 items|3 or more items/g, "")
+    .replace(/\b\d+0–\d+9\b/g, "")
+    .replace(/\$[\d.]+/g, "");
 
 /** Every whole number that appears in a text (so "$80" gives 80, "46" gives 46, "2026-12-01" gives 2026, 12, 1). */
 const numbersIn = (text: string): number[] => (text.match(/\d+/g) ?? []).map(Number);
@@ -246,7 +262,7 @@ test("the saved list is still there after a reload, and Remove this list deletes
   expect(errors, "console errors").toEqual([]);
 });
 
-test("an 8-student list: the barrier summary on the imported list has no number in any table cell or total", async ({ page }) => {
+test("an 8-student list: every count on the barrier summary for the imported list is 0 or fewer than 10", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await watchCspViolations(page);
   await importAndOpenWhatIf(page, 8);
@@ -265,26 +281,26 @@ test("an 8-student list: the barrier summary on the imported list has no number 
   await expect(counts).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Computing…" })).toHaveCount(0);
   await expect(
-    counts.getByText("This list has fewer than 10 students, so no table cell and no total shows a number. Only the size of the list is shown.", {
+    counts.getByText('This list has fewer than 10 students, so every count shows 0 or "fewer than 10". Only the size of the list is exact.', {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(counts.getByText("Too few to show", { exact: true }).first()).toBeVisible();
+  await expect(counts.getByText("fewer than 10", { exact: true }).first()).toBeVisible();
 
-  // The size of the list is shown; the totals about the list are protected like table cells.
+  // The size of the list is exact; "Reachable now" is a band like every other count.
   await expect(counts.getByText(/^Students in the list: 8\. /)).toBeVisible();
-  await expect(counts.getByText("Reachable now (pairs): Too few to show", { exact: true })).toBeVisible();
+  await expect(counts.getByText(/^Reachable now \(pairs\): (0|fewer than 10)$/)).toBeVisible();
 
-  // Every table cell shows text, never a number, including "Reachable now" in the summary table.
+  // Every count cell is "0" or "fewer than 10", including "Reachable now" in the summary table.
   await expect(counts.getByRole("rowheader", { name: /^Reachable now/ })).toHaveCount(1);
   const texts = await counts.locator("tbody td").allInnerTexts();
   expect(texts.length).toBeGreaterThan(30);
   for (const text of texts) {
     expect(text.trim(), "table cell is empty").not.toBe("");
-    expect(text, `table cell: ${text}`).not.toMatch(/\d/);
+    expect(text.replace(/fewer than 10/g, "").replace(/\b0\b/g, ""), `table cell: ${text}`).not.toMatch(/\d/);
   }
-  // The small-group rule is stated once on the page.
-  await expect(page.getByText(/^A count that covers fewer than 10 students shows "Too few to show"\./)).toHaveCount(1);
+  // The banding rule is stated once on the page.
+  await expect(page.getByText(/^Counts of students and of \(student, opportunity\) pairs are shown in bands of 10:/)).toHaveCount(1);
   // The imported list is never called sample here.
   expect(await counts.innerText()).not.toMatch(/sample data|sample student|sample scenario/i);
 
@@ -317,7 +333,7 @@ test("a 50-student list with your own program and one support measure: step 2 sh
     await expect(results.getByText(label, { exact: true }).first()).toBeVisible();
   }
   await expect(results.getByRole("heading", { name: /^Independent verification: (Passed|Failed)$/ })).toBeVisible();
-  await expect(results.getByText(/^Support measure 1: Device loan: students served \d+; subtotal \$/).or(results.getByText("The plan enables no support measures.", { exact: true }))).toBeVisible();
+  await expect(results.getByText(/^Support measure 1: Device loan: students served (\d+–\d+|fewer than 10|0); subtotal \$/).or(results.getByText("The plan enables no support measures.", { exact: true }))).toBeVisible();
   const text = await results.innerText();
   expect(text).toMatch(/Reachable before \(pairs\)\s+\d+/);
   expect(text).not.toMatch(/sample/i);
@@ -344,45 +360,58 @@ test("a 50-student list with your own program and one support measure: step 2 sh
   expect(errors, "console errors").toEqual([]);
 });
 
-test("4 of 50 students lack a laptop: the hidden Device row's count never shows up in a total, on either report", async ({ page }) => {
+test("overlapping gaps on a 40-student list: counts are bands of 10 on both reports, so no small group can be worked out", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await watchCspViolations(page);
-  await importAndOpenWhatIf(page, 50, rosterWithoutLaptops(50, 4));
+  await importAndOpenWhatIf(page, 40, rosterWithGaps());
 
   await describeProgram(page, "laptop");
   await page.getByRole("button", { name: "Add a support measure", exact: true }).click();
-  const measure = page.getByRole("group", { name: "Support measure 1", exact: true });
-  await measure.getByLabel("Type of support", { exact: true }).selectOption({ label: "Device loan" });
-  await measure.getByLabel("Device lent", { exact: true }).selectOption("laptop");
-  await measure.getByLabel("How many students it can serve", { exact: true }).fill("50");
-  await measure.getByLabel("Cost per student (US dollars)", { exact: true }).fill("20");
-  await page.getByLabel("Budget (US dollars)", { exact: true }).fill("1000");
+  const laptop = page.getByRole("group", { name: "Support measure 1", exact: true });
+  await laptop.getByLabel("Type of support", { exact: true }).selectOption({ label: "Device loan" });
+  await laptop.getByLabel("Device lent", { exact: true }).selectOption("laptop");
+  await laptop.getByLabel("How many students it can serve", { exact: true }).fill("40");
+  await laptop.getByLabel("Cost per student (US dollars)", { exact: true }).fill("20");
+  await page.getByRole("button", { name: "Add a support measure", exact: true }).click();
+  const transport = page.getByRole("group", { name: "Support measure 2", exact: true });
+  await transport.getByLabel("Type of support", { exact: true }).selectOption({ label: "Transport stipend" });
+  await transport.getByLabel("How many students it can serve", { exact: true }).fill("40");
+  await transport.getByLabel("Cost per student (US dollars)", { exact: true }).fill("50");
+  await page.getByLabel("Budget (US dollars)", { exact: true }).fill("5000");
 
-  // Barrier summary: the Device row is hidden, and so is "Reachable now" in the totals (46 = 50 − 4 would give it away).
+  // Barrier summary: Device 15 → 10–19, Transport 13 → 10–19, with a barrier 25 → 20–29. 15 + 13 − 25 = 3 cannot be worked out.
   await page.getByRole("link", { name: "Barrier summary for your imported list", exact: true }).click();
   await expect(page).toHaveURL(/\/organizer\/barriers\?source=imported$/);
   const counts = page.getByRole("region", { name: "Counts for your imported list" });
   await expect(counts).toBeVisible();
-  const deviceRow = counts.getByRole("row", { name: /^Device\b/ }).first();
-  await expect(deviceRow).toContainText("Too few to show");
-  await expect(counts.getByText("Reachable now (pairs): Too few to show", { exact: true })).toBeVisible();
-  const barrierTotals = await counts.getByText(/^Students in the list: 50\. /).innerText();
-  expect(numbersIn(barrierTotals)).not.toContain(4);
-  expect(numbersIn(barrierTotals)).not.toContain(46);
+  await expect(counts.getByRole("row", { name: /^Device\b/ }).first()).toContainText("10–19");
+  await expect(counts.getByRole("row", { name: /^Transport\b/ }).first()).toContainText("10–19");
+  await expect(counts.getByText("Reachable now (pairs): 10–19", { exact: true })).toBeVisible();
   await expect(counts.getByText(/^Each change to the step 1 settings is a new query\./)).toBeVisible();
+  const barrierText = withoutFixedNumbers(await counts.innerText());
+  for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(barrierText), `barrier summary has ${n}`).not.toContain(n);
 
-  // What-if step 2: the plan totals that equal or give away the hidden count say "Too few to show" too.
+  // What-if step 2: G is a band, N is only a comparison, students served are bands, money is a range.
   await page.getByRole("link", { name: "Back to the What-if on your imported list", exact: true }).click();
   await expect(page).toHaveURL(/\/organizer\?source=imported/);
   await page.getByRole("button", { name: "See results", exact: true }).click();
   const results = page.getByRole("region", { name: "Step 2 · Results" });
   await expect(results.getByRole("heading", { name: /^Simulated results/ })).toBeFocused();
   const text = await results.innerText();
-  expect(text).toMatch(/Reachable before \(pairs\)\s+Too few to show/);
-  expect(text).toMatch(/Newly reachable G\s+Too few to show/);
-  await expect(results.getByText(/^Support measure 1: Device loan: students served Too few to show; subtotal Too few to show/)).toBeVisible();
-  // The totals area (big numbers, the totals list, the measures and places) has no 4, 46 or $80 anywhere.
-  for (const n of numbersIn(text)) expect([4, 46, 80], `number ${n} in step 2`).not.toContain(n);
+  expect(text).toMatch(/Newly reachable G\s+20–29/);
+  expect(text).toMatch(/Net change N\s+More gained than lost/);
+  expect(text).toMatch(/Reachable before \(pairs\)\s+10–19/);
+  await expect(results.getByText(/^Support measure 1: Device loan: students served 10–19; subtotal \$200–\$380/)).toBeVisible();
+  for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(withoutFixedNumbers(text)), `step 2 has ${n}`).not.toContain(n);
+
+  // Step 3: the baseline table shows bands and ranges too.
+  await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Comparison and assumptions" }).click();
+  const step3 = page.getByRole("region", { name: "Step 3 · Comparison and assumptions" });
+  const table = step3.getByRole("table", { name: "Baseline comparison" });
+  await expect(table).toBeVisible();
+  const tableText = await table.innerText();
+  for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(withoutFixedNumbers(tableText)), `baselines have ${n}`).not.toContain(n);
+
   expect(await cspViolations(page)).toEqual([]);
   expect(errors, "console errors").toEqual([]);
 });
