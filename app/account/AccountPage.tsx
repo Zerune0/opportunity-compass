@@ -8,24 +8,28 @@ import { useOnline } from "@/components/rpg/use-online";
 import { useTranslation } from "@/components/rpg/translation";
 import { ageBandFrom } from "@/lib/auth/age";
 import { accountActions } from "@/lib/auth/actions";
-import { MINOR_SENSITIVE_CONFIRM_LABEL, canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
+import { canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
 import { downloadBackup } from "@/lib/backup";
 import { LEGAL_IS_DRAFT, PRIVACY_VERSION, TERMS_VERSION } from "@/lib/auth/legal";
 import { cloudConfigured, getSupabase } from "@/lib/auth/supabase";
 import { bindAccount, clearSyncedDataFromBrowser, isBoundTo, readLocalSides, resolveConflict, syncAll, unsyncedKeys } from "@/lib/sync/client";
 import { uploadSummary, type SyncKey } from "@/lib/sync/plan";
 import type { AgeBand } from "@/lib/types";
+import type { MessageKey } from "@/messages/catalog";
 
-const KEY_LABELS: Record<SyncKey, string> = {
-  profile: "Profile",
-  saved_opportunity_ids: "Saved opportunities",
-  journal: "Quest Journal entries",
-  materials: "Application materials",
-  plan_snapshots: "Saved route plans",
-  view_preference: "View preference",
+const KEY_LABEL_KEYS: Record<SyncKey, MessageKey> = {
+  profile: "account.sync.key.profile",
+  saved_opportunity_ids: "account.sync.key.saved_opportunity_ids",
+  journal: "account.sync.key.journal",
+  materials: "account.sync.key.materials",
+  plan_snapshots: "account.sync.key.plan_snapshots",
+  view_preference: "account.sync.key.view_preference",
 };
-
-const BAND_LABELS: Record<AgeBand, string> = { under_13: "Under 13", "13_17": "13–17", "18_plus": "18 or older" };
+const BAND_KEYS: Record<AgeBand, MessageKey> = {
+  under_13: "account.age_band.under_13",
+  "13_17": "account.age_band.13_17",
+  "18_plus": "account.age_band.18_plus",
+};
 
 function localToday(): string {
   const d = new Date();
@@ -72,6 +76,7 @@ export function AccountPage() {
 }
 
 function CloudAccount() {
+  const { t, locale } = useTranslation();
   const sb = getSupabase();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [account, setAccount] = useState<AccountRow | null | undefined>(undefined);
@@ -136,20 +141,20 @@ function CloudAccount() {
     if (session) void loadAccount(); else setAccount(undefined);
   }, [session, loadAccount]);
 
-  if (!sb || session === undefined) return <p>Loading…</p>;
+  if (!sb || session === undefined) return <p lang={locale}>{t("account.loading")}</p>;
 
   return (
-    <div className="rpg-stack rpg-stack--loose">
+    <div className="rpg-stack rpg-stack--loose" lang={locale}>
       <header className="rpg-head crt">
-        <h1>Account</h1>
-        <p>An account is optional. Without one, everything still works and stays in this browser.</p>
+        <h1>{t("account.title")}</h1>
+        <p>{t("account.optional")}</p>
       </header>
       {message && <p role="status">{message}</p>}
       {tooYoung && (
         <QuestCard>
-          <h2>Accounts are for ages 13 and up</h2>
-          <p>You can still use everything without an account. Your data stays in this browser; you can <Link href="/data">export a backup file</Link>.</p>
-          <p className="rpg-small rpg-muted">On a shared computer, this message clears after 24 hours.</p>
+          <h2>{t("account.age_gate.title")}</h2>
+          <p>{t("account.age_gate.before")} <Link href="/data">{t("account.age_gate.link")}</Link>{t("account.age_gate.after")}</p>
+          <p className="rpg-small rpg-muted">{t("account.age_gate.shared")}</p>
         </QuestCard>
       )}
       {!tooYoung && !session && <SignIn onMessage={setMessage} />}
@@ -162,18 +167,18 @@ function CloudAccount() {
         return (
           <>
             <QuestCard>
-              <h2>Signed in</h2>
-              <p>{session.user.email} · Age group: {BAND_LABELS[account.age_band]}</p>
+              <h2>{t("account.signed_in.title")}</h2>
+              <p>{session.user.email} · {t("account.signed_in.age_group")}: {t(BAND_KEYS[account.age_band])}</p>
               <span className="rpg-row">
-                <RpgButton variant="secondary" onClick={() => void sb.auth.signOut()}>Sign out</RpgButton>
+                <RpgButton variant="secondary" onClick={() => void sb.auth.signOut()}>{t("account.sign_out")}</RpgButton>
                 <RpgButton
                   variant="secondary"
-                  onClick={() => void signOutAndClear(sb, account.id, allowSensitive, can.sync, setMessage)}
+                  onClick={() => void signOutAndClear(sb, account.id, allowSensitive, can.sync, setMessage, t)}
                 >
-                  Sign out and remove my data from this browser
+                  {t("account.sign_out_and_clear")}
                 </RpgButton>
               </span>
-              <p className="rpg-small rpg-muted">On a shared or school computer, use the second button.</p>
+              <p className="rpg-small rpg-muted">{t("account.shared_computer")}</p>
             </QuestCard>
             {can.sync && <SyncPanel accountId={account.id} allowSensitive={allowSensitive} onMessage={setMessage} />}
             {isMinorBand(account.age_band) && <MinorDefaults />}
@@ -194,18 +199,18 @@ function CloudAccount() {
  * Shared computers: sync first so recent edits reach the account, then clear everything this site stores in this browser.
  * If some edits are still not in the account (offline, sync failed, unresolved differences), name them and ask before deleting.
  */
-async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensitive: boolean, canSync: boolean, onMessage: (m: string) => void) {
+async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensitive: boolean, canSync: boolean, onMessage: (m: string) => void, t: (key: MessageKey, values?: Record<string, string | number>) => string) {
   // Without agreement to the current terms nothing is synced, so the list below names what would be lost.
   if (canSync && isBoundTo(accountId)) {
     try { await syncAll(sb, accountId, allowSensitive); } catch { /* the check below lists what did not reach the account */ }
   }
   // Route plans without the sensitive-details consent never leave this browser, so they are listed here too.
   const pending = unsyncedKeys();
-  const lines = pending.map((k) => `- ${KEY_LABELS[k]}`).join("\n");
+  const lines = pending.map((k) => `- ${t(KEY_LABEL_KEYS[k])}`).join("\n");
   const question = pending.length
-    ? `These changes are NOT in your account yet and will be lost:\n${lines}\n\nSign out and remove all Opportunity Compass data from this browser anyway?`
-    : "Sign out and remove all Opportunity Compass data from this browser (profile, Quest Journal, materials, saved items, simulated support and Connect demo data)? What was synced stays in your account.";
-  if (!window.confirm(question)) { onMessage("Nothing was removed."); return; }
+    ? t("account.sign_out_pending", { lines })
+    : t("account.sign_out_confirm");
+  if (!window.confirm(question)) { onMessage(t("account.sign_out_cancelled")); return; }
   clearSyncedDataFromBrowser();
   await sb.auth.signOut();
 }
@@ -218,6 +223,7 @@ async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensi
  */
 function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
   const online = useOnline();
+  const { t, locale } = useTranslation();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
@@ -230,7 +236,7 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
     setBusy(true);
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/account` } });
     setBusy(false);
-    if (error) onMessage(`Could not send the sign-in email: ${error.message}`);
+    if (error) onMessage(t("account.sign_in.send_error", { error: error.message }));
     else { setSent(true); onMessage(""); }
   }
 
@@ -241,28 +247,28 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
     setBusy(true);
     const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type: "email" });
     setBusy(false);
-    if (error) onMessage(`That code did not work: ${error.message}. Check the newest email, or send a new code.`);
+    if (error) onMessage(t("account.sign_in.code_error", { error: error.message }));
   }
 
   return (
-    <QuestCard>
-      <h2>Sign in or create an account</h2>
-      {!online && <p role="status">Sign-in needs an internet connection. Your data stays in this browser while offline.</p>}
+    <QuestCard lang={locale}>
+      <h2>{t("account.sign_in.title")}</h2>
+      {!online && <p role="status">{t("account.sign_in.offline")}</p>}
       {!sent ? (
         <>
-          <p>We email you a sign-in link. There is no password.</p>
+          <p>{t("account.sign_in.intro")}</p>
           <form className="rpg-stack" onSubmit={send}>
-            <label htmlFor="account-email">Email</label>
+            <label htmlFor="account-email">{t("account.sign_in.email")}</label>
             <input id="account-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <RpgButton type="submit" disabled={busy || !online}>Email me a sign-in link</RpgButton>
+            <RpgButton type="submit" disabled={busy || !online}>{t("account.sign_in.send")}</RpgButton>
           </form>
         </>
       ) : (
         <>
-          <p role="status">We sent an email to <strong>{email}</strong>. Open the link in this same browser. It can take a minute to arrive; check your spam folder too.</p>
-          <p className="rpg-small rpg-muted">If the email shows a sign-in code instead, or the link says it has expired, type the code here:</p>
+          <p role="status">{t("account.sign_in.sent.before")} <strong>{email}</strong>{t("account.sign_in.sent.after")}</p>
+          <p className="rpg-small rpg-muted">{t("account.sign_in.code_hint")}</p>
           <form className="rpg-stack" onSubmit={verify}>
-            <label htmlFor="account-code">Sign-in code</label>
+            <label htmlFor="account-code">{t("account.sign_in.code")}</label>
             <input
               id="account-code"
               inputMode="numeric"
@@ -272,10 +278,10 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
             />
-            <RpgButton type="submit" disabled={busy || !online}>Sign in</RpgButton>
+            <RpgButton type="submit" disabled={busy || !online}>{t("account.sign_in.verify")}</RpgButton>
           </form>
           <span className="rpg-row">
-            <RpgButton variant="secondary" disabled={busy} onClick={() => { setSent(false); setCode(""); }}>Send again or use a different email</RpgButton>
+            <RpgButton variant="secondary" disabled={busy} onClick={() => { setSent(false); setCode(""); }}>{t("account.sign_in.again")}</RpgButton>
           </span>
         </>
       )}
@@ -284,6 +290,7 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
 }
 
 function CreateAccount({ onDone, onTooYoung, onMessage }: { onDone: () => void; onTooYoung: () => void; onMessage: (m: string) => void }) {
+  const { t, locale } = useTranslation();
   const [year, setYear] = useState("");
   const [month, setMonth] = useState("");
   const [agree, setAgree] = useState(false);
@@ -292,37 +299,37 @@ function CreateAccount({ onDone, onTooYoung, onMessage }: { onDone: () => void; 
     const sb = getSupabase();
     if (!sb) return;
     const band = ageBandFrom(Number(year), Number(month), localToday());
-    if (band === null) { onMessage("Please check the year and month of birth."); return; }
+    if (band === null) { onMessage(t("account.create.invalid_birth")); return; }
     if (band === "under_13") {
       // Keep the message, and remove the sign-in record so no email address is kept.
       rememberAgeBlock();
       onTooYoung();
       const { error } = await sb.rpc("delete_my_account");
       await sb.auth.signOut();
-      if (error) onMessage(`We could not remove the sign-in record for this email (${error.message}). Please contact us to have it deleted.`);
+      if (error) onMessage(t("account.create.remove_error", { error: error.message }));
       return;
     }
     const { error } = await sb.rpc("create_my_account", { p_age_band: band, p_terms_version: TERMS_VERSION, p_privacy_version: PRIVACY_VERSION });
-    if (error) { onMessage(`Could not create the account: ${error.message}`); return; }
+    if (error) { onMessage(t("account.create.error", { error: error.message })); return; }
     onDone();
   }
   return (
-    <QuestCard>
-      <h2>Create your account</h2>
-      <p>We only ask for the year and month you were born, to check that you are 13 or older. We keep only your age group, not your birth date.</p>
+    <QuestCard lang={locale}>
+      <h2>{t("account.create.title")}</h2>
+      <p>{t("account.create.intro")}</p>
       <form className="rpg-stack" onSubmit={submit}>
-        <label htmlFor="birth-year">Year of birth</label>
+        <label htmlFor="birth-year">{t("account.create.year")}</label>
         <input id="birth-year" inputMode="numeric" pattern="[0-9]{4}" required value={year} onChange={(e) => setYear(e.target.value)} />
-        <label htmlFor="birth-month">Month of birth</label>
+        <label htmlFor="birth-month">{t("account.create.month")}</label>
         <select id="birth-month" required value={month} onChange={(e) => setMonth(e.target.value)}>
-          <option value="">Choose a month</option>
-          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleString("en-US", { month: "long" })}</option>)}
+          <option value="">{t("account.create.choose_month")}</option>
+          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleString(locale === "zh" ? "zh-CN" : locale === "es" ? "es-ES" : "en-US", { month: "long" })}</option>)}
         </select>
         <label className="rpg-row">
           <input type="checkbox" required checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          <span>I agree to the <Link href="/legal/terms">Terms</Link> and the <Link href="/legal/privacy">Privacy Policy</Link>{LEGAL_IS_DRAFT ? " (drafts under review)" : ""}.</span>
+          <span>{t("account.create.agree.before")} <Link href="/legal/terms">{t("account.create.agree.terms")}</Link> {t("account.create.agree.between")} <Link href="/legal/privacy">{t("account.create.agree.privacy")}</Link>{LEGAL_IS_DRAFT ? t("account.create.agree.draft") : ""}{t("account.create.agree.after")}</span>
         </label>
-        <RpgButton type="submit">Create account</RpgButton>
+        <RpgButton type="submit">{t("account.create.button")}</RpgButton>
       </form>
     </QuestCard>
   );
@@ -330,6 +337,7 @@ function CreateAccount({ onDone, onTooYoung, onMessage }: { onDone: () => void; 
 
 /** Shown when the account has no agreement to the current versions (a failed sign-up step, or updated documents). */
 function ConsentUpdate({ accountId, onDone, onMessage }: { accountId: string; onDone: () => void; onMessage: (m: string) => void }) {
+  const { t, locale } = useTranslation();
   const [agree, setAgree] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -339,26 +347,27 @@ function ConsentUpdate({ accountId, onDone, onMessage }: { accountId: string; on
       { account_id: accountId, document: "terms", version: TERMS_VERSION },
       { account_id: accountId, document: "privacy", version: PRIVACY_VERSION },
     ]);
-    if (error) { onMessage(`Could not save your agreement: ${error.message}`); return; }
+    if (error) { onMessage(t("account.consent.error", { error: error.message })); return; }
     onDone();
   }
   return (
-    <QuestCard>
-      <h2>Please review the updated terms</h2>
+    <QuestCard lang={locale}>
+      <h2>{t("account.consent.title")}</h2>
       <form className="rpg-stack" onSubmit={submit}>
         <label className="rpg-row">
           <input type="checkbox" required checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          <span>I agree to the current <Link href="/legal/terms">Terms</Link> and <Link href="/legal/privacy">Privacy Policy</Link>{LEGAL_IS_DRAFT ? " (drafts under review)" : ""}.</span>
+          <span>{t("account.consent.agree.before")} <Link href="/legal/terms">{t("account.create.agree.terms")}</Link> {t("account.consent.agree.between")} <Link href="/legal/privacy">{t("account.create.agree.privacy")}</Link>{LEGAL_IS_DRAFT ? t("account.create.agree.draft") : ""}{t("account.create.agree.after")}</span>
         </label>
-        <RpgButton type="submit">Continue</RpgButton>
+        <RpgButton type="submit">{t("account.consent.continue")}</RpgButton>
       </form>
-      <p className="rpg-small rpg-muted">Until then, nothing is synced. Your data in this browser is unchanged. If you do not agree, you can still sign out, stop syncing sensitive details, export your data or delete your account below.</p>
+      <p className="rpg-small rpg-muted">{t("account.consent.explanation")}</p>
     </QuestCard>
   );
 }
 
 function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string; allowSensitive: boolean; onMessage: (m: string) => void }) {
   const online = useOnline();
+  const { t, locale } = useTranslation();
   const [bound, setBound] = useState(true);
   const [conflicts, setConflicts] = useState<{ key: SyncKey; revision: number | null }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -378,9 +387,9 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
     try {
       const result = await syncAll(sb, accountId, allowSensitive);
       setConflicts(result.conflicts);
-      onMessage(result.conflicts.length ? "Synced. Some items differ between this browser and your account; choose which copy to keep below." : "Synced.");
+      onMessage(result.conflicts.length ? t("account.sync.conflicts") : t("account.sync.done"));
     } catch (e) {
-      onMessage(`Sync failed: ${e instanceof Error ? e.message : String(e)}. Nothing in this browser was lost.`);
+      onMessage(t("account.sync.error", { error: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
@@ -388,7 +397,7 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
 
   function link(mode: "merge" | "replace") {
     if (!online) return;
-    if (mode === "replace" && !window.confirm("Replace this browser's profile, Quest Journal, materials and saved items with the ones in your account? Export a backup first if you want to keep them.")) return;
+    if (mode === "replace" && !window.confirm(t("account.sync.replace_confirm"))) return;
     bindAccount(accountId, mode);
     setBound(true);
     void run();
@@ -399,39 +408,39 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
     if (!sb || !online) return;
     try {
       const done = await resolveConflict(sb, accountId, key, side, allowSensitive, revision);
-      if (!done) { onMessage(`${KEY_LABELS[key]} changed again on another device. Nothing was overwritten; sync again and choose.`); return; }
+      if (!done) { onMessage(t("account.sync.changed_again", { item: t(KEY_LABEL_KEYS[key]) })); return; }
       setConflicts((c) => c.filter((x) => x.key !== key));
     } catch (e) {
-      onMessage(`Could not save your choice: ${e instanceof Error ? e.message : String(e)}`);
+      onMessage(t("account.sync.choice_error", { error: e instanceof Error ? e.message : String(e) }));
     }
   }
 
   return (
-    <QuestCard>
-      <h2>Sync this browser</h2>
-      {!online && <p role="status">Sync needs an internet connection. You can keep using your data in this browser.</p>}
+    <QuestCard lang={locale}>
+      <h2>{t("account.sync.title")}</h2>
+      {!online && <p role="status">{t("account.sync.offline")}</p>}
       {!bound ? (
         <>
-          <p>This browser is not linked to this account yet. It holds:</p>
-          {summary.length ? <ul className="rpg-list">{summary.map((s) => <li key={s.key}>{KEY_LABELS[s.key]}: {s.count}</li>)}</ul> : <p>Nothing that would be synced.</p>}
-          <p>Is this data yours? If someone else used this browser, do not copy it into your account.</p>
-          {!allowSensitive && <p className="rpg-small rpg-muted">Your date of birth, status labels, transport note and route plans stay in this browser unless you turn on syncing for sensitive details below.</p>}
+          <p>{t("account.sync.unlinked")}</p>
+          {summary.length ? <ul className="rpg-list">{summary.map((s) => <li key={s.key}>{t(KEY_LABEL_KEYS[s.key])}: {s.count}</li>)}</ul> : <p>{t("account.sync.empty")}</p>}
+          <p>{t("account.sync.owner_check")}</p>
+          {!allowSensitive && <p className="rpg-small rpg-muted">{t("account.sync.sensitive_local")}</p>}
           <span className="rpg-row">
-            <RpgButton disabled={busy || !online} onClick={() => link("merge")}>It&apos;s mine: copy it into my account</RpgButton>
-            <RpgButton variant="secondary" disabled={busy || !online} onClick={() => link("replace")}>Use only my account&apos;s data here</RpgButton>
+            <RpgButton disabled={busy || !online} onClick={() => link("merge")}>{t("account.sync.merge")}</RpgButton>
+            <RpgButton variant="secondary" disabled={busy || !online} onClick={() => link("replace")}>{t("account.sync.replace")}</RpgButton>
           </span>
         </>
       ) : (
-        <RpgButton disabled={busy || !online} onClick={() => void run()}>Sync now</RpgButton>
+        <RpgButton disabled={busy || !online} onClick={() => void run()}>{t("account.sync.now")}</RpgButton>
       )}
       {conflicts.length > 0 && (
         <ul className="rpg-list">
           {conflicts.map(({ key, revision }) => (
             <li key={key} className="rpg-stack">
-              <span><StatusTag tone="warning">Different in both places</StatusTag> {KEY_LABELS[key]}</span>
+              <span><StatusTag tone="warning">{t("account.sync.different")}</StatusTag> {t(KEY_LABEL_KEYS[key])}</span>
               <span className="rpg-row">
-                <RpgButton variant="secondary" disabled={!online} onClick={() => void keep(key, revision, "device")}>Keep this browser&apos;s copy</RpgButton>
-                <RpgButton variant="secondary" disabled={!online} onClick={() => void keep(key, revision, "cloud")}>Keep the account&apos;s copy</RpgButton>
+                <RpgButton variant="secondary" disabled={!online} onClick={() => void keep(key, revision, "device")}>{t("account.sync.keep_device")}</RpgButton>
+                <RpgButton variant="secondary" disabled={!online} onClick={() => void keep(key, revision, "cloud")}>{t("account.sync.keep_cloud")}</RpgButton>
               </span>
             </li>
           ))}
@@ -443,19 +452,21 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
 
 /** 13–17 accounts: what is stricter (lib/auth/minors.ts; same rule as the Talent Board in lib/connect/protection.ts). */
 function MinorDefaults() {
+  const { t, locale } = useTranslation();
   return (
-    <QuestCard>
-      <h2>Stricter defaults for ages 13–17</h2>
+    <QuestCard lang={locale}>
+      <h2>{t("account.minor.title")}</h2>
       <ul className="rpg-list">
-        <li>Before you turn on syncing for sensitive details, you confirm that you talked with a parent, guardian or teacher. Turning it off never needs a confirmation.</li>
-        <li>Your age group cannot be changed from this page.</li>
-        <li>On the Talent Board, profiles under 18 or in grade 12 or below get stricter defaults: your collaboration note is not shared, and invitations are held until you review them with a trusted adult.</li>
+        <li>{t("account.minor.adult")}</li>
+        <li>{t("account.minor.age_group")}</li>
+        <li>{t("account.minor.talent")}</li>
       </ul>
     </QuestCard>
   );
 }
 
 function SensitiveConsent({ accountId, ageBand, allowed, onChange, onMessage }: { accountId: string; ageBand: AgeBand; allowed: boolean; onChange: () => void; onMessage: (m: string) => void }) {
+  const { t, locale } = useTranslation();
   const [talkedWithAdult, setTalkedWithAdult] = useState(false);
   const minor = isMinorBand(ageBand);
   const canTurnOn = canTurnOnSensitiveSync(ageBand, talkedWithAdult);
@@ -466,40 +477,41 @@ function SensitiveConsent({ accountId, ageBand, allowed, onChange, onMessage }: 
     const result = allowed
       ? await sb.from("consents").update({ withdrawn_on: localToday() /* the database sets today's date */ }).eq("account_id", accountId).eq("document", "sync_sensitive").is("withdrawn_on", null)
       : await sb.from("consents").insert({ account_id: accountId, document: "sync_sensitive", version: PRIVACY_VERSION });
-    if (result.error) onMessage(`Could not change this setting: ${result.error.message}`);
+    if (result.error) onMessage(t("account.sensitive.error", { error: result.error.message }));
     onChange();
   }
   return (
-    <QuestCard>
-      <h2>Sensitive details</h2>
-      <p>Your date of birth, status labels (for example first-generation or low-income), transport note and saved route plans {allowed ? "are synced to your account." : "stay only in this browser."}</p>
+    <QuestCard lang={locale}>
+      <h2>{t("account.sensitive.title")}</h2>
+      <p>{t("account.sensitive.description")} {allowed ? t("account.sensitive.synced") : t("account.sensitive.local")}</p>
       {!allowed && minor && (
         <label className="rpg-row">
           <input type="checkbox" checked={talkedWithAdult} onChange={(e) => setTalkedWithAdult(e.target.checked)} />
-          <span>{MINOR_SENSITIVE_CONFIRM_LABEL}</span>
+          <span>{t("account.sensitive.adult_confirm")}</span>
         </label>
       )}
-      <RpgButton variant="secondary" disabled={!allowed && !canTurnOn} onClick={() => void toggle()}>{allowed ? "Stop syncing sensitive details" : "Also sync sensitive details"}</RpgButton>
-      {allowed && <p className="rpg-small rpg-muted">Stopping does not delete copies already in your account; sync again after editing your profile, or delete your account to remove everything.</p>}
+      <RpgButton variant="secondary" disabled={!allowed && !canTurnOn} onClick={() => void toggle()}>{allowed ? t("account.sensitive.stop") : t("account.sensitive.start")}</RpgButton>
+      {allowed && <p className="rpg-small rpg-muted">{t("account.sensitive.stop_note")}</p>}
     </QuestCard>
   );
 }
 
 function DeleteAccount({ onMessage }: { onMessage: (m: string) => void }) {
+  const { t, locale } = useTranslation();
   async function remove() {
     const sb = getSupabase();
     if (!sb) return;
-    if (!window.confirm("Delete your account and everything stored in it? This cannot be undone. The data in this browser stays.")) return;
+    if (!window.confirm(t("account.delete.confirm"))) return;
     const { error } = await sb.rpc("delete_my_account");
-    if (error) { onMessage(`Could not delete the account: ${error.message}`); return; }
+    if (error) { onMessage(t("account.delete.error", { error: error.message })); return; }
     await sb.auth.signOut();
-    onMessage("Your account and its data were deleted. The data in this browser was kept.");
+    onMessage(t("account.delete.done"));
   }
   return (
-    <QuestCard>
-      <h2>Delete account</h2>
-      <p>Export your data above first if you want to keep a copy.</p>
-      <RpgButton variant="secondary" onClick={() => void remove()}>Delete my account</RpgButton>
+    <QuestCard lang={locale}>
+      <h2>{t("account.delete.title")}</h2>
+      <p>{t("account.delete.intro")}</p>
+      <RpgButton variant="secondary" onClick={() => void remove()}>{t("account.delete.button")}</RpgButton>
     </QuestCard>
   );
 }
