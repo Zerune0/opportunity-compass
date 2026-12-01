@@ -1826,7 +1826,7 @@
     "id": "eterna",
     "title": "Eterna",
     "organizer": "Eterna",
-    "category": "research",
+    "category": "project",
     "fields": [
       "life_sciences",
       "biomedical_research"
@@ -2332,7 +2332,7 @@
         "id": "req-official-review",
         "type": "manual",
         "hard": true,
-        "label": "Confirm continuing undergraduate status, fall registration and no academic/disciplinary sanctions. Caltech GPA minimum is 2.0; visitors need 2.5/4.0 and two semesters or three quarters. International visitors need applicable visa/work authorization; Iceland/Cambridge exchange restrictions apply. Mentor approval is required before applying.",
+        "label": "Confirm continuing undergraduate status, fall registration and no academic/disciplinary sanctions. Caltech GPA minimum is 2.0; visitors need 2.5/4.0 and two semesters or three quarters. International visitors need applicable visa/work authorization; Iceland/Cambridge exchange restrictions apply. Obtain mentor approval before applying.",
         "source_text": "To conduct research in person. Remote projects are not allowed"
       }
     ],
