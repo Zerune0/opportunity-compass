@@ -69,6 +69,18 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(page.getByRole("main")).toContainText(DEMO_OPPORTUNITY_TITLE);
   });
 
+  await test.step("My outcomes: only recorded feedback appears, and sample data stays separate", async () => {
+    const outcomes = page.locator("#journal-outcomes");
+    await expect(outcomes.getByRole("heading", { name: "My outcomes" })).toBeVisible();
+    const discoveries = outcomes.getByText("Discoveries recorded by you").locator("..");
+    await expect(discoveries).toContainText("0 self-reported · 0 sample or simulated");
+    await page.getByText("Optional: your own feedback").click();
+    await page.getByLabel("Did you find this opportunity through this app (one you did not know before)?").selectOption("yes");
+    await page.getByRole("button", { name: "Save feedback" }).click();
+    await expect(discoveries).toContainText("0 self-reported · 1 sample or simulated");
+    await expect(outcomes).toContainText("Sign in to share an anonymous summary");
+  });
+
   await test.step("Skill Passport: add an evidence item linked to a preparation step", async () => {
     await page.goto(`/passport?opp=${DEMO_OPPORTUNITY_ID}`);
     const form = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Add evidence" }) });
