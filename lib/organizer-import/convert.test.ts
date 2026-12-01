@@ -7,7 +7,7 @@ import { validateProfile } from '../validation';
 import { solveJoint, validateJointInput } from '../joint/solve';
 import { verifyPlan } from '../joint/verify';
 import { assertScenarioShape, deviceLoanScenario } from '../joint/scenarios';
-import type { OrganizerImportRow } from '../types';
+import { scenarioOrigin, type OrganizerImportRow } from '../types';
 import { columnDef } from './columns';
 import { rosterToScenario, rosterToStudents } from './convert';
 import { importRoster } from './import';
@@ -129,13 +129,18 @@ describe('rosterToScenario', () => {
       opportunity_time_slots: deviceLoanScenario.opportunity_time_slots,
     });
 
-  it('拼出的场景通过 assertScenarioShape 与 solveJoint 的输入校验', () => {
+  it('拼出的场景标 origin: imported、is_sample: false，通过 solveJoint 的输入校验', () => {
     const s = scenarioFrom(exampleRows());
-    expect(() => assertScenarioShape(s, 'imported')).not.toThrow();
-    expect(s.is_sample).toBe(true);
+    expect(s.origin).toBe('imported');
+    expect(scenarioOrigin(s)).toBe('imported');
+    expect(s.is_sample).toBe(false);
     expect(s.students).toHaveLength(12);
     expect(s.existing_grants).toBeUndefined();
     expect(validateJointInput(s)).toEqual([]);
+  });
+
+  it('只给示例数据用的 assertScenarioShape 拒绝导入的场景（导入的场景不经过它）', () => {
+    expect(() => assertScenarioShape(scenarioFrom(exampleRows()), 'imported')).toThrow(/is_sample must be true/);
   });
 
   it('solveJoint 不返回 UNSUPPORTED_INPUT，verifyPlan 接受求解器的方案；示例名单里有人靠借笔记本变为可达', () => {
@@ -168,6 +173,7 @@ describe('rosterToScenario', () => {
       budget_usd: 0,
     });
     expect('opportunity_time_slots' in s).toBe(false);
+    expect([s.is_sample, s.origin]).toEqual([false, 'imported']);
     expect(validateJointInput(s)).toEqual([]);
   });
 });

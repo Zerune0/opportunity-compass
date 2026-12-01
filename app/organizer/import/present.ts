@@ -33,6 +33,7 @@ import {
   type ImportResult,
   type RowError,
 } from '@/lib/organizer-import';
+import type { OrganizerImportRecord, OrganizerImportRow } from '@/lib/types';
 import { isImportMessageKey, type ImportMessageKey, type ImportMessageValues } from './messages.en';
 import { formatImportMessage, type ImportText } from './text';
 
@@ -306,29 +307,67 @@ export function presentResult(result: ImportResult, t: ImportText = formatImport
     case 'ok': {
       const { summary } = result;
       const total = summary.student_rows;
-      const small = total < MIN_GROUP_SIZE;
-      const counts = protectBlankCounts(summary.blank_cells, total);
       return {
         kind: 'ok',
         title: presentNotice(makeNotice('import_ok', {})),
         notices: result.notices.map(presentNotice),
-        blankCells: small
-          ? { kind: 'hidden', reason: importLine('import.page.ok.blank_hidden', { min: MIN_GROUP_SIZE }) }
-          : {
-              kind: 'table',
-              rows: COLUMN_NAMES.map((column) => ({
-                column,
-                count: counts[column],
-                missing: summary.missing_columns.includes(column),
-              })),
-              suppressed: importLine('import.page.ok.blank_suppressed', { min: MIN_GROUP_SIZE }),
-            },
-        smallList: small ? importLine('import.page.ok.small_list', { min: MIN_GROUP_SIZE }) : null,
+        blankCells: blankCellsView(summary.blank_cells, total, summary.missing_columns),
+        smallList: smallListLine(total),
       };
     }
     default:
       return unreachable(result);
   }
+}
+
+/** 每列留空数（经保护）；名单少于 MIN_GROUP_SIZE 名学生时整张表不显示。missing = 文件里没有的列。 */
+function blankCellsView(blank: Readonly<Record<ColumnName, number>>, total: number, missing: readonly ColumnName[]): BlankCellsView {
+  if (total < MIN_GROUP_SIZE) return { kind: 'hidden', reason: importLine('import.page.ok.blank_hidden', { min: MIN_GROUP_SIZE }) };
+  const counts = protectBlankCounts(blank, total);
+  return {
+    kind: 'table',
+    rows: COLUMN_NAMES.map((column) => ({ column, count: counts[column], missing: missing.includes(column) })),
+    suppressed: importLine('import.page.ok.blank_suppressed', { min: MIN_GROUP_SIZE }),
+  };
+}
+
+function smallListLine(total: number): ImportLine | null {
+  return total < MIN_GROUP_SIZE ? importLine('import.page.ok.small_list', { min: MIN_GROUP_SIZE }) : null;
+}
+
+// ───────────────────────────── 保存在本机的名单（C2） ─────────────────────────────
+
+/** 每列留空（值为 null = 未知）的学生数，由保存的行算出（保存的名单不记得文件里缺了哪些列）。 */
+export function blankCountsOfRows(rows: readonly OrganizerImportRow[]): Record<ColumnName, number> {
+  const out = {} as Record<ColumnName, number>;
+  for (const c of COLUMNS) out[c.name] = rows.filter((r) => r[c.field] === null).length;
+  return out;
+}
+
+/** 打开导入页时本机已保存的名单：标题、导入日期与学生数、每列留空数（同样经保护）。 */
+export interface SavedListView {
+  title: ImportLine;
+  notices: ImportLine[];
+  blankCells: BlankCellsView;
+  smallList: ImportLine | null;
+}
+
+export function savedListView(record: OrganizerImportRecord): SavedListView {
+  const total = record.rows.length;
+  return {
+    title: importLine('import.saved.heading'),
+    notices: [
+      importLine('import.saved.imported_on', { date: record.imported_on }),
+      presentNotice(makeNotice('student_rows', { count: total })),
+    ],
+    blankCells: blankCellsView(blankCountsOfRows(record.rows), total, []),
+    smallList: smallListLine(total),
+  };
+}
+
+/** 新文件没导入成功时：原来保存的名单没变。 */
+export function savedUnchangedLine(record: OrganizerImportRecord): ImportLine {
+  return importLine('import.saved.unchanged', { date: record.imported_on });
 }
 
 /** 浏览器读不了文件（或检查时出了意外）：同样是整份不导入，不显示任何文件内容。 */

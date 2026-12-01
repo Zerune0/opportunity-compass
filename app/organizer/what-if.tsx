@@ -14,7 +14,7 @@
  */
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -30,6 +30,7 @@ import { plural, pluralNoun } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import StudentBridge from "./student-bridge";
 import { useImportText } from "./import/text";
+import { stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
 
 /** 交给客户端的一个演示场景（已匿名化；底线为示例）。 */
 export interface ClientScenarioEntry {
@@ -135,49 +136,13 @@ const STATUS_STYLE: Record<JointStatus, string> = {
   UNSUPPORTED_INPUT: "border-gray-700 bg-gray-100 text-gray-900",
 };
 
-/** The page walks through three steps: settings, results, then comparison and applying to the student side. */
-export type OrganizerStep = 1 | 2 | 3;
+// 步骤（?step=）的读写搬到了 ./steps（导入名单的 What-if 共用）；这里转导出，原来的引用不变。
+export { stepFromSearch, type OrganizerStep };
 export const ORGANIZER_STEPS: { step: OrganizerStep; label: string }[] = [
   { step: 1, label: "Settings" },
   { step: 2, label: "Results" },
   { step: 3, label: "Compare and apply" },
 ];
-
-/** Reads ?step= (1 when missing or not 2 / 3). */
-export function stepFromSearch(search: string): OrganizerStep {
-  const v = new URLSearchParams(search).get("step");
-  return v === "2" ? 2 : v === "3" ? 3 : 1;
-}
-
-/** Current step, kept in the URL so the browser Back button returns to the previous step. */
-function useOrganizerStep() {
-  const [step, setStep] = useState<OrganizerStep>(1);
-  useEffect(() => {
-    const sync = () => setStep(stepFromSearch(window.location.search));
-    const onPop = () => {
-      sync();
-      window.setTimeout(() => document.getElementById("organizer-step-heading")?.focus());
-    };
-    const timer = window.setTimeout(sync);
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("popstate", onPop);
-    };
-  }, []);
-  const goTo = useCallback((next: OrganizerStep) => {
-    // Clicking the step you are on adds no history entry, so Back still goes to the previous step.
-    if (stepFromSearch(window.location.search) === next) return;
-    const url = new URL(window.location.href);
-    if (next === 1) url.searchParams.delete("step");
-    else url.searchParams.set("step", String(next));
-    window.history.pushState(null, "", url);
-    setStep(next);
-    window.scrollTo({ top: 0 });
-    window.setTimeout(() => document.getElementById("organizer-step-heading")?.focus());
-  }, []);
-  return [step, goTo] as const;
-}
 
 function StepNav({ step, onGo }: { step: OrganizerStep; onGo: (s: OrganizerStep) => void }) {
   return (

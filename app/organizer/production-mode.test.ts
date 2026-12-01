@@ -1,26 +1,38 @@
 /**
  * 正式模式（NEXT_PUBLIC_DEMO_MODE=0，lib/data 的 isDemoMode）下 /organizer 与 /organizer/barriers 不显示任何示例场景
- * （契约：正式模式下 Organizer 只显示导入的数据）；演示模式（默认）照旧，另加一个去导入页的链接。
+ * （契约：正式模式下 Organizer 只显示导入的数据）；演示模式（默认）照旧，另加数据来源选择与去导入页的链接。
  *
- * 做法：设好环境变量、重新载入页面模块（元数据在模块载入时按模式定下），再把 server component 渲染成静态 HTML。
- * 这里检查的是服务器端渲染的结果；交给浏览器的 RSC 数据和浏览器里的样子，由正式模式的浏览器测试确认。
+ * 做法：设好环境变量、重新载入页面模块（元数据在模块载入时按模式定下），再
+ * 1. 把 server component 渲染成静态 HTML（服务器端渲染的结果；客户端组件此时还没读本机数据）；
+ * 2. 把 server component 返回的元素树里交给客户端组件的 props 全部序列化，检查里面没有任何示例场景的内容
+ *    （交给浏览器的 RSC 数据就是这些 props）。
+ * C2 之后正式模式下这两页有导入名单上的报告，结果里出现「simulated」是正当的（导入的名单的结果照样是模拟）；
+ * 这里检查的是没有示例场景、没有「sample」。浏览器里的样子由正式模式的浏览器测试确认。
  */
-import { createElement, type ReactElement } from 'react';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SCENARIOS } from '@/lib/joint/scenarios';
 import { formatImportMessage } from './import/text';
 
-type PageModule = { default: () => ReactElement; metadata: { title?: unknown; description?: unknown } };
+type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type PageModule = {
+  default: (props: PageProps) => ReactElement | Promise<ReactElement>;
+  generateMetadata: (props: PageProps) => Promise<{ title?: unknown; description?: unknown }>;
+};
 
-async function loadPages(demoMode: string) {
+/** 按模式载入两页，并用给定的查询参数（如 { source: 'imported' }）渲染。 */
+async function loadPages(demoMode: string, search: Record<string, string> = {}) {
   vi.stubEnv('NEXT_PUBLIC_DEMO_MODE', demoMode);
   vi.resetModules();
   const organizer = (await import('./page')) as unknown as PageModule;
   const barriers = (await import('./barriers/page')) as unknown as PageModule;
+  const props = (): PageProps => ({ searchParams: Promise.resolve(search) });
+  const organizerTree = await organizer.default(props());
+  const barriersTree = await barriers.default(props());
   return {
-    organizer: { html: renderToStaticMarkup(createElement(organizer.default)), metadata: organizer.metadata },
-    barriers: { html: renderToStaticMarkup(createElement(barriers.default)), metadata: barriers.metadata },
+    organizer: { html: renderToStaticMarkup(organizerTree), metadata: await organizer.generateMetadata(props()), tree: organizerTree },
+    barriers: { html: renderToStaticMarkup(barriersTree), metadata: await barriers.generateMetadata(props()), tree: barriersTree },
   };
 }
 
@@ -33,43 +45,88 @@ afterEach(() => {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 
-/** 示例场景会带出来的文字：场景标题、说明、机会标题。 */
+/** 示例场景会带出来的文字：场景标题、说明、机会标题、学生姓名、措施标题。 */
 function scenarioTexts(): string[] {
-  return SCENARIOS.flatMap((e) => [e.title, e.description, ...e.scenario.opportunities.map((o) => o.title)]);
+  return SCENARIOS.flatMap((e) => [
+    e.title,
+    e.description,
+    ...e.scenario.opportunities.map((o) => o.title),
+    ...e.scenario.students.map((s) => s.display_name).filter((n): n is string => typeof n === 'string' && n !== ''),
+    ...e.scenario.interventions.map((iv) => iv.title),
+  ]);
+}
+
+/**
+ * server component 的元素树里，交给组件（函数组件 / 客户端组件）的 props（不含 children 里的元素本身，children 另外递归）。
+ * 只看可序列化的部分（函数去掉）。
+ */
+function componentProps(node: ReactNode, out: unknown[] = []): unknown[] {
+  if (Array.isArray(node)) {
+    for (const n of node) componentProps(n, out);
+    return out;
+  }
+  if (!isValidElement(node)) return out;
+  const props = node.props as Record<string, unknown>;
+  if (typeof node.type !== 'string') {
+    const { children, ...rest } = props;
+    void children;
+    out.push(rest);
+  }
+  componentProps(props.children as ReactNode, out);
+  for (const value of Object.values(props)) if (isValidElement(value)) componentProps(value, out);
+  return out;
 }
 
 describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
-  it('/organizer：只有说明、去导入页的链接和「报告还不可用」；没有 What-if、没有任何示例场景', async () => {
+  it('/organizer：大标题、说明，下面是导入名单上的 What-if（服务器端渲染时还在读本机数据，有去导入页的链接）；没有任何示例场景', async () => {
     const { organizer } = await loadPages('0');
-    const { html, metadata } = organizer;
+    const { html, metadata, tree } = organizer;
     expect(html).toContain(`>${formatImportMessage('import.entry.organizer.heading')}</h1>`);
-    expect(html).toContain('href="/organizer/import"');
-    expect(html).toContain(escapeHtml(formatImportMessage('import.entry.organizer.not_available')));
+    expect(html).toContain(escapeHtml(formatImportMessage('import.entry.organizer.intro')));
+    expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
+    expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.import_link')}</a>`));
+    // 没有示例场景的 What-if（标题、步骤、场景选择），也没有数据来源选择（正式模式只有导入的名单）。
     expect(html).not.toContain('Organizer What-if');
     expect(html).not.toContain('What-if steps');
-    expect(html).not.toMatch(/sample|simulat/i);
+    expect(html).not.toContain('Demo scenario');
+    expect(html).not.toContain(formatImportMessage('import.source.sample'));
+    expect(html).not.toMatch(/sample/i);
     for (const text of scenarioTexts()) expect(html, text).not.toContain(escapeHtml(text));
+    // 交给浏览器的 props：只有模式与目录里的真实机会，没有任何示例场景或示例机会。
+    const props = JSON.stringify(componentProps(tree));
+    expect(props).toContain('"demo":false');
+    expect(props).not.toContain('"entries"');
+    expect(props).not.toContain('"is_sample":true');
+    for (const text of scenarioTexts()) expect(props, text).not.toContain(JSON.stringify(text).slice(1, -1));
     expect(metadata.title).toBe(formatImportMessage('import.entry.organizer.meta_title'));
     expect(JSON.stringify(metadata)).not.toMatch(/sample|simulat/i);
   });
 
-  it('/organizer/barriers：只有一句「还不可用」和去导入页的链接；没有任何场景、表格或示例说明', async () => {
+  it('/organizer/barriers：返回链接、大标题，下面是导入名单上的障碍汇总（还没有表格）；没有任何示例场景', async () => {
     const { barriers } = await loadPages('false');
-    const { html, metadata } = barriers;
+    const { html, metadata, tree } = barriers;
     expect(html).toContain(`>${formatImportMessage('import.entry.barriers.heading')}</h1>`);
-    expect(html).toContain(escapeHtml(formatImportMessage('import.entry.barriers.not_available')));
-    expect(html).toContain('href="/organizer/import"');
+    expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
+    expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.import_link')}</a>`));
     expect(html).not.toContain('<table');
     expect(html).not.toContain('id="barriers-');
-    expect(html).not.toMatch(/sample|simulat/i);
+    expect(html).not.toMatch(/sample/i);
     for (const text of scenarioTexts()) expect(html, text).not.toContain(escapeHtml(text));
+    const props = JSON.stringify(componentProps(tree));
+    expect(props).toContain('"demo":false');
+    expect(props).not.toContain('"sample"');
+    expect(props).not.toContain('"is_sample":true');
+    for (const text of scenarioTexts()) expect(props, text).not.toContain(JSON.stringify(text).slice(1, -1));
     expect(metadata.title).toBe(formatImportMessage('import.entry.barriers.meta_title'));
     expect(JSON.stringify(metadata)).not.toMatch(/sample|simulat/i);
   });
 });
 
+/** 数据来源选择里当前的那个链接的文字。 */
+const currentSource = (html: string) => html.match(/<a [^>]*aria-current="page"[^>]*>([^<]*)<\/a>/)?.[1];
+
 describe('演示模式（默认）照旧', () => {
-  it('/organizer：What-if 页（标题、示例说明、场景选择）照旧，页头多一个去导入页的链接', async () => {
+  it('/organizer：What-if 页（标题、示例说明、场景选择）照旧，页头多一个去导入页的链接；顶部是数据来源选择（缺省示例场景）', async () => {
     const { organizer } = await loadPages('1');
     const { html, metadata } = organizer;
     expect(html).toContain('>Organizer What-if</h1>');
@@ -77,14 +134,59 @@ describe('演示模式（默认）照旧', () => {
     expect(html).toContain(escapeHtml(SCENARIOS[0].title));
     expect(html).toContain('href="/organizer/barriers"');
     expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.demo_link')}</a>`));
+    expect(html).toContain(`>${formatImportMessage('import.source.legend')}</p>`);
+    expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));
+    expect(html).not.toContain(formatImportMessage('import.whatif.heading'));
     expect(metadata.title).toBe('Organizer What-if (Simulated) · Opportunity Compass');
   });
 
-  it('/organizer/barriers：示例场景的障碍汇总照旧', async () => {
+  it('/organizer/barriers：示例场景的障碍汇总照旧；顶部是数据来源选择（缺省示例场景）', async () => {
     const { barriers } = await loadPages('');
     const { html, metadata } = barriers;
     expect(html).toContain('>Barrier summary (Sample)</h1>');
     for (const e of SCENARIOS) expect(html).toContain(`id="barriers-${e.id}"`);
+    expect(html).toContain(`>${formatImportMessage('import.source.legend')}</p>`);
+    expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));
+    expect(html).not.toContain(formatImportMessage('import.barriers.heading'));
     expect(metadata.title).toBe('Barrier summary (Sample) · Opportunity Compass');
+  });
+});
+
+describe('演示模式的 ?source=imported：服务器端直接渲染导入的名单，不先渲染示例场景；标题不叫 Sample', () => {
+  it('/organizer?source=imported：导入名单的 What-if；没有示例场景的内容，也不把示例场景交给浏览器', async () => {
+    const { organizer } = await loadPages('1', { source: 'imported' });
+    const { html, metadata, tree } = organizer;
+    expect(html).toContain(`>${formatImportMessage('import.whatif.heading')}</h1>`);
+    expect(currentSource(html)).toBe(formatImportMessage('import.source.imported'));
+    expect(html).not.toContain('Organizer What-if');
+    expect(html).not.toContain('Demo scenario');
+    for (const text of scenarioTexts()) expect(html, text).not.toContain(escapeHtml(text));
+    const props = JSON.stringify(componentProps(tree));
+    expect(props).toContain('"entries":[]');
+    expect(props).not.toContain('"is_sample":true');
+    for (const text of scenarioTexts()) expect(props, text).not.toContain(JSON.stringify(text).slice(1, -1));
+    expect(metadata.title).toBe(formatImportMessage('import.entry.organizer.meta_title'));
+    expect(JSON.stringify(metadata)).not.toMatch(/sample|simulat/i);
+  });
+
+  it('/organizer/barriers?source=imported：导入名单的障碍汇总；不计算、不渲染示例场景；标签页标题不带 (Sample)', async () => {
+    const { barriers } = await loadPages('1', { source: 'imported' });
+    const { html, metadata, tree } = barriers;
+    expect(html).toContain(`>${formatImportMessage('import.barriers.heading')}</h1>`);
+    expect(currentSource(html)).toBe(formatImportMessage('import.source.imported'));
+    expect(html).not.toContain('Barrier summary (Sample)');
+    expect(html).not.toContain('id="barriers-');
+    for (const text of scenarioTexts()) expect(html, text).not.toContain(escapeHtml(text));
+    const props = JSON.stringify(componentProps(tree));
+    expect(props).toContain('"sample":null');
+    for (const text of scenarioTexts()) expect(props, text).not.toContain(JSON.stringify(text).slice(1, -1));
+    expect(metadata.title).toBe(formatImportMessage('import.entry.barriers.meta_title'));
+    expect(String(metadata.title)).not.toMatch(/sample/i);
+    expect(JSON.stringify(metadata)).not.toMatch(/sample/i);
+  });
+
+  it('其它值都当作示例场景', async () => {
+    const { barriers } = await loadPages('1', { source: 'something-else' });
+    expect(barriers.html).toContain('>Barrier summary (Sample)</h1>');
   });
 });

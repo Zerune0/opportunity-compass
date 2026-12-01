@@ -7,7 +7,10 @@
  *   不写 school_name、birth_date、age（名单只有年龄段，换不成具体年龄，不猜）。
  *   region：country 为空时为 null，否则 { country, state }；transport：留空时为 null，否则 { level }；
  *   其余字段原样搬（null 还是 null，devices 的 [] 还是 []）。
- * - rosterToScenario(rows, options)：拼成一个 Scenario（机会、措施、预算、评估日期都由调用方给）。
+ * - rosterToScenario(rows, options)：拼成一个 Scenario（机会、措施、预算、评估日期都由调用方给），
+ *   `origin: 'imported'`、`is_sample: false`（CONTRACT「主办方导入的名单」：导入的是匿名的真实名单，不标「示例」；
+ *   结果照样只是模拟）。这样的场景不要交给只给示例数据用的 assertScenarioShape / assertScenarioTemplateShape。
+ *   页面一般用 ./scenario 的 buildImportedScenario（带措施校验）；本函数是它的底层。
  */
 import type { ISODate, Intervention, Opportunity, OrganizerImportRow, Scenario, StudentProfile } from '../types';
 
@@ -59,10 +62,8 @@ export function rosterToScenario(rows: readonly OrganizerImportRow[], options: R
   const scenario: Scenario = {
     id: options.id,
     title: options.title,
-    // Scenario.is_sample 的类型写死是 true（意思是「结果是模拟的」），assertScenarioShape 也要求 true。
-    // 导入的是匿名的真实名单，不是示例；要把它标清楚需要改契约（如加 origin: 'sample' | 'imported'），
-    // 已在提案第 5 节 Q1 提给主导，等她决定。在那之前只能标 true。
-    is_sample: true,
+    is_sample: false,
+    origin: 'imported',
     evaluation_date: options.evaluation_date,
     students: rosterToStudents(rows),
     opportunities: [...options.opportunities],

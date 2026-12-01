@@ -6,7 +6,8 @@
  * - 提案原文逐字对得上（识别列、模板外的列、第 3 节的 4 个行内错误例子、导入成功的标题）；
  * - 结果区只有汇总，不显示单个学生、不按取值分组；拒绝时不出现任何数据单元格的内容；
  * - 页面渲染出来的每段文字、每个 aria-label 都来自目录（或是列名、数字这类机器值）；
- * - 源码守卫：不碰网络、浏览器存储、console、时钟和随机数；页面不 import messages.meta。
+ * - 源码守卫：不碰网络、console、时钟和随机数，浏览器存储只经 lib/store（C2：保存导入的名单）；页面不 import messages.meta。
+ * C2 的两份报告（../imported/）的有参数的文字也并进这里的目录检查（../imported/test-lines 的 importedReportLines）。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +40,9 @@ import {
   type RowErrorCode,
   type RowErrorParams,
 } from '@/lib/organizer-import';
-import ImportPage, { ImportResultArea, type ImportOutcome } from './import-page';
+import type { OrganizerImportRecord } from '@/lib/types';
+import { importedReportLines } from '../imported/test-lines';
+import ImportPage, { ImportResultArea, type ImportOutcome, type SavedList } from './import-page';
 import { IMPORT_MESSAGES, type ImportMessageKey } from './messages.en';
 import { IMPORT_MESSAGE_META } from './messages.meta';
 import {
@@ -58,6 +61,8 @@ import {
   protectBlankCounts,
   readFailedView,
   rosterDownloads,
+  savedListView,
+  savedUnchangedLine,
   type ImportLine,
   type ResultView,
 } from './present';
@@ -216,8 +221,28 @@ function corpus(): ImportLine[] {
     fileHintLine(),
     ...rosterDownloads().map((d) => d.label),
     downloadStartedLine('opportunity-compass-roster-template.csv'),
+    ...SAVED_RECORDS.flatMap((r) => [...savedLinesOf(r), savedUnchangedLine(r)]),
+    // C2：导入名单上的两份报告。
+    ...importedReportLines(t),
   ];
   return [...lines, ...nested];
+}
+
+/** 保存在本机的名单（C2）：打开导入页时读到的。 */
+const okRows = (text: string) => {
+  const r = importRoster(text);
+  if (r.status !== 'ok') throw new Error('expected ok');
+  return r.rows;
+};
+const SAVED_RECORDS: OrganizerImportRecord[] = [
+  { imported_on: '2026-11-30', rows: okRows(exampleCsv()) },
+  { imported_on: '2026-12-01', rows: okRows(THIRTY) },
+  { imported_on: '2026-12-01', rows: okRows('grade\n9\n10\n') },
+];
+
+function savedLinesOf(record: OrganizerImportRecord): ImportLine[] {
+  const v = savedListView(record);
+  return [v.title, ...v.notices, v.blankCells.kind === 'table' ? v.blankCells.suppressed : v.blankCells.reason, ...(v.smallList ? [v.smallList] : [])];
 }
 
 // ───────────────────────────── 每个代码都有文字 ─────────────────────────────
@@ -281,6 +306,15 @@ describe('参数正好填满占位符，类型与示例一致', () => {
       '../page.tsx',
       '../barriers/page.tsx',
       '../what-if.tsx',
+      // C2：导入名单上的两份报告与数据来源选择。
+      '../imported/present.ts',
+      '../imported/source.tsx',
+      '../imported/ui.tsx',
+      '../imported/settings-form.tsx',
+      '../imported/what-if-imported.tsx',
+      '../imported/whatif-results.tsx',
+      '../imported/barriers-imported.tsx',
+      '../imported/barrier-tables.tsx',
     ].map((p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8'));
     const unused = (Object.keys(IMPORT_MESSAGES) as ImportMessageKey[]).filter(
       (k) => !produced.has(k) && !sources.some((src) => src.includes(`"${k}"`) || src.includes(`'${k}'`)),
@@ -514,14 +548,14 @@ describe('导入成功：只有汇总，计数经小组人数保护', () => {
     expect(counts).toMatchObject({ grade: 0, country: 10, state: null });
   });
 
-  it(`少于 ${MIN_GROUP_SIZE} 人：整张留空数表不显示（一句话说明）；另一句说以后的报告不显示小组的数字`, () => {
+  it(`少于 ${MIN_GROUP_SIZE} 人：整张留空数表不显示（一句话说明）；另一句如实说报告的表格里没有数字、但全名单的总数照常显示`, () => {
     const view = presentResult(importRoster('grade\n9\n10\n\n'));
     if (view.kind !== 'ok') throw new Error('expected ok');
     expect(view.blankCells.kind).toBe('hidden');
     if (view.blankCells.kind !== 'hidden') return;
     expect(render(view.blankCells.reason)).toBe('Counts of empty cells are not shown, because the list has fewer than 10 students.');
     expect(view.smallList && render(view.smallList)).toBe(
-      'This list has fewer than 10 students. When reports on imported lists become available, they will show no numbers for groups smaller than 10 students, to help protect individual students.',
+      'This list has fewer than 10 students. In the reports, no table cell shows a number for it. The reports still show totals for the whole list, and with so few students those totals are about just a few people.',
     );
     expect(view.notices.map(render)).toEqual([
       'Students in the list: 2',
@@ -582,6 +616,8 @@ describe('模板下载（纯的部分）', () => {
 
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const textChunks = (html: string) =>
   html
     .split(/<[^>]*>/)
@@ -609,16 +645,23 @@ function expectOnlyCatalogText(html: string, extra: ImportLine[] = []) {
 
 describe('页面渲染出来的文字都来自目录', () => {
   const ref = { current: null };
-  const area = (outcome: ImportOutcome) =>
-    renderToStaticMarkup(createElement(ImportResultArea, { outcome, headingRef: ref, onRemove: () => {} }));
+  const area = (outcome: ImportOutcome, saved: SavedList = { status: 'none' }) =>
+    renderToStaticMarkup(createElement(ImportResultArea, { outcome, saved, headingRef: ref, onRemove: () => {} }));
 
-  it('整页（还没选文件）：页头、隐私说明、下载、列说明、选文件、空的结果区', () => {
+  it('整页（还没选文件）：页头、隐私说明、下载、列说明、选文件；结果区先说正在读本机数据（挂载后才读保存的名单）', () => {
     const html = renderToStaticMarkup(createElement(ImportPage));
     expectOnlyCatalogText(html);
     expect(html).toContain('href="/organizer"');
     expect(html).toContain('accept=".csv,text/csv"');
     expect(html).toContain(`aria-label="${formatImportMessage('import.sr.result_region')}"`);
-    expect(html).toContain(formatImportMessage('import.page.result.empty'));
+    expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
+    // 页头不再说「什么都不保存」：说只保存在这台设备的浏览器里，从不上传。
+    expect(html).toContain(escapeHtml(formatImportMessage('import.page.privacy.local')));
+    expect(formatImportMessage('import.page.privacy.local')).toMatch(/never uploaded/);
+    expect(formatImportMessage('import.page.privacy.local')).not.toMatch(/nothing from it is saved/);
+    // 选文件控件旁边说：新文件只有导入成功才替换保存的名单。
+    expect(html).toContain(escapeHtml(formatImportMessage('import.page.file.hint_again')));
+    expect(formatImportMessage('import.page.file.hint_again')).toMatch(/replaces your saved list only if it imports without problems/);
     // 选文件控件有看得见的标签。
     const inputId = html.match(/<input[^>]*id="([^"]+)"[^>]*type="file"/)?.[1] ?? html.match(/<input[^>]*type="file"[^>]*id="([^"]+)"/)?.[1];
     expect(inputId).toBeTruthy();
@@ -661,9 +704,72 @@ describe('页面渲染出来的文字都来自目录', () => {
       /<code>country<\/code><\/th><td[^>]*><span[^>]*>Not shown \(to protect a group of fewer than 10 students\)<\/span><\/td>/,
     );
     expect(html).toContain(formatImportMessage('import.page.ok.no_breakdown'));
-    expect(formatImportMessage('import.page.ok.no_breakdown')).toBe(
-      'Counts by answer, such as by grade or state, are not shown on this page. They will come with the reports.',
+    expect(formatImportMessage('import.page.ok.no_breakdown')).toBe('Counts by answer, such as by grade or state, are not shown on this page.');
+  });
+
+  it('C2：导入成功并已保存——说明只存在本机、不上传不同步不进备份；有去两份报告的链接；没有「报告还不可用」', () => {
+    const result = importRoster(exampleCsv());
+    if (result.status !== 'ok') throw new Error('expected ok');
+    const record: OrganizerImportRecord = { imported_on: '2026-12-01', rows: result.rows };
+    const html = area({ kind: 'result', result }, { status: 'saved', record });
+    expectOnlyCatalogText(html, linesOfView(presentResult(result)));
+    expect(html).toContain(escapeHtml(formatImportMessage('import.saved.stored')));
+    expect(html).toMatch(/href="\/organizer\?source=imported"[^>]*>What-if on this list<\/a>/);
+    expect(html).toMatch(/href="\/organizer\/barriers\?source=imported"[^>]*>Barrier summary for this list<\/a>/);
+    expect(html).not.toMatch(/not available yet/i);
+    expect(formatImportMessage('import.saved.stored')).toMatch(/never uploaded, not synced to an account and not included in backups/);
+  });
+
+  it('C2：导入成功但存不下——明说只留在这一页，没有去报告的链接', () => {
+    const result = importRoster(exampleCsv());
+    if (result.status !== 'ok') throw new Error('expected ok');
+    const html = area({ kind: 'result', result }, { status: 'page_only', record: { imported_on: '2026-12-01', rows: result.rows } });
+    expectOnlyCatalogText(html, linesOfView(presentResult(result)));
+    expect(html).toContain(escapeHtml(formatImportMessage('import.saved.page_only')));
+    expect(html).not.toContain(escapeHtml(formatImportMessage('import.saved.stored')));
+    expect(html).not.toContain('href="/organizer?source=imported"');
+  });
+
+  it('C2：打开页面时读到保存的名单——导入日期、学生数、每列留空数（同样保护）、删除按钮与报告链接', () => {
+    for (const record of SAVED_RECORDS) {
+      const html = area({ kind: 'none' }, { status: 'saved', record });
+      expectOnlyCatalogText(html, savedLinesOf(record));
+      expect(html).toContain(`>${formatImportMessage('import.saved.heading')}</h3>`);
+      expect(html).toContain(formatImportMessage('import.saved.imported_on', { date: record.imported_on }));
+      expect(html).toContain(formatImportMessage('import.notice.student_rows', { count: record.rows.length }));
+      expect(html).toContain(`>${formatImportMessage('import.page.ok.remove')}</button>`);
+      expect(html).toContain('href="/organizer?source=imported"');
+      if (record.rows.length < MIN_GROUP_SIZE) expect(html).not.toContain('<table');
+    }
+    // 示例文件（12 人）：每列留空数与刚导入时的保护结果一样（保存的名单不记得文件缺了哪些列，不标「not in your file」）。
+    const twelve = savedListView(SAVED_RECORDS[0]);
+    const fresh = presentResult(importRoster(exampleCsv()));
+    if (twelve.blankCells.kind !== 'table' || fresh.kind !== 'ok' || fresh.blankCells.kind !== 'table') throw new Error('expected tables');
+    expect(twelve.blankCells.rows.map((r) => r.count)).toEqual(fresh.blankCells.rows.map((r) => r.count));
+  });
+
+  it('C2：还在读本机数据时一句中性的提示；没有保存的名单时「No list imported yet.」', () => {
+    expect(area({ kind: 'none' }, { status: 'checking' })).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
+    expect(area({ kind: 'none' }, { status: 'none' })).toContain(formatImportMessage('import.page.result.empty'));
+  });
+
+  it('C2：新文件没导入成功时，说保存的名单没变（不删、不换）', () => {
+    const record = SAVED_RECORDS[1];
+    const rejected = importRoster(`grade,student_name,country\n9,${SECRET},US\n`);
+    const html = area({ kind: 'result', result: rejected }, { status: 'saved', record });
+    expectOnlyCatalogText(html, [...linesOfView(presentResult(rejected)), savedUnchangedLine(record)]);
+    expect(html).toContain(formatImportMessage('import.saved.unchanged', { date: record.imported_on }));
+    expect(html).not.toContain('Zelda');
+    const rowErrors = importRoster('grade\nx\n');
+    expect(area({ kind: 'result', result: rowErrors }, { status: 'saved', record })).toContain(
+      formatImportMessage('import.saved.unchanged', { date: record.imported_on }),
     );
+  });
+
+  it('C2：清除后说名单已从这个浏览器删掉（不再说「什么都没保存」）', () => {
+    const html = area({ kind: 'removed' }, { status: 'none' });
+    expect(html).toContain(formatImportMessage('import.page.result.removed'));
+    expect(formatImportMessage('import.page.result.removed')).toBe('The list was removed from this browser.');
   });
 
   it('成功但少于 10 人：没有留空数表，只有一句说明', () => {
@@ -706,6 +812,20 @@ describe('源码守卫', () => {
     for (const file of PAGE_FILES) for (const re of forbidden) expect(read(file), `${file} ${re}`).not.toMatch(re);
   });
 
+  it('C2：名单只经 lib/store 保存与删除；只在导入成功后保存；导入日期由 ../today 取（本文件不读时钟）', () => {
+    const src = read('./import-page.tsx');
+    expect(src).toMatch(/from "@\/lib\/store"/);
+    expect(src).toMatch(/import \{ clearOrganizerImport, loadOrganizerImport, saveOrganizerImport \} from "@\/lib\/store";/);
+    expect(src).toMatch(/import \{ localToday \} from "\.\.\/today";/);
+    // 只有 status === "ok" 的结果才保存。
+    expect(src).toMatch(/if \(next\.kind === "result" && next\.result\.status === "ok"\) keep\(next\.result\.rows\);/);
+    expect(src.match(/saveOrganizerImport\(/g)).toHaveLength(1);
+    // 删除名单也清掉本机保存的那一份。
+    expect(src).toMatch(/function removeList\(\) \{\s*run\.current \+= 1;\s*clearOrganizerImport\(\);/);
+    // 挂载后才读（setTimeout），不在渲染时读。
+    expect(src).toMatch(/window\.setTimeout\(\(\) => \{\s*const record = loadOrganizerImport\(\);/);
+  });
+
   it('客户端组件不 import 障碍汇总页的表格组件（../barriers/detail-tables）', () => {
     expect(read('./import-page.tsx')).not.toMatch(/barriers\/detail-tables/);
   });
@@ -724,7 +844,9 @@ describe('源码守卫', () => {
     }
     for (const file of PAGE_FILES) {
       expect(read(file), file).not.toMatch(/from ["']@\/lib\/data["']/);
-      expect(read(file), file).not.toMatch(/scenarios/);
+      // 不 import 示例场景（C2 起文字里有「Sample scenarios」这个选项，所以只查 import 语句）。
+      expect(read(file), file).not.toMatch(/from ["'][^"']*scenarios["']/);
+      expect(read(file), file).not.toMatch(/data\/scenarios/);
     }
   });
 

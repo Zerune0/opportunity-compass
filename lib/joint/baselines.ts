@@ -20,7 +20,7 @@
  * ./baseline-d 不得 import ./solve。
  * 纯函数：确定性、不读系统时钟、无随机、无 IO、不调 AI；不修改输入。所有结果都是模拟，可达 ≠ 录取。
  */
-import { SUPPORT_RESOLVES } from '../types';
+import { SUPPORT_RESOLVES, scenarioOrigin } from '../types';
 import type {
   Allocation,
   BaselineComparison,
@@ -78,6 +78,10 @@ export const BASELINE_NOTES = {
   search_limit: 'The joint solver hit its search limit; optimality is not proven.',
   infeasible: 'The joint solver found no solution under the current requirements. The table shows an empty plan; see the solver result for relaxed alternatives.',
   unsupported: 'Invalid input or internal verification failed; no baseline comparison was run.',
+  /** 主办方导入的名单（scenarioOrigin = 'imported'）用下面两句代替 d_tie / simulation（不说「示例数据」）。 */
+  d_tie_imported:
+    'Baseline D (coordinated separate planners) tying with the joint solver is an expected possible outcome. A tie does not show that the joint solver has no value, nor that it has value; it is only what happens on this list.',
+  simulation_imported: 'All results are simulated from the imported anonymous list and the measures entered. They do not represent real-world impact. Reachable does not mean admitted.',
 } as const;
 
 type Pair = { s: string; o: string };
@@ -387,7 +391,13 @@ export function compareBaselinesWith(
   };
   const rowJ = rowOf(ctx, 'joint', J.R1.length, jointPlan, null);
 
-  const notes: string[] = [BASELINE_NOTES.same_inputs, BASELINE_NOTES.d_tie, BASELINE_NOTES.simulation, BASELINE_NOTES.ordering];
+  const imported = scenarioOrigin(scenario) === 'imported';
+  const notes: string[] = [
+    BASELINE_NOTES.same_inputs,
+    imported ? BASELINE_NOTES.d_tie_imported : BASELINE_NOTES.d_tie,
+    imported ? BASELINE_NOTES.simulation_imported : BASELINE_NOTES.simulation,
+    BASELINE_NOTES.ordering,
+  ];
   if (J.status === 'SEARCH_LIMIT_REACHED') notes.push(BASELINE_NOTES.search_limit);
   if (J.status === 'INFEASIBLE') notes.push(BASELINE_NOTES.infeasible);
   notes.push(...D.notes);

@@ -72,6 +72,8 @@ const has = (o: Record<string, unknown>, key: string) => Object.prototype.hasOwn
 /**
  * 最小的运行时形状校验（不合法时抛错，错误信息列出全部问题）。详细的场景校验仍由构建后的
  * assertScenarioShape 与 solveJoint 的 UNSUPPORTED_INPUT 负责。
+ * **只给仓库自带的示例场景模板用**（要求 is_sample === true）；主办方导入的名单（origin: 'imported'）不是模板，
+ * 不经过这里，也不经过 buildScenarioFromTemplate。
  */
 export function assertScenarioTemplateShape(value: unknown, label = 'scenario template'): ScenarioTemplate {
   const problems: string[] = [];
