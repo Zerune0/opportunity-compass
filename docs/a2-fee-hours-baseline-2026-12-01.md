@@ -38,6 +38,3 @@ Do not encode zero participation fee as zero application cost, invent an exact
 deadline, claim that applications are currently open on December 1, or mark
 this AI source review as Jiale Li's human verification. No new official data
 or verification dates were written to the live catalog in this check.
-
-Reporting instruction: supply handoff text to the user; do not mention or post
-to the lead automatically.

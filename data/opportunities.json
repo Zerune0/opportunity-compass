@@ -1135,7 +1135,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Only the browser-based research-movie workflow is included. Use any supported internet-connected device; a particular device type and home internet are not mandatory."
+      "note": "Only the browser-based research-movie workflow is included. Use any supported internet-connected device; a particular device type and home internet are not mandatory. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Task entry: https://stallcatchers.com/"
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -1155,7 +1155,7 @@
       "life_sciences",
       "citizen_science"
     ],
-    "summary": "Classify blood-flow stalls in mouse-brain vessel movies through a browser. No age limit or scientific background is required. Registration is required. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Participation: https://stallcatchers.com/",
+    "summary": "Classify blood-flow stalls in mouse-brain vessel movies through a browser. No age limit or scientific background is required. Registration is required.",
     "official_url": "https://stallcatchers.com/techfaq",
     "cost": {
       "fee_usd": null,
@@ -1198,7 +1198,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "The Identify workflow uses existing observations online; this record does not require outdoor observation or travel."
+      "note": "The Identify workflow uses existing observations online; this record does not require outdoor observation or travel. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Task entry: https://www.inaturalist.org/observations/identify"
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -1218,7 +1218,7 @@
       "environmental_science",
       "citizen_science"
     ],
-    "summary": "Identify other users' biological observations online. No formal research credential is required, but identify only what you can independently support with evidence. An account is required; users under 13 need the parent/guardian child-account process. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Participation: https://www.inaturalist.org/observations/identify",
+    "summary": "Identify other users' biological observations online. No formal research credential is required, but identify only what you can independently support with evidence. An account is required; users under 13 need the parent/guardian child-account process.",
     "official_url": "https://help.inaturalist.org/en/support/solutions/articles/151000171681-how-to-use-the-identify-page",
     "cost": {
       "fee_usd": 0,
@@ -1261,7 +1261,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Online image classification only. Wisconsin is the image-collection region, not a residence or travel requirement for classifiers. Camera installation and maintenance are excluded."
+      "note": "Online image classification only. Wisconsin is the image-collection region, not a residence or travel requirement for classifiers. Camera installation and maintenance are excluded. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Task entry: https://www.zooniverse.org/projects/zooniverse/snapshot-wisconsin"
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -1281,7 +1281,7 @@
       "life_sciences",
       "citizen_science"
     ],
-    "summary": "Classify wildlife in existing camera-trap images through Zooniverse, open to participants worldwide with no prior scientific knowledge. Wisconsin residency and camera-hosting obligations belong to a separate offline activity. Jiale Li personally viewed real task content and its controls on 2026-12-01 (America/New_York), without submitting research answers. This is a dated availability check, not a guarantee of future tasks. Participation: https://www.zooniverse.org/projects/zooniverse/snapshot-wisconsin",
+    "summary": "Classify wildlife in existing camera-trap images through Zooniverse, open to participants worldwide with no prior scientific knowledge. Wisconsin residency and camera-hosting obligations belong to a separate offline activity.",
     "official_url": "https://science.nasa.gov/citizen-science/snapshot-wisconsin/",
     "cost": {
       "fee_usd": null,
@@ -1422,7 +1422,7 @@
       "astronomy",
       "citizen_science"
     ],
-    "summary": "Classify real galaxy images online without prior astronomy knowledge. Anonymous classification is available. The workflow seen during human review was not recorded.",
+    "summary": "Classify real galaxy images online without prior astronomy knowledge. Anonymous classification is available.",
     "official_url": "https://science.nasa.gov/citizen-science/galaxy-zoo/",
     "location": {
       "format": "online",
@@ -1672,7 +1672,7 @@
         "id": "supported-internet-device",
         "type": "manual",
         "hard": true,
-        "label": "Use a laptop OR desktop, a strong internet connection, and the official image-analysis tools",
+        "label": "Use a laptop or desktop computer",
         "source_text": "Laptop or desktop computer"
       }
     ],
