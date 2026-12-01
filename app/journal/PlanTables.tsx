@@ -1,3 +1,8 @@
+"use client";
+
+import { translatePlanNote } from "@/messages/engine";
+
+import { useTranslation } from "@/components/rpg/translation";
 import { StatusTag } from "@/components/rpg";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import { fmt } from "@/lib/format";
@@ -15,42 +20,43 @@ function doableCell(item: CrossPlanItem): string {
 }
 
 export function PlanItemsTable({ items }: { items: CrossPlanItem[] }) {
+  const { t, label: ui, locale } = useTranslation();
   return (
-    <div className="overflow-x-auto max-w-full print:overflow-visible">
+    <div lang={locale} className="overflow-x-auto max-w-full print:overflow-visible">
       <table className="rpg-classic-table journal-plan-table">
-        <caption>Each quest, in deadline order</caption>
+        <caption>{t("Each quest, in deadline order")}</caption>
         <thead>
           <tr>
             <th scope="col">#</th>
-            <th scope="col">Opportunity</th>
-            <th scope="col">Deadline</th>
-            <th scope="col">Status</th>
-            <th scope="col">Route used</th>
-            <th scope="col">Required hours</th>
-            <th scope="col">Hours without reuse</th>
-            <th scope="col">Hours saved by reuse</th>
-            <th scope="col">Doable alone before deadline?</th>
-            <th scope="col">Note</th>
+            <th scope="col">{t("Opportunity")}</th>
+            <th scope="col">{t("Deadline")}</th>
+            <th scope="col">{t("Status")}</th>
+            <th scope="col">{t("Route used")}</th>
+            <th scope="col">{t("Required hours")}</th>
+            <th scope="col">{t("Hours without reuse")}</th>
+            <th scope="col">{t("Hours saved by reuse")}</th>
+            <th scope="col">{t("Doable alone before deadline?")}</th>
+            <th scope="col">{t("Note")}</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item) => (
             <tr key={item.opportunity_id}>
-              <td data-label="Order">{item.order}</td>
-              <th scope="row" data-label="Opportunity">{item.title}</th>
-              <td data-label="Deadline">{item.deadline ?? "Unknown"}</td>
-              <td data-label="Status"><StatusTag tone={planStatusTones[item.status]}>{planStatusLabels[item.status]}</StatusTag></td>
-              <td data-label="Route used">{item.route_type ? routeLabel(item.route_type) : "None"}</td>
-              <td data-label="Required hours">{hoursCell(item, item.required_hours)}</td>
-              <td data-label="Hours without reuse">{hoursCell(item, item.hours_before_reuse)}</td>
-              <td data-label="Hours saved by reuse">{hoursCell(item, item.hours_saved_by_reuse)}</td>
-              <td data-label="Doable alone">{doableCell(item)}</td>
-              <td data-label="Note">
+              <td data-label={t("Order")}>{item.order}</td>
+              <th scope="row" data-label={t("Opportunity")}>{item.title}</th>
+              <td data-label={t("Deadline")}>{item.deadline ?? t("Unknown")}</td>
+              <td data-label={t("Status")}><StatusTag tone={planStatusTones[item.status]}>{ui(planStatusLabels[item.status])}</StatusTag></td>
+              <td data-label={t("Route used")}>{ui(item.route_type ? routeLabel(item.route_type) : "None")}</td>
+              <td data-label={t("Required hours")}>{hoursCell(item, item.required_hours)}</td>
+              <td data-label={t("Hours without reuse")}>{hoursCell(item, item.hours_before_reuse)}</td>
+              <td data-label={t("Hours saved by reuse")}>{hoursCell(item, item.hours_saved_by_reuse)}</td>
+              <td data-label={t("Doable alone")}>{ui(doableCell(item))}</td>
+              <td data-label={t("Note")}>
                 {/* On screen the long note opens in a card; printed plans show it in full. */}
                 <span className="print:hidden">
-                  <DetailDialog printCopy={false} label="Read note" subject={item.title} title={`Note: ${item.title}`}><p>{item.note}</p></DetailDialog>
+                  <DetailDialog printCopy={false} label={t("Read note")} subject={item.title} title={t("Note: {title}", { title: item.title })}><p>{translatePlanNote(locale, item.note)}</p></DetailDialog>
                 </span>
-                <span className="hidden print:inline">{item.note}</span>
+                <span className="hidden print:inline">{translatePlanNote(locale, item.note)}</span>
               </td>
             </tr>
           ))}
@@ -61,33 +67,34 @@ export function PlanItemsTable({ items }: { items: CrossPlanItem[] }) {
 }
 
 export function WeeklyLoadTable({ weeks, titleOf }: { weeks: WeeklyLoad[]; titleOf: (id: string) => string }) {
+  const { t, locale } = useTranslation();
   const max = Math.max(0, ...weeks.map((week) => week.hours_needed));
   return (
-    <section className="rpg-card" aria-labelledby="journal-weekly">
-      <h3 id="journal-weekly">Weekly load</h3>
+    <section lang={locale} className="rpg-card" aria-labelledby="journal-weekly">
+      <h3 id="journal-weekly">{t("Weekly load")}</h3>
       {weeks.length === 0 ? (
-        <p className="rpg-muted">No weekly load to show: no planned quest has hours to spread over the weeks.</p>
+        <p className="rpg-muted">{t("No weekly load to show: no planned quest has hours to spread over the weeks.")}</p>
       ) : (
-        <div className="overflow-x-auto max-w-full print:overflow-visible">
+        <div lang={locale} className="overflow-x-auto max-w-full print:overflow-visible">
           <table className="rpg-classic-table">
-            <caption>Hours needed and available per week (spread evenly by day)</caption>
+            <caption>{t("Hours needed and available per week (spread evenly by day)")}</caption>
             <thead>
               <tr>
-                <th scope="col">Week of</th>
-                <th scope="col">Hours needed</th>
-                <th scope="col">Hours available</th>
-                <th scope="col">Over?</th>
-                <th scope="col">Quests</th>
+                <th scope="col">{t("Week of")}</th>
+                <th scope="col">{t("Hours needed")}</th>
+                <th scope="col">{t("Hours available")}</th>
+                <th scope="col">{t("Over?")}</th>
+                <th scope="col">{t("Quests")}</th>
               </tr>
             </thead>
             <tbody>
               {weeks.map((week) => (
                 <tr key={week.week_start}>
-                  <th scope="row" data-label="Week of">
+                  <th scope="row" data-label={t("Week of")}>
                     {week.week_start}
-                    {week.days < 7 && <span className="rpg-muted rpg-small"> ({week.days} days)</span>}
+                    {week.days < 7 && <span className="rpg-muted rpg-small"> ({t("{days} days", { days: week.days })})</span>}
                   </th>
-                  <td data-label="Hours needed">
+                  <td data-label={t("Hours needed")}>
                     <span>{fmt(week.hours_needed)}</span>
                     <span
                       aria-hidden="true"
@@ -95,18 +102,18 @@ export function WeeklyLoadTable({ weeks, titleOf }: { weeks: WeeklyLoad[]; title
                       style={{ width: `${max > 0 ? (week.hours_needed / max) * 100 : 0}%` }}
                     />
                   </td>
-                  <td data-label="Hours available">{week.hours_available === null ? "Unknown" : fmt(week.hours_available)}</td>
-                  <td data-label="Over?">
-                    {week.over === true && <StatusTag tone="danger">Over</StatusTag>}
-                    {week.over === false && <StatusTag tone="success">Within</StatusTag>}
-                    {week.over === null && <span>Unknown, add your weekly hours in your Skill Passport</span>}
+                  <td data-label={t("Hours available")}>{week.hours_available === null ? t("Unknown") : fmt(week.hours_available)}</td>
+                  <td data-label={t("Over?")}>
+                    {week.over === true && <StatusTag tone="danger">{t("Over")}</StatusTag>}
+                    {week.over === false && <StatusTag tone="success">{t("Within")}</StatusTag>}
+                    {week.over === null && <span>{t("Unknown, add your weekly hours in your Skill Passport")}</span>}
                   </td>
-                  <td data-label="Quests">
+                  <td data-label={t("Quests")}>
                     {week.opportunity_ids.length <= 1 ? week.opportunity_ids.map(titleOf).join("; ") : (
                       <>
                         <span className="print:hidden">
-                          {week.opportunity_ids.length} quests{" "}
-                          <DetailDialog printCopy={false} label="See which" subject={`week of ${week.week_start}`} title={`Quests in the week of ${week.week_start}`}>
+                          {t("{count} quests", { count: week.opportunity_ids.length })}{" "}
+                          <DetailDialog printCopy={false} label={t("See which")} subject={t("week of {date}", { date: week.week_start })} title={t("Quests in the week of {date}", { date: week.week_start })}>
                             <ul className="rpg-list">{week.opportunity_ids.map((id) => <li key={id}>{titleOf(id)}</li>)}</ul>
                           </DetailDialog>
                         </span>

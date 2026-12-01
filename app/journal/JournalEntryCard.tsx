@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import Link from "next/link";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { resolveRecordDate } from "@/lib/journal";
@@ -30,6 +32,7 @@ type Props = {
 };
 
 export function JournalEntryCard({ entry, opportunity, profileId, today, onChange, view = "classic" }: Props) {
+  const { t, label: ui, locale } = useTranslation();
   const title = opportunity?.title ?? entry.opportunity_id;
   // Sample / user-posted records and placeholder addresses (example.com) are never shown as an official page.
   const officialUrl = journalOfficialUrl(opportunity, entry.official_url);
@@ -40,9 +43,9 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
     const on = resolveRecordDate(chosenDate, today);
     // Guide, never block: offer to also record the submission, but record the event either way.
     if (AFTER_SUBMISSION.includes(event) && entry.application === "preparing") {
-      const dateText = on === today ? `today (${today})` : on;
+      const dateText = on === today ? t("today ({date})", { date: today }) : on;
       const alsoSubmitted = window.confirm(
-        `You have not recorded a submission for this quest yet. Also record a submission dated ${dateText}? Choose Cancel to record only this event; you can record the submission separately with its own button.`,
+        t("You have not recorded a submission for this quest yet. Also record a submission dated {date}? Choose Cancel to record only this event; you can record the submission separately with its own button.", { date: dateText }),
       );
       if (alsoSubmitted) recordJournalEvent(profileId, entry.opportunity_id, "submitted", on);
     }
@@ -56,7 +59,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
   }
 
   function remove() {
-    if (!window.confirm(`Remove "${title}" from your Quest Journal? Its history and tasks will be deleted. Your materials are kept.`)) return;
+    if (!window.confirm(t('Remove "{title}" from your Quest Journal? Its history and tasks will be deleted. Your materials are kept.', { title }))) return;
     removeJournalEntry(profileId, entry.opportunity_id);
     onChange();
   }
@@ -64,29 +67,28 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
   const titleText = opportunity ? <Link href={`/quests/${encodeURIComponent(entry.opportunity_id)}`}>{title}</Link> : title;
 
   const sampleNote = opportunity?.source_tier === "user_posted" ? (
-    <p className="rpg-row"><StatusTag tone="warning">{sampleOrigin(opportunity) === "organizer_demo" ? ORGANIZER_DEMO_TAG : CONNECT_POST_TAG}</StatusTag></p>
+    <p className="rpg-row"><StatusTag tone="warning">{ui(sampleOrigin(opportunity) === "organizer_demo" ? ORGANIZER_DEMO_TAG : CONNECT_POST_TAG)}</StatusTag></p>
   ) : opportunity?.is_sample && (
-    <p className="rpg-row"><StatusTag tone="warning">Sample</StatusTag><span>This is a sample opportunity, not a verified one.</span></p>
+    <p className="rpg-row"><StatusTag tone="warning">{t("Sample")}</StatusTag><span>{t("This is a sample opportunity, not a verified one.")}</span></p>
   );
 
   const deadline = opportunity ? (
-    <p>
-      Deadline: {opportunity.deadline ?? "Unknown, check the official page"}
+    <p> {t("Deadline:")} {opportunity.deadline ?? t("Unknown, check the official page")}
       {opportunity.deadline_note ? ` (${opportunity.deadline_note})` : ""}
     </p>
   ) : (
-    <p><StatusTag tone="warning">Not in catalog</StatusTag> This opportunity is no longer in the catalog.</p>
+    <p><StatusTag tone="warning">{t("Not in catalog")}</StatusTag> {t("This opportunity is no longer in the catalog.")}</p>
   );
 
   const noOfficialPage = (
     <p className="rpg-muted">
       {opportunity?.source_tier === "user_posted"
         ? sampleOrigin(opportunity) === "organizer_demo"
-          ? ORGANIZER_DEMO_JOURNAL_NOTE
-          : "This is a sample record posted in this browser. It has no official page."
+          ? ui(ORGANIZER_DEMO_JOURNAL_NOTE)
+          : t("This is a sample record posted in this browser. It has no official page.")
         : opportunity
-          ? "This is a sample record. It has no official page."
-          : "No official page is on record for this entry."}
+          ? t("This is a sample record. It has no official page.")
+          : t("No official page is on record for this entry.")}
     </p>
   );
 
@@ -94,10 +96,10 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
 
   const rest = <>
       <section aria-labelledby={`${headingId}-tasks`} className="rpg-stack">
-        <h4 id={`${headingId}-tasks`}>Tasks</h4>
-        <p className="rpg-muted rpg-small">Ticking a task is your own note. It does not add evidence to your Skill Passport.</p>
+        <h4 id={`${headingId}-tasks`}>{t("Tasks")}</h4>
+        <p className="rpg-muted rpg-small">{t("Ticking a task is your own note. It does not add evidence to your Skill Passport.")}</p>
         {entry.tasks.length === 0 ? (
-          <p className="rpg-muted">The catalog lists no preparation steps for this opportunity yet. Check the official page for what to prepare.</p>
+          <p className="rpg-muted">{t("The catalog lists no preparation steps for this opportunity yet. Check the official page for what to prepare.")}</p>
         ) : (
           <ul className="rpg-list">
             {entry.tasks.map((task) => (
@@ -105,7 +107,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
                 <label className="rpg-check">
                   <input type="checkbox" checked={task.done} onChange={(event) => toggleTask(task.id, event.target.checked)} />
                   <span>{task.title}</span>
-                  <span className="rpg-muted rpg-small">{task.done ? `Done${task.done_on ? ` on ${task.done_on}` : ""}` : "Not done"}</span>
+                  <span className="rpg-muted rpg-small">{task.done ? (task.done_on ? t("Done on {date}", { date: task.done_on }) : t("Done")) : t("Not done")}</span>
                 </label>
               </li>
             ))}
@@ -114,12 +116,12 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
       </section>
 
       <details>
-        <summary>History ({entry.history.length})</summary>
-        <p className="rpg-small">Shown in the order you recorded them. The date on each line is the date you gave.</p>
+        <summary>{t("History ({count})", { count: entry.history.length })}</summary>
+        <p className="rpg-small">{t("Shown in the order you recorded them. The date on each line is the date you gave.")}</p>
         <ol className="rpg-list">
           {entry.history.map((item, index) => (
             <li key={`${item.event}-${item.on}-${index}`}>
-              <time dateTime={item.on}>{item.on}</time> · {eventLabels[item.event]}
+              <time dateTime={item.on}>{item.on}</time> · {ui(eventLabels[item.event])}
             </li>
           ))}
         </ol>
@@ -128,15 +130,13 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
       <FeedbackForm entry={entry} today={today} onChange={onChange} />
 
       <div className="rpg-row">
-        <button type="button" className="rpg-button rpg-button--secondary" onClick={remove}>
-          Remove from Journal
-        </button>
+        <button type="button" className="rpg-button rpg-button--secondary" onClick={remove}> {t("Remove from Journal")} </button>
       </div>
   </>;
 
   // The header, status controls and feedback keep their positions when only the view changes.
   return (
-    <QuestCard aria-labelledby={headingId} className={view === "adventure" ? "rpg-quest-card" : ""}>
+    <QuestCard lang={locale} aria-labelledby={headingId} className={view === "adventure" ? "rpg-quest-card" : ""}>
       <header className={view === "adventure" ? "rpg-quest-card__head" : "rpg-stack"}>
         <h3 id={headingId}>{titleText}</h3>
         {sampleNote}
@@ -144,8 +144,8 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
         {officialUrl ? (
           <p className={view === "adventure" ? "rpg-row" : undefined}>
             <a className={view === "adventure" ? "rpg-button rpg-button--primary" : undefined}
-              href={officialUrl} target="_blank" rel="noopener noreferrer">Official page (opens in a new tab)</a>
-            {" "}<span>You can apply there directly at any time.</span>
+              href={officialUrl} target="_blank" rel="noopener noreferrer">{t("Official page (opens in a new tab)")}</a>
+            {" "}<span>{t("You can apply there directly at any time.")}</span>
           </p>
         ) : noOfficialPage}
       </header>

@@ -2,8 +2,10 @@
 import { useId, useState } from "react";
 import type { Opportunity } from "../../lib/types";
 import { buildCorrectionReport, correctionFields, type CorrectionField, type CorrectionReport } from "./correction-report";
+import { useOnline } from "../../components/rpg/use-online";
 
 export function CorrectionReportPanel({ opportunity }: { opportunity: Pick<Opportunity, "id" | "title" | "official_url"> }) {
+    const online = useOnline();
     const id = useId();
     const [field, setField] = useState<CorrectionField>("deadline");
     const [explanation, setExplanation] = useState("");
@@ -41,7 +43,7 @@ export function CorrectionReportPanel({ opportunity }: { opportunity: Pick<Oppor
                 <label className="rpg-field" htmlFor={`${id}-preview`}>Report preview
                     <textarea id={`${id}-preview`} value={`${draft.title}\n\n${draft.body}`} readOnly rows={12} style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }} />
                 </label>
-                <p><a href={draft.url} target="_blank" rel="noopener noreferrer">Review public issue on GitHub (opens in a new tab)</a></p>
+                <p>{online ? <a href={draft.url} target="_blank" rel="noopener noreferrer">Review public issue on GitHub (opens in a new tab)</a> : <span role="status">Go online to open the GitHub report. Your draft stays on this page.</span>}</p>
                 <p className="rpg-muted">You can edit or cancel on GitHub. This site has no private report inbox or submission receipt.</p>
             </section>}
         </div>

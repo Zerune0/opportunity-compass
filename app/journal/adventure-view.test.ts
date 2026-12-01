@@ -117,7 +117,7 @@ describe("Quest Journal: Adventure and Classic offer the same controls", () => {
 
   it("shows one quest card per entry, as a list with a heading each", () => {
     expect(count(adventure, '<ul class="rpg-quest-list">')).toBe(1);
-    expect(count(adventure, '<article aria-labelledby="journal-entry-')).toBe(entries.length);
+    expect(adventure.match(/<article\b[^>]*aria-labelledby="journal-entry-[^"]*"/g)).toHaveLength(entries.length);
     expect(count(adventure, '<h3 id="journal-entry-')).toBe(entries.length);
     expect(count(adventure, '<li><article')).toBe(entries.length);
   });

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useId, useState, type ReactNode } from "react";
 import { StatusTag } from "@/components/rpg";
 import { resolveRecordDate } from "@/lib/journal";
@@ -38,25 +40,24 @@ function Line({
   today: string;
   onRecord: RecordHandler;
 }) {
+  const { t, label: translateLabel } = useTranslation();
   const dateId = useId();
   const [date, setDate] = useState(today);
   const on = resolveRecordDate(date, today);
 
   function clear() {
-    if (!clearEvent || !window.confirm(CLEAR_CONFIRM)) return;
+    if (!clearEvent || !window.confirm(t(CLEAR_CONFIRM))) return;
     onRecord(clearEvent, on);
   }
 
   return (
     <div className="rpg-stack">
-      <dt><strong>{label}</strong></dt>
+      <dt><strong>{translateLabel(label)}</strong></dt>
       <dd className="rpg-stack">
-        <span><StatusTag tone={tone}>{value}</StatusTag></span>
-        {hint && <span className="rpg-muted rpg-small">{hint}</span>}
+        <span><StatusTag tone={tone}>{translateLabel(value)}</StatusTag></span>
+        {hint && <span className="rpg-muted rpg-small">{typeof hint === "string" ? translateLabel(hint) : hint}</span>}
         <span className="rpg-row">
-          <label className="rpg-field rpg-small" htmlFor={dateId}>
-            Date to record
-            <input
+          <label className="rpg-field rpg-small" htmlFor={dateId}> {t("Date to record")} <input
               id={dateId}
               type="date"
               value={date}
@@ -73,18 +74,16 @@ function Line({
               className={`rpg-button ${action.primary ? "rpg-button--primary" : "rpg-button--secondary"}`}
               onClick={() => onRecord(action.event, on)}
             >
-              {action.label}
+              {translateLabel(action.label)}
             </button>
           ))}
           {clearEvent && (
-            <button type="button" className="rpg-button rpg-button--secondary" onClick={clear}>
-              Clear this record
-            </button>
+            <button type="button" className="rpg-button rpg-button--secondary" onClick={clear}> {t("Clear this record")} </button>
           )}
         </span>
         {date && on !== date && (
           <span className="rpg-muted rpg-small">
-            That date is in the future or not a valid date, so {today} (today) will be used.
+            {t("That date is in the future or not a valid date, so {today} (today) will be used.", { today })}
           </span>
         )}
       </dd>
@@ -102,6 +101,7 @@ export function StatusLines({
   today: string;
   onRecord: RecordHandler;
 }) {
+  const { t, locale } = useTranslation();
   const notSubmitted = entry.application !== "submitted";
   const afterSubmissionHint = notSubmitted ? "Usually only happens after you submit." : undefined;
 
@@ -121,7 +121,7 @@ export function StatusLines({
 
   const applicationValue =
     entry.application === "submitted" && entry.submitted_on
-      ? `${applicationLabels.submitted} on ${entry.submitted_on}`
+      ? t("Submitted on {date}", { date: entry.submitted_on })
       : applicationLabels[entry.application];
 
   const eligibilityActions: Action[] = ([
@@ -144,15 +144,11 @@ export function StatusLines({
     !(a.event === "did_not_participate" && entry.participated === false));
 
   return (
-    <section className="rpg-stack" aria-label="What you have recorded">
-      <p className="rpg-small">
-        Submitting is not the same as being confirmed eligible, being admitted, or taking part. Each line is recorded
-        separately, by you. You can pick an earlier date if something happened before today, and clear a record you
-        made by mistake.
-      </p>
+    <section lang={locale} className="rpg-stack" aria-label={t("What you have recorded")}>
+      <p className="rpg-small"> {t("Submitting is not the same as being confirmed eligible, being admitted, or taking part. Each line is recorded separately, by you. You can pick an earlier date if something happened before today, and clear a record you made by mistake.")} </p>
       <dl className="rpg-facts rpg-facts--wide">
         <Line
-          label="Your application"
+          label={t("Your application")}
           value={applicationValue}
           tone={entry.application === "submitted" ? "success" : entry.application === "withdrawn" ? "danger" : "neutral"}
           actions={applicationActions}
@@ -161,7 +157,7 @@ export function StatusLines({
           onRecord={onRecord}
         />
         <Line
-          label="Eligibility confirmed by the organizer"
+          label={t("Eligibility confirmed by the organizer")}
           value={eligibilityLabels[entry.eligibility_confirmation]}
           tone={entry.eligibility_confirmation === "confirmed" ? "success" : entry.eligibility_confirmation === "rejected" ? "danger" : "neutral"}
           actions={eligibilityActions}
@@ -171,7 +167,7 @@ export function StatusLines({
           onRecord={onRecord}
         />
         <Line
-          label="Admission decision"
+          label={t("Admission decision")}
           value={decisionLabels[entry.decision]}
           tone={entry.decision === "admitted" ? "success" : entry.decision === "not_admitted" ? "danger" : "neutral"}
           actions={decisionActions}
@@ -181,7 +177,7 @@ export function StatusLines({
           onRecord={onRecord}
         />
         <Line
-          label="Participation"
+          label={t("Participation")}
           value={participationLabel(entry.participated)}
           tone={entry.participated === true ? "success" : entry.participated === false ? "warning" : "neutral"}
           actions={participationActions}
