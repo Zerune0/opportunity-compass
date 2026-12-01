@@ -228,14 +228,15 @@ describe('Quest Board discovery safeguards', () => {
         expect(a).toEqual(b);
     });
 });
-describe('phase 2 catalog contract', () => {
-    it('contains 12-15 structurally valid official opportunities with preparation', () => {
-        expect(catalog.length).toBeGreaterThanOrEqual(12);
-        expect(catalog.length).toBeLessThanOrEqual(15);
+describe('catalog contract', () => {
+    it('contains structurally valid official opportunities while allowing staged A2 growth', () => {
+        // The launch A2 task replaces the old 15-record demo cap with a target
+        // of 40 real records. Validate each batch without claiming that target
+        // has already been met or inventing prep tasks for open citizen science.
+        expect(catalog.filter(o => !o.is_sample).length).toBeGreaterThanOrEqual(13);
         expect(validateOpportunities(catalog)).toEqual([]);
         for (const o of catalog) {
             expect(o.source_tier).toBe('official');
-            expect(o.preparation.length).toBeGreaterThan(0);
             expect(o).toHaveProperty('recurring_annually');
             expect(o.fields.every(t => !t.includes('-'))).toBe(true);
             expect(opportunityWarnings(o).some(w => w.includes('连字符'))).toBe(false);

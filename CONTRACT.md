@@ -844,6 +844,48 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 网站不能被别的站点嵌入（`frame-ancestors 'none'`），也不使用摄像头、麦克风、定位。
 - 错误监控（Sentry）只在设置了 `NEXT_PUBLIC_SENTRY_DSN` 的正式构建里启用，上报前经过 `lib/monitoring/scrub.ts`。**不要**在代码里调用 Sentry 时附带学生数据（`setUser`、`setExtra`、`setContext`、面包屑都不用）；需要上报就调用 `reportError(error)`。
 
+### 自愿结果汇总（L6，`lib/outcomes/`）
+
+纯函数，不读写存储、不读时钟（`today` 由调用方传）。B5 的「我的结果」和「愿意匿名分享」开关用这些函数；云端提交见下面「云端提交（L6 云端部分）」。
+
+```ts
+summarizeOutcomes({ profile, entries, opportunities }): PersonalOutcomeSummary   // 只在本机显示，含机会 id，不得上传
+anonymizeOutcomeSummary(summary, { consent, today }): AnonymizedOutcomeSummary | null  // consent !== true → null
+aggregateOutcomeSummaries(summaries, { minGroupSize? }): OutcomeAggregate          // 给主办方；默认最小组规模 10
+hasShareOutcomesConsent(consents, version?): boolean   // 有未撤回的 share_outcomes 同意
+isAnonymizedOutcomeSummary(v): boolean                 // 键集合必须完全一致
+entryReachedStage(entry, stage): boolean
+```
+
+- **五个阶段的依据**（`OUTCOME_STAGE_BASIS`，英文说明 `OUTCOME_BASIS_TEXT`，B5 可放进 `messages/` 翻译）：`discovered_new` / `understood_eligibility` / `prepared_materials` 只看学生在 Journal 里记的 `outcome.discovered_new_opportunity` / `understood_eligibility` / `completed_materials` `=== true`（官方确认资格不等于「看懂了」，不算）；`applied` = `application === 'submitted'`，或 `withdrawn` 且 `submitted_on` 不为空；`participated` = `participated === true`。**录取结果（`decision`）不进任何阶段**。没记、值不合法一律不算；同一机会在每个阶段最多算一次。
+- **来源分开**：示例档案（`is_sample` 不是确切的 `false` 也按示例）、`is_sample` 机会、主办方演示副本、Connect 本地任务 → `simulated`；其余 → `self_reported`。`verified` 一律为 `null`：数据模型里还没有核实过的真实结果，不是 0 个。传入的机会列表里找不到的条目不计入（`excluded.opportunity_not_found`），因为判断不了是不是示例——B5 应传目录 + 往届 + 本机记录的全部机会。
+- **匿名汇总**只有四个键：`schema_version`（`OUTCOME_SUMMARY_SCHEMA_VERSION` = 1）、`period`（`YYYY-MM`）、`stages`（每阶段 `self_reported` / `simulated` 计数）、`categories`（达到任一阶段的机会按类别、按来源计数）。**不含**姓名、学校、出生日、任何地点（州 / 国家也不放）、备注、证据、档案 / 条目 / 机会 id、精确日期。B5 的预览必须直接显示这个对象，提交的也是同一个对象。
+- **主办方汇总**：合法记录少于 10 条 → `suppressed: true`，所有数字（含记录数）都是 `{ suppressed: true }`；记录够了，单个数字由少于 10 条记录贡献时也压制。`minGroupSize` 只能调大，传更小的值按 10 处理。每条记录在每个格子最多贡献 `OUTCOME_CELL_CAP`（5），防止一条记录主导一个格子，所以汇总数字是截断后的总和。年月范围 `period_from` / `period_to` 只在每个出现的月份都有至少 10 条记录时给出，否则为 `null`。`simulated` 与 `self_reported` 永远分开。
+- **说明文字**：个人页用 `OUTCOME_PERSONAL_DISCLAIMER`（分开说自述和模拟的来源），主办方 / 汇总页用 `OUTCOME_AGGREGATE_DISCLAIMER`（不用「你」）。
+- **云端汇总（C6 / L2 接入时必须遵守）**：只按固定周期（例如自然月）汇总和返回，**不允许**任意子集筛选、自定义时间段或滚动窗口——否则两次查询相减就能还原出少于 10 人的组（差分攻击）。同一账号的重复提交由服务端去重，只保留最新一份；撤回同意后删除该账号的提交，不再计入。
+- 与 `OutcomeRecord` 的关系：`OutcomeRecord` 是「一个机会 × 一个阶段 × 精确日期」的一行，带 `opportunity_id`，不适合做匿名分享的形状，所以匿名汇总用 `lib/outcomes/` 自己的 `AnonymizedOutcomeSummary`；`OutcomeRecord` 暂时没有函数产出，等 L2 云端表结构确定时再定是否保留。
+
+#### 云端提交（L6 云端部分）
+
+表 `public.outcome_submissions`（`supabase/migrations/0003_outcome_submissions.sql`，在 0002 之后运行）：`account_id`、`period`（`YYYY-MM`）、`summary`（jsonb，就是 `AnonymizedOutcomeSummary`）、`submitted_at`（数据库填）；主键 `(account_id, period)`。函数在 `lib/outcomes/cloud.ts`（`index.ts` 保持纯函数、不引入 Supabase，所以**只从 `cloud.ts` 导入**）：
+
+```ts
+fetchShareOutcomesConsent(sb, accountId): Promise<boolean | null>     // 有未撤回的当前版本 share_outcomes 同意；读取失败 null
+giveShareOutcomesConsent(sb, accountId): Promise<boolean>             // 写同意（版本 SHARE_OUTCOMES_VERSION），已有当前版本则不重复写
+withdrawShareOutcomesConsent(sb, accountId): Promise<boolean>         // 撤回全部有效同意并删除提交；任何一步出错 false
+submitOutcomeSummary(sb, accountId, summary): Promise<{ ok: true } | { ok: false; reason: 'invalid' | 'no_consent' | 'error' }>
+fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: string }[] | null>  // 新的在前
+```
+
+- **必须有同意**：数据库触发器检查未撤回的 `share_outcomes` 同意（任何版本；检查时锁住这条同意，和同时进行的撤回不会交错），绕过界面直接调 API 也提交不了（返回 `no_consent`）。
+- **同意版本**：`SHARE_OUTCOMES_VERSION`（`lib/auth/legal.ts`）。客户端只把当前版本的同意算作同意：换版本后开关显示为关闭、重新询问，同意后新增一条当前版本的记录。旧版本下已提交的内容保留，直到学生撤回。
+- **形状由数据库再查一遍**（只查形状，不查计数真假）：顶层键必须正好是四个、`schema_version` = 1、`summary.period` = 行的 `period`；`stages` 的键正好是 `OUTCOME_STAGES`，每项正好是 `self_reported` / `simulated`；`categories` 正好是 `self_reported` / `simulated`，各自的键正好是 `OPPORTUNITY_CATEGORIES`；计数是 0–9999 的整数。**只收当前月份**（按 UTC 前后放宽 14 小时），过去和未来的月份都拒绝。SQL 里写死了阶段和类别清单，`lib/outcomes/migration.test.ts` 比对两边；改 `OUTCOME_STAGES` 或 `OPPORTUNITY_CATEGORIES` 时必须另写迁移更新 `outcome_submissions_guard`。`submitOutcomeSummary` 在本机先用 `isAnonymizedOutcomeSummary` 检查（`period` 为 `null` 也算不合法），不合法不发请求。上传的 `summary` 就是传入的对象，不加字段。
+- **每个账号每月一份**：同月重新提交覆盖成最新一份。
+- **撤回即删除**：`share_outcomes` 的撤回日期一填，数据库删除该账号全部提交（`withdrawShareOutcomesConsent` 再删一次作保险）。删除账号时一并删除。
+- **只有本人能读写**；主办方汇总是 C6 的事，以后只通过按固定自然月返回的服务端函数提供（见上一条），现在没有任何汇总接口。
+- **隐私政策**已写明这项分享（`app/legal/privacy`，`PRIVACY_VERSION` 改为 `2026-11-30-draft-3`）；政策里开关名写作「愿意匿名分享结果」/ "Share my results anonymously"，B5 的界面文字请保持一致。
+- **B5 接入流程**：已登录 → `fetchShareOutcomesConsent` 决定开关状态（`null` 显示「暂时无法读取」）→ 打开开关：用 `anonymizeOutcomeSummary(summary, { consent: true, today })` 生成对象并原样显示为预览 → 学生确认 → `giveShareOutcomesConsent`，成功后 `submitOutcomeSummary(同一个对象)`；`fetchMySubmissions` 显示「已分享 2026-11」→ 关闭开关：`withdrawShareOutcomesConsent`。未登录：开关不可用，旁边注明「登录后才能分享」；本机的「我的结果」照常可用。
+
 ## 变更记录
 
 - 2026-11-17：三个学生端函数（`checkEligibility` / `analyzeReachability` / `planRoutes`）新增可选 `options.today`（类型 `EvalOptions`），向后兼容。调用方无需修改；界面层若需要日期相关判断，应传入 `{ today }`。
@@ -984,3 +1026,6 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - 2026-11-30（上线版 L2，按审查修订，同一分支）：同步改用数据库发的 `revision` 判断云端改动（不比较设备时钟）；本机删除会同步；同步记录绑定账号，换账号必须先选择合并或替换，退出可清除本机数据；规划快照只在敏感数据同意后同步；建账号改为 `create_my_account()` 一次事务完成，缺当前版本同意时要求补签；同意记录只能撤回、日期由数据库填；本人不能改年龄段和角色；未满 13 岁删除刚建的登录记录并在本机记住提示。第二轮审查：上传改为按 revision 有条件写入；退出并清除前先同步并提示未同步内容；13 岁以下提示 24 小时后失效；读取同意记录或删除登录记录失败时提示。迁移文件尚未在任何环境运行过，直接修订 `0001`。
 - 2026-11-30（上线版 L4）：新增 `lib/security/headers.ts`（安全响应头）、`app/error.tsx`、`app/global-error.tsx`、`app/not-found.tsx`、`.github/dependabot.yml`、`docs/operations.md`（出事怎么恢复）；`next.config.ts` 加 `headers()`。规则见「⑧ 安全响应头」。
 - 2026-11-30（上线版 L4，错误监控）：用户选定 Sentry。新增 `lib/monitoring/`（`scrub.ts`、`client.ts`）、`components/MonitoringStart.tsx`，`app/layout.tsx` 引用；错误页面调用 `reportError`；`lib/security/headers.ts` 新增 `sentryOrigin`；新增依赖 `@sentry/browser`（固定 11.12.0）；`.env.example` 新增 `NEXT_PUBLIC_SENTRY_DSN`；隐私政策草稿新增「Error reports」。
+- 2026-11-30（上线版 L5，端到端测试与自动检查）：新增 `e2e/`（Playwright：演示主线、数据导出 / 删除 / 导入、账号页未开启、全部页面 × 4 个示例学生 × 390/1280px × 两种视图的排版检查、正式模式不出现示例机会）、`playwright.config.ts`、`.github/workflows/ci.yml`（PR 和推送到 `main` 时跑 lint、typecheck、单元测试、build、e2e、正式模式 e2e；不用任何 secret）；`.github/dependabot.yml` 新增 `github-actions`。新增开发依赖 `@playwright/test`（固定 1.65.1）；`package.json` 新增脚本 `typecheck`、`e2e`、`e2e:production-mode`；`next.config.ts` 的 `distDir` 可由 `NEXT_DIST_DIR` 改（只给正式模式 e2e 用，默认仍是 `.next`），`tsconfig.json` 相应加入 `.next-production-mode/types`。e2e 只按角色 / 标签 / 可见文字找元素，不加 `data-testid`；改了主线上的按钮文字或标题要同步改 `e2e/`。排版检查发现、需要页面负责人修的问题列在 `e2e/layout.spec.ts` 的 `KNOWN_ISSUES`（修好后删掉对应条目）。
+- 2026-11-30（上线版 L6，自愿结果汇总数据层）：新增 `lib/outcomes/`（`summarizeOutcomes`、`anonymizeOutcomeSummary`、`aggregateOutcomeSummaries`、`hasShareOutcomesConsent`、`isAnonymizedOutcomeSummary`、`entryReachedStage` 及常量），规则见「⑧ 自愿结果汇总」。`lib/types.ts` 不变；匿名汇总用本目录的 `AnonymizedOutcomeSummary`，不用 `OutcomeRecord`（原因见该节）。
+- 2026-11-30（上线版 L6 评审修正）：`aggregateOutcomeSummaries` 的最小组规模不能调到 10 以下；新增 `OUTCOME_CELL_CAP`（每条记录每格最多计 5）；年月范围只在每个月份都够 10 条时给出；`OUTCOME_DISCLAIMER` 拆成 `OUTCOME_PERSONAL_DISCLAIMER` 和 `OUTCOME_AGGREGATE_DISCLAIMER`；不存在的日期（如 2027-02-31）不给年月；写明云端汇总只能按固定周期、重复提交由服务端去重。

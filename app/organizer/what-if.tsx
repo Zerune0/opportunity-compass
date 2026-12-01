@@ -10,6 +10,7 @@
  * 本文件不要 import lib/joint/scenarios（那个文件顶层导入了场景 JSON，会把示例学生的姓名、学校打包进浏览器），也不要 import lib/data。
  * 结果区下方的「回到学生端的桥」（./student-bridge）是明确标注的本地演示操作：拿同一次计算的方案明细
  * （runWhatIfWithPlan 的 plan，不再求解一次），只渲染关于载入档案的一句话，不渲染方案明细里的任何学生信息。
+ * 页头另有去导入页（/organizer/import）的链接，文字经 ./import/text 取（只 import 文字表，不带示例数据）。
  */
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
@@ -28,6 +29,7 @@ import type { ClientBridgeInfo } from "@/lib/joint/bridge";
 import { plural, pluralNoun } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import StudentBridge from "./student-bridge";
+import { useImportText } from "./import/text";
 
 /** 交给客户端的一个演示场景（已匿名化；底线为示例）。 */
 export interface ClientScenarioEntry {
@@ -200,6 +202,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
   const descId = useId();
   const entry = entries.find((e) => e.id === scenarioId) ?? entries[0];
   const [step, goTo] = useOrganizerStep();
+  const importT = useImportText();
   if (!entry) return <p>No sample scenarios available.</p>;
   return (
     <div className="space-y-6">
@@ -213,6 +216,11 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
         <p className="text-sm">
           <Link href="/organizer/barriers" className="inline-flex min-h-11 items-center">
             Barrier summary (Sample): counts by barrier type and eligibility
+          </Link>
+        </p>
+        <p className="text-sm">
+          <Link href="/organizer/import" className="inline-flex min-h-11 items-center">
+            {importT("import.entry.demo_link")}
           </Link>
         </p>
         <StepNav step={step} onGo={goTo} />

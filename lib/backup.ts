@@ -504,3 +504,29 @@ export function applyBackup(backup: BackupFile): ApplyBackupResult {
       : 'This browser could not save the imported data (storage may be full), and some previous data could not be restored.',
   };
 }
+
+export type DownloadBackupResult = { ok: true; file_name: string; too_large: boolean } | { ok: false };
+
+/**
+ * 导出并下载本浏览器的全部数据（/data 与 /account 共用，格式完全相同）。只能在浏览器的事件处理里调用。
+ * too_large：文件超过导入上限（2 MB），下载仍然进行，但不能再导回。
+ */
+export function downloadBackup(exportedOn: ISODate): DownloadBackupResult {
+  try {
+    const backup = buildBackup(collectBackupData(), exportedOn);
+    const text = JSON.stringify(backup, null, 2);
+    const blob = new Blob([text], { type: 'application/json' });
+    const fileName = backupFileName(exportedOn);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { ok: true, file_name: fileName, too_large: blob.size > MAX_BACKUP_BYTES };
+  } catch {
+    return { ok: false };
+  }
+}

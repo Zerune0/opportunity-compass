@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./lib/security/headers";
 
 const nextConfig: NextConfig = {
+  // Build output folder. Only the production-mode e2e run changes it (NEXT_DIST_DIR=.next-production-mode, see
+  // playwright.config.ts), so that a NEXT_PUBLIC_DEMO_MODE=0 build never mixes with the default one in .next.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   turbopack: {
     rules: {
       "*.css": {

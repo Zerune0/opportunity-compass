@@ -1,4 +1,4 @@
-# Dependency updates (launch task L4). Add a github-actions entry once .github/workflows exists (L5). Security updates also need "Dependabot security updates"
+# Dependency updates (launch task L4; github-actions entry added in L5 for .github/workflows). Security updates also need "Dependabot security updates"
 # switched on in GitHub: Settings → Code security. Pull requests still go through review and are merged by Zerune0.
 # Do NOT merge Dependabot pull requests directly: the repository contributors must be the four team members only.
 # Review them, then re-create the change as a commit by a team member (see docs/operations.md) and close the bot PR.
@@ -26,3 +26,15 @@ updates:
       # eslint-config-next supports TypeScript 7 (reviewed 2026-11-30, Dependabot PR #95 closed).
       - dependency-name: typescript
         versions: [">=7"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns: ["*"]
+    # Wait until a release has been out for a while before proposing it. GitHub Actions only supports default-days
+    # (the semver-*-days keys are npm-style and make Dependabot reject the whole file).
+    cooldown:
+      default-days: 14
