@@ -1,15 +1,46 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SCENARIOS } from "@/lib/joint/scenarios";
-import { findCatalogOpportunity, sampleProfiles } from "@/lib/data";
+import { findCatalogOpportunity, isDemoMode, sampleProfiles } from "@/lib/data";
 import WhatIf from "./what-if";
 import type { ClientScenarioEntry } from "./what-if";
 import { toClientScenarioEntry } from "./client-entry";
+import { importText } from "./import/text";
 
-export const metadata: Metadata = {
-  title: "Organizer What-if (Simulated) · Opportunity Compass",
-  description:
-    "Simulated organizer resource allocation on sample scenarios: newly reachable, lost, net change, cost, fairness floors and baseline comparison. Simulated results. They do not represent real-world impact.",
-};
+/**
+ * 演示模式（默认）与正式模式（NEXT_PUBLIC_DEMO_MODE=0，lib/data 的 isDemoMode，构建时定下）的元数据不同：
+ * 正式模式下这一页不显示示例场景，所以描述里不提 sample / simulated。
+ */
+export const metadata: Metadata = isDemoMode()
+  ? {
+      title: "Organizer What-if (Simulated) · Opportunity Compass",
+      description:
+        "Simulated organizer resource allocation on sample scenarios: newly reachable, lost, net change, cost, fairness floors and baseline comparison. Simulated results. They do not represent real-world impact.",
+    }
+  : {
+      title: importText("import.entry.organizer.meta_title"),
+      description: importText("import.entry.organizer.meta_description"),
+    };
+
+/**
+ * 正式模式的 /organizer（契约：正式模式下 Organizer 只显示导入的数据，不显示示例场景）：
+ * 说明这一区是做什么的、去导入页的链接、一句「导入名单上的报告还不可用」。
+ * 不渲染 WhatIf，也不计算任何场景，所以没有示例场景进入页面或交给浏览器。
+ */
+function ProductionStart() {
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold">{importText("import.entry.organizer.heading")}</h1>
+      <p>{importText("import.entry.organizer.intro")}</p>
+      <p>
+        <Link href="/organizer/import" className="inline-flex min-h-11 items-center font-semibold underline">
+          {importText("import.entry.import_link")}
+        </Link>
+      </p>
+      <p className="text-sm text-gray-700">{importText("import.entry.organizer.not_available")}</p>
+    </div>
+  );
+}
 
 /**
  * Server component：在服务器端把每个演示场景匿名化（学生 id → s1…sN，按场景人数补零，如 10 人时为 s01…s10；
@@ -25,8 +56,10 @@ export const metadata: Metadata = {
  * 演示学生在 roster 里；模板支持以后把 ref 换成已核实目录里的真实机会，那时页面才显示
  * 「真实机会 + 示例学生 + 模拟支持方」的说明。
  * lib/data 与 lib/joint/scenarios 只在这里（服务器端）import，客户端组件不要 import 它们。
+ * 正式模式下不走这条路（见 ProductionStart）。
  */
 export default function OrganizerPage() {
+  if (!isDemoMode()) return <ProductionStart />;
   const loadableProfileIds = sampleProfiles().map((p) => p.id);
   const entries: ClientScenarioEntry[] = SCENARIOS.map((e) =>
     toClientScenarioEntry(e, {
