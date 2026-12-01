@@ -51,7 +51,10 @@ export const BACKUP_FORMAT_VERSION = 1;
 /** 备份文件大小上限（字节）。 */
 export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 
-/** 备份里的全部数据。键名与 STORE_KEYS 的值一一对应（一个不漏，也不多）。 */
+/**
+ * 备份里的全部数据。键名与 STORE_KEYS 的值一一对应（一个不漏，也不多），只有两个本机专用的键除外：
+ * sync_meta（同步记账）和 organizer_import（主办方导入的匿名名单，不进备份 / 导出）。
+ */
 export interface BackupData {
   profile: StudentProfile | null;
   saved_opportunity_ids: string[];
@@ -97,7 +100,7 @@ export interface BackupSummary {
 
 export type ApplyBackupResult = { ok: true; warnings: string[] } | { ok: false; error: string };
 
-/** 备份数据的键（= STORE_KEYS 的值）。 */
+/** 备份数据的键（= STORE_KEYS 的值，除 sync_meta 与 organizer_import）。 */
 export const BACKUP_DATA_KEYS: readonly (keyof BackupData)[] = [
   'profile',
   'saved_opportunity_ids',
