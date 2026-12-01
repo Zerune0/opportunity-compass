@@ -817,6 +817,8 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - **`Scenario.origin?: 'sample' | 'imported'`**：缺省 = `'sample'`（向后兼容），读取一律用 `scenarioOrigin(s)`（`lib/types.ts`）。`Scenario.is_sample` 从字面量 `true` 放宽为 `boolean`。规则：`origin: 'imported'` ⇒ `is_sample: false`（导入的是匿名的真实名单，不标「示例」）；示例场景一律 `is_sample: true`，界面照常标「示例 / 模拟」。无论哪种来源，求解结果都只是模拟 / 可达，不是真实影响、不是录取。`solveJoint` / `verifyPlan` 不读这两个字段，行为不变；`lib/joint` 里只给示例数据用的形状检查（`assertScenarioShape` 等）仍要求 `is_sample: true`，导入的场景不要经过它们。
 - **存储键 `organizer_import`**（完整键名 `oc:v1:organizer_import`，`STORE_KEYS.organizerImport`），值是 `OrganizerImportRecord`（只存原始行和导入日期，C2 用 `rosterToScenario` 重新拼场景）。函数：`loadOrganizerImport(): OrganizerImportRecord | null`（没存过 / JSON 损坏 / 形状不对 → `null`，任何一行不对整份无效）、`saveOrganizerImport(record): boolean`（形状不对不写、返回 false；整份替换）、`clearOrganizerImport()`。
 - 规则：只留在这台设备——**不在 `SYNC_KEYS`**（不同步到云端，也不记同步修改时间）、**不进备份 / 导出**（`lib/backup.ts`、/data 页）；`clearAll`（「Delete everything」）、退出时的「从这台设备清除」、以及导入备份（先 `clearAll` 再写）都会清掉它。
+- **C2 报告里的数字（最小组规模 10）**：表格格子和名单级的总数用同一条规则——R0 / R1 / G / L / N、「仍未覆盖」的总对数、每项措施服务的人数、名额占用，以及会带出人数的金额（每人成本、小计、总成本、余额）——数字背后的学生和名单里其余的学生都要是 0 或不少于 10 人，否则显示「Too few to show」；表里隐藏的数，不能从任何总数加减出来（`lib/joint/imported-totals.ts`）。照常显示的只有名单的大小、固定成本和预算。主办方自己项目的年级范围只留下不到 10 名学生（且排除了一些人）时，这次不给任何结果。**每次改第 1 步的设置都是一次新的查询：数字在每次查询里受保护，但两次查询相比仍可能缩小到小组——这份名单只在主办方自己的浏览器里，不含姓名。**
+- **搜索上限**：导入名单的 What-if 在求解器达到搜索上限时，如果一个简单的贪心方案通过独立复核、而且更好，就显示贪心方案（状态仍是 `SEARCH_LIMIT_REACHED`）；页面写明「搜索提前停止，这是找到的最好方案，没有证明最优」。示例场景不走这条路，输出不变。
 
 ### 后端（L2，2026-11-30 用户确认用 Supabase）
 

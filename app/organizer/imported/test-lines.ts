@@ -51,6 +51,7 @@ import {
   measureRemoveLine,
   modeLine,
   noteLine,
+  perQueryLine,
   problemCountLine,
   programProblemLine,
   protectedRuleLine,
@@ -62,6 +63,7 @@ import {
   scenarioProblemLine,
   selectedLine,
   settingsSummaryLine,
+  sizeWarningLine,
   statusLine,
   uncoveredCauseLine,
   withheldLine,
@@ -87,6 +89,7 @@ export const PROGRAM_PROBLEM_FIXTURES: { [C in ProgramProblemCode]: { field: Pro
   device_invalid: { field: "required_devices", params: { value: "phone" } },
   grade_invalid: { field: "grade_max", params: { field: "grade_max", min: 1, max: 17 } },
   grade_range_reversed: { field: "grade_min", params: {} },
+  too_few_in_scope: { field: "grade_min", params: { min: 10 } },
 };
 
 export const MEASURE_PROBLEM_FIXTURES: { [C in MeasureProblemCode]: { field: MeasureProblem["field"]; params: MeasureProblemParams[C] } } = {
@@ -197,7 +200,10 @@ export function importedReportLines(t: ImportText): ImportLine[] {
   const row = baselines.status === "ok" ? baselines.baselines.rows[0] : undefined;
   if (!row || !view.uncovered) throw new Error("test view is missing baselines or uncovered");
   const capacity = view.capacity_usage[0];
+  const tooFew = t("import.protected.too_few");
   return [
+    perQueryLine(),
+    sizeWarningLine({ ...view, size_warning: { pairs: 42000, tested_pairs: 40000 } })!,
     protectedRuleLine(10),
     allSuppressedLine(10),
     savedSummaryLine(record),
@@ -212,17 +218,18 @@ export function importedReportLines(t: ImportText): ImportLine[] {
     measureMaxLine(30),
     measureNameLine(0, t("import.measure.type.device")),
     settingsSummaryLine(resolved.intended.length, settings.measures.length, 1000),
-    liveLine(view),
+    liveLine(view, tooFew),
     statusLine(view),
     modeLine(view),
-    ...(costLine(view) ? [costLine(view)!] : []),
-    budgetLine(view),
-    ...view.selected.map((s) => selectedLine(s, names)),
-    ...view.capacity_usage.flatMap((c) => capacityLines(c, names)),
+    ...(costLine(view, tooFew) ? [costLine(view, tooFew)!] : []),
+    budgetLine(view, tooFew),
+    ...view.selected.map((s) => selectedLine(s, names, tooFew)),
+    ...view.capacity_usage.flatMap((c) => capacityLines(c, names, tooFew)),
     // 三种名额占用的说法都要有：不限、未满、已满。
-    ...capacityLines({ ...capacity, unlimited: true, slots: [] }, names),
-    ...capacityLines({ ...capacity, unlimited: false, slots: [{ scope_label: "Whole scenario", used: 2, capacity: 5, full: false }] }, names),
-    ...capacityLines({ ...capacity, unlimited: false, slots: [{ scope_label: "Whole scenario", used: 5, capacity: 5, full: true }] }, names),
+    ...capacityLines({ ...capacity, unlimited: true, slots: [] }, names, tooFew),
+    ...capacityLines({ ...capacity, unlimited: false, slots: [{ scope_label: "Whole scenario", used: { kind: "exact", count: 12 }, capacity: 15, full: false }] }, names, tooFew),
+    ...capacityLines({ ...capacity, unlimited: false, slots: [{ scope_label: "Whole scenario", used: { kind: "exact", count: 15 }, capacity: 15, full: true }] }, names, tooFew),
+    ...capacityLines({ ...capacity, unlimited: false, slots: [{ scope_label: "Whole scenario", used: { kind: "suppressed" }, capacity: 5, full: null }] }, names, tooFew),
     checksSummaryLine(view.verification.checks.length),
     checkLine(true, "Within budget"),
     checkLine(false, "Within budget"),
@@ -231,13 +238,16 @@ export function importedReportLines(t: ImportText): ImportLine[] {
     ...(Object.keys(NOTE_FIXTURES) as ImportedNoteCode[]).map((c) => noteLine(noteOf(c))),
     baselinesTooLargeLine(IMPORTED_BASELINE_PAIR_LIMIT + 1, IMPORTED_BASELINE_PAIR_LIMIT),
     baselinesWithheldLine(3),
-    reachableNowTotalLine(summary),
+    reachableNowTotalLine(summary, tooFew),
     baselineWhyTitleLine(row),
     baselineWhyLine({ ...row, failed_checks: ["Within capacity", "Within budget"] }),
     coordinationLine("2 rounds, converged"),
-    repairedNetLine(3),
+    repairedNetLine({ kind: "exact", count: 13 }, tooFew),
     repairedTitleLine(row),
-    repairedValuesLine({ R1_count: 20, G: 5, L: 0, N: 5, total_usd: 100 }),
+    repairedValuesLine(
+      { R1_count: { kind: "exact", count: 20 }, G: { kind: "suppressed" }, L: { kind: "exact", count: 0 }, N: { kind: "suppressed" }, total_usd: { kind: "suppressed" } },
+      tooFew,
+    ),
     barrierTotalsLine(summary, EVAL_DATE),
     eligibilityWhyTitleLine(summary.eligibility[1].label),
   ];

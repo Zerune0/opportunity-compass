@@ -7,9 +7,11 @@
  * 0. 核心原则：同一批（学生, 机会）对的「对数」与「不同学生数」不能同时让主办方看到（两数相减就露出小群体），
  *    跨报告也成立。所以分组格子只给对数；「至少有一个对没覆盖的学生数」与其中「仍有可达机会」的人数不给；
  *    失去可达只给对数；复核各项不给 detail（那些句子混着分配条数与各措施服务的学生数）。
- * 1. 整份名单的方案总数**照常显示**（不是分组格子）：R0、R1、新增 G、损失 L、净值 N（都是对数）、成本与余额、
- *    每项措施服务的人数与成本、名额占用、基线对比各行、状态与复核是否通过；「仍未覆盖」的总对数（= 全部对 − R1）。
- *    「方案后没有任何可达机会的学生数」只有一个机会时照常显示（= 学生数 − R1），两个及以上机会时按小组规则保护。
+ * 1. 名单级的方案总数**也受保护**（C2 评审：以前照常显示，小组从总数里漏出来）：R0、R1、新增 G、损失 L、净值 N（都是对数）、
+ *    「仍未覆盖」的总对数（= 全部对 − R1）、每项措施服务的人数与名额占用，以及会带出人数的金额（每人成本、小计、总成本、余额），
+ *    规则见 ./imported-totals：数字背后的学生与其余学生都要 0 或不少于 MIN_GROUP_SIZE，表里隐藏的格子不能从总数读出来。
+ *    R0 与障碍汇总的「现在可达」是同一格，结论相同。照常显示的只有名单大小（学生数、机会数）、固定成本、预算、状态与复核是否通过。
+ *    「方案后没有任何可达机会的学生数」：只有一个机会时与「仍未覆盖」同一个结论，两个及以上机会时按小组规则另外保护。
  * 2. **分组格子受保护**（./small-cells 的 protectTable，按学生人数）：
  *    - 公平底线每一行（主结果、替代方案、条件性结果）：同一群体的各个数字放进一张表——全部学生 ⊇ 群体中符合资格的成员
  *      （分母）⊇ 当前措施下最多可覆盖的成员 ⊇ 方案后已覆盖的成员（分子，每个方案一格），每两层之差都是一个小组，
@@ -32,20 +34,25 @@
  * 5. 没有「回到学生端的桥」：不返回方案明细（WhatIfPlanDetail），./bridge 的 decideBridge 对 origin = 'imported' 返回
  *    not_available。
  * 6. 不含基线对比（大名单上很慢）：页面另外调用 runImportedBaselines（同一份选项、同样的保护；名单太大时返回 too_large；
- *    各做法自己声称的可达对数 claimed_reachable 与带声称计数的说明不给，只给复核后的整份方案总数）。
+ *    各做法自己声称的可达对数 claimed_reachable 与带声称计数的说明不给；复核后的整份方案总数在 What-if 的总数之上再保护一层）。
+ * 7. 求解器达到搜索上限时（大名单 × 很多机会时，枚举措施子集就会用完节点，返回空方案），换成复核通过、更好的贪心方案
+ *    （./imported-greedy 的 solveImported），状态仍是 SEARCH_LIMIT_REACHED；search 字段告诉页面要醒目地说
+ *    「搜索提前停止，这是找到的最好方案，没有证明最优」。名单 × 机会超过测试过的规模（IMPORTED_TESTED_PAIR_LIMIT）时给 size_warning。
  *
  * 纯函数：确定性、不读系统时钟、无随机、无 IO、不调 AI；不修改输入。所有结果都是模拟；可达 ≠ 录取。
  */
 import { scenarioOrigin } from '../types';
 import type { FairnessFloor, Scenario } from '../types';
+import type { JointPlan, JointResult, SolveOptions, VerifyOptions } from '../types';
 import { BARRIER_CELL } from './barrier-report';
-import { protectBarrierCells } from './barrier-report-imported';
-import { BASELINE_NOTES, compareBaselines } from './baselines';
+import { BARRIER_R0_CELL, protectBarrierCells } from './barrier-report-imported';
+import { BASELINE_NOTES, compareBaselinesWithPlans } from './baselines';
+import { solveImported } from './imported-greedy';
+import { ALL_STUDENTS_CELL, TotalsTable, addPlanCells, type PlanCellIds, type ProtectionLayer } from './imported-totals';
 import { isOrganizerProgram } from './organizer-program';
 import { SIM_NOTE_IMPORTED } from './solve';
 import {
   MIN_GROUP_SIZE,
-  protectCount,
   protectTable,
   rangeSet,
   type ProtectedCount,
@@ -53,6 +60,7 @@ import {
   type ProtectionCell,
   type ProtectionRelation,
 } from './small-cells';
+import { createJointEvaluator, verifyAndMeasure } from './verify';
 import {
   WHATIF_LABELS,
   UNCOVERED_REASON_ORDER,
@@ -63,11 +71,15 @@ import {
   type WhatIfAlternative,
   type WhatIfBaselineRow,
   type WhatIfBaselines,
+  type WhatIfCapacity,
+  type WhatIfCapacitySlot,
   type WhatIfConditional,
   type WhatIfFairnessRow,
   type WhatIfInput,
+  type WhatIfInternals,
   type WhatIfLabels,
   type WhatIfOutcomeSummary,
+  type WhatIfSelected,
   type WhatIfUncoveredReason,
   type WhatIfView,
 } from './whatif';
@@ -104,11 +116,11 @@ export interface ProtectedUncoveredReason {
 }
 
 export interface ImportedWhatIfUncovered {
-  /** 方案后仍不可达的（学生, 机会）对数（= 全部对 − R1，整份名单的方案总数，照常显示）。 */
-  pairs: number;
+  /** 方案后仍不可达的（学生, 机会）对数（= 全部对 − R1；名单级总数，受保护，与 R1 一起判断）。 */
+  pairs: ProtectedPairCount;
   /**
-   * 方案后没有任何可达机会的学生数。只有一个机会时它 = 学生数 − R1（从公开的总数就能算出），照常显示；
-   * 有两个及以上机会时算不出来，它就是名单里的一个子群体，按小组规则保护（protectCount：它与其余学生都要 0 或不少于 10 人）。
+   * 方案后没有任何可达机会的学生数。只有一个机会时它与 pairs 是同一批学生，结论相同；
+   * 有两个及以上机会时它是名单里的一个子群体，按小组规则保护（它与其余学生都要 0 或不少于 10 人）。
    */
   students_with_none_reachable: ProtectedCount;
   /** 七种原因，按 UNCOVERED_REASON_ORDER 的顺序全部列出。 */
@@ -117,8 +129,8 @@ export interface ImportedWhatIfUncovered {
 
 /** 导入视图的「失去可达」：只有对数与收回条数（不给受影响的学生数——它与失去的对数是同一批对）。 */
 export interface ImportedWhatIfLoss {
-  /** 失去可达的（学生, 机会）对数（= L）。导入的名单没有已有 grant，所以一直是 0。 */
-  lost_pairs: number;
+  /** 失去可达的（学生, 机会）对数（= L，同一个结论）。导入的名单没有已有 grant，所以一直是 0。 */
+  lost_pairs: ProtectedPairCount;
   groups: { revoked_title: string; forced_by_title: string | null; revoked_count: number; pairs: number }[];
   /** 已有的说明（只含对数）；tradeoff 且 L > 0 时才有。 */
   headline: string | null;
@@ -184,7 +196,68 @@ const note = <C extends ImportedNoteCode>(code: C, params: ImportedNoteParams[C]
  * 复核后的数（verified：可达对数、G、L、N、成本）、可执行检查、先到先得截断后的数、是否满足要求都是整份方案的总数，照常给；
  * 截断的说明（repaired.note，含「保留 / 跳过多少对」，两数相加就是声称的新增对数）不给（空字符串）。
  */
-export type ImportedBaselineRow = Omit<WhatIfBaselineRow, 'claimed_reachable'>;
+export type ImportedBaselineRow = Omit<WhatIfBaselineRow, 'claimed_reachable' | 'verified' | 'repaired'> & {
+  /** 复核后的整份方案总数（受保护，见文件头第 6 条）；方案不可执行时为 null。 */
+  verified: ImportedBaselineMetrics | null;
+  /** 先到先得截断后的总数（受保护）；说明一律为空字符串。 */
+  repaired: (ImportedBaselineMetrics & { note: '' }) | null;
+};
+
+/** 受保护的金额：会带出一个不显示的人数时不显示（如服务人数 × 单价）。 */
+export type ProtectedUsd = { kind: 'exact'; usd: number } | { kind: 'suppressed' };
+
+/** 基线对比一行的总数（受保护）。 */
+export interface ImportedBaselineMetrics {
+  R1_count: ProtectedPairCount;
+  G: ProtectedPairCount;
+  L: ProtectedPairCount;
+  /** G 与 L 都显示时才显示。 */
+  N: ProtectedCount;
+  total_usd: ProtectedUsd;
+}
+
+/** 导入视图里的一项选中措施：服务人数受保护；它不显示且单价不是 0 时，每人成本与小计也不显示。 */
+export interface ImportedSelected extends Omit<WhatIfSelected, 'students_served' | 'per_student_usd' | 'subtotal_usd'> {
+  students_served: ProtectedCount;
+  per_student_usd: ProtectedUsd;
+  subtotal_usd: ProtectedUsd;
+}
+
+/** 方案成本：固定成本照常；每人成本合计、总成本（与余额）在有措施的每人成本不显示时也不显示。 */
+export interface ImportedPlanCost {
+  fixed_usd: number;
+  per_student_usd: ProtectedUsd;
+  total_usd: ProtectedUsd;
+}
+
+/** What-if 主结果的成本（没有评估时金额为 null，同 WhatIfCost）。 */
+export interface ImportedWhatIfCost {
+  fixed_usd: number | null;
+  per_student_usd: ProtectedUsd | null;
+  total_usd: ProtectedUsd | null;
+  budget_usd: number | null;
+  remaining_usd: ProtectedUsd | null;
+}
+
+/** 名额占用的一格：占用人数受保护；不显示时也不说是否已满（满了就等于名额）。 */
+export interface ImportedCapacitySlot extends Omit<WhatIfCapacitySlot, 'used' | 'full'> {
+  used: ProtectedCount;
+  full: boolean | null;
+}
+
+export interface ImportedCapacity extends Omit<WhatIfCapacity, 'slots'> {
+  slots: ImportedCapacitySlot[];
+}
+
+/**
+ * 求解器有没有达到搜索上限：limit_reached = 主结果的状态是 SEARCH_LIMIT_REACHED（页面要醒目地说
+ * 「搜索提前停止，这是找到的最好方案，没有证明最优」）；greedy_used = 求解器自己的方案不如简单的贪心方案，
+ * 显示的是复核通过的贪心方案。
+ */
+export interface ImportedSearchInfo {
+  limit_reached: boolean;
+  greedy_used: boolean;
+}
 
 /** 导入名单的基线对比（runImportedBaselines 的 ok 结果）：说明里导入名单专用的两句换成代码，其余（已有的英文说明）原样。 */
 export interface ImportedWhatIfBaselines {
@@ -196,7 +269,14 @@ export interface ImportedWhatIfBaselines {
   withheld_note_count: number;
 }
 
-export interface ImportedWhatIfOutcomeSummary extends Omit<WhatIfOutcomeSummary, 'fairness'> {
+export interface ImportedWhatIfOutcomeSummary extends Omit<WhatIfOutcomeSummary, 'fairness' | 'R1_count' | 'G' | 'L' | 'N' | 'cost' | 'selected'> {
+  R1_count: ProtectedPairCount;
+  G: ProtectedPairCount;
+  L: ProtectedPairCount;
+  /** G 与 L 都显示时才显示。 */
+  N: ProtectedCount;
+  cost: ImportedPlanCost;
+  selected: ImportedSelected[];
   fairness: ProtectedFairnessRow[];
 }
 
@@ -207,7 +287,9 @@ export interface ImportedWhatIfAlternative extends ImportedWhatIfOutcomeSummary,
 
 export interface ImportedWhatIfConditional
   extends ImportedWhatIfOutcomeSummary,
-    Pick<WhatIfConditional, 'status' | 'status_label' | 'assumed_approved' | 'delta' | 'verification_passed'> {
+    Pick<WhatIfConditional, 'status' | 'status_label' | 'assumed_approved' | 'verification_passed'> {
+  /** 与主结果之差：两边都显示时才显示。 */
+  delta: { G: ProtectedCount; L: ProtectedCount; N: ProtectedCount; total_usd: ProtectedUsd };
   note: string | null;
 }
 
@@ -260,8 +342,29 @@ export interface ImportedWhatIfView
     | 'fairness'
     | 'solver_notes'
     | 'baselines'
+    | 'R0_count'
+    | 'R1_count'
+    | 'G'
+    | 'L'
+    | 'N'
+    | 'cost'
+    | 'selected'
+    | 'capacity_usage'
   > {
   origin: 'imported';
+  /** 名单级总数（对数），受保护；没有评估时为 null。R0 与障碍汇总的「现在可达」是同一格。 */
+  R0_count: ProtectedPairCount | null;
+  R1_count: ProtectedPairCount | null;
+  G: ProtectedPairCount | null;
+  L: ProtectedPairCount | null;
+  /** G 与 L 都显示时才显示。 */
+  N: ProtectedCount | null;
+  cost: ImportedWhatIfCost;
+  selected: ImportedSelected[];
+  capacity_usage: ImportedCapacity[];
+  search: ImportedSearchInfo;
+  /** 学生数 × 机会数超过测试过的规模时给出（页面提醒结果可能要算很久、可能不是最好的方案）；否则 null。 */
+  size_warning: { pairs: number; tested_pairs: number } | null;
   is_sample: false;
   /** 最小组规模（页面写「少于 N 名学生的组不显示数字」）。 */
   min_group_size: number;
@@ -379,7 +482,7 @@ function protectFloor(studentCount: number, rowsByPlan: Map<PlanKey, WhatIfFairn
   return { rows: out, withheld: [...suppressed].length > 0 };
 }
 
-// ───────────────────────────── 仍未覆盖 ─────────────────────────────
+// ───────────────────────────── 名单级总数与「仍未覆盖」 ─────────────────────────────
 
 /** 「仍未覆盖」各原因在障碍汇总里对应的格子（同一组对，或方案前后的包含关系）。 */
 const UNCOVERED_BARRIER_CELL: Record<WhatIfUncoveredReason['kind'], string | null> = {
@@ -392,75 +495,142 @@ const UNCOVERED_BARRIER_CELL: Record<WhatIfUncoveredReason['kind'], string | nul
   unknown: BARRIER_CELL.summary('reachability_unknown'),
 };
 
-/**
- * 「仍未覆盖」各原因的保护。两份报告的格子有关系，必须一起保护，否则一份不显示的数字能从另一份读出来：
- * - 不符合资格的对永远不可达，所以「因资格仍未覆盖」与障碍汇总的 not_eligible 行是同一组对；
- *   方案前「无法判断」的对方案后仍无法判断（措施补不了信息）；某类障碍方案后还在的对，方案前一定也在（措施只会帮忙）。
- * - 做法：障碍汇总的表照原样算一遍（与障碍汇总页面的结论相同），它已显示的格子在这里当作已知（'fixed'），
- *   已不显示的格子在这里也不显示（forcedSuppressed）；「仍未覆盖」的一格与障碍汇总的某格是同一组对时直接用那一格的结论，
- *   否则自己是一格，并加上包含关系（大 = 小 + 余数）与「仍未覆盖的对 = 这一格 + 余数」。
- * - 仍未覆盖的总对数是整份名单的方案总数（= 全部对 − R1），照常显示。
- */
-function protectUncovered(
-  scenario: Scenario,
-  pairsByKind: ReadonlyMap<WhatIfUncoveredReason['kind'], ReadonlySet<number>>,
-  uncoveredPairs: ReadonlySet<number>,
-  allSuppressed: boolean,
-): Map<WhatIfUncoveredReason['kind'], ProtectedPairCount> {
-  const nOpp = scenario.opportunities.length;
-  const studentsOf = (pairs: Iterable<number>) => {
-    const out = new Set<number>();
-    for (const p of pairs) out.add(Math.floor(p / nOpp));
-    return out;
-  };
-  const empty: ReadonlySet<number> = new Set<number>();
-  const minus = (a: ReadonlySet<number>, b: ReadonlySet<number>) => new Set([...a].filter((x) => !b.has(x)));
-  const isSubset = (a: ReadonlySet<number>, b: ReadonlySet<number>) => [...a].every((x) => b.has(x));
+/** 一个方案（主结果 / 替代 / 条件性）在保护表里的格子与它的原始数字。 */
+interface PlanEntry {
+  ids: PlanCellIds;
+  plan: { R1: JointResult['R1']; allocations: JointResult['allocations']; selected_intervention_ids: string[] };
+}
 
+/** 名单级总数的保护结论（What-if 主函数与基线对比共用）。 */
+interface TotalsProtection {
+  layer: ProtectionLayer;
+  sets: ReturnType<TotalsTable['run']>['sets'];
+  plans: Map<PlanKey, PlanEntry>;
+  r0Pairs: ReadonlySet<number>;
+  r0Cell: string;
+  uncoveredReasonIds: Map<WhatIfUncoveredReason['kind'], string>;
+  noneReachableId: string | null;
+}
+
+const isSubset = (a: ReadonlySet<number>, b: ReadonlySet<number>) => [...a].every((x) => b.has(x));
+const minus = (a: ReadonlySet<number>, b: ReadonlySet<number>) => new Set([...a].filter((x) => !b.has(x)));
+
+/**
+ * 名单级总数与「仍未覆盖」各原因的保护（./imported-totals 的规则）。障碍汇总的表照原样算一遍（与障碍汇总页面的结论相同），
+ * 它已显示的格子在这里是已知的，已不显示的这里也不显示；R0 就是障碍汇总的「现在可达」那一格。然后加：
+ * - 每个方案的 R1、G、L、仍未覆盖、每项措施服务的学生（addPlanCells）；
+ * - 「仍未覆盖」的每个原因：与障碍汇总某格同一组对时自动关联（同一批对 → 同一个结论）；
+ *   方案前后有包含关系时加「大 = 小 + 余数」：不符合资格的对永远不可达，方案前「无法判断」的对方案后仍无法判断，
+ *   某类障碍方案后还在的对方案前一定也在；以及「仍未覆盖的对 = 这一格 + 余数」；
+ * - 两个及以上机会时，「方案后没有任何可达机会的学生」是一格（与其余学生互为补集）。
+ */
+function protectTotals(scenario: Scenario, result: JointResult, internals: WhatIfInternals, allSuppressed: boolean): TotalsProtection {
   const barrier = protectBarrierCells(scenario);
-  const cells: ProtectionCell[] = barrier.cells.map((c) => (c.role === 'cell' && !barrier.suppressed.has(c.id) ? { ...c, role: 'fixed' } : c));
-  const relations: ProtectionRelation[] = [...barrier.relations];
-  const add = (id: string, role: ProtectionCell['role'], pairs: ReadonlySet<number>) => {
-    cells.push({ id, role, students: studentsOf(pairs) });
-    return id;
+  const baseSets = new Map<string, { unit: 'pairs' | 'students'; set: ReadonlySet<number> }>();
+  for (const [id, set] of barrier.pairSets) baseSets.set(id, { unit: 'pairs', set });
+  const table = new TotalsTable(scenario, { cells: barrier.cells, relations: barrier.relations, suppressed: barrier.suppressed }, baseSets);
+
+  // R0：障碍汇总的「现在可达」那一格（同一批对）。万一不是同一批（不应发生），R0 自己是一格，并与那一格关联（同一批时自动）。
+  const r0Pairs = table.pairsOf(result.R0);
+  const barrierR0 = barrier.pairSets.get(BARRIER_R0_CELL);
+  const r0Cell = barrierR0 !== undefined && barrierR0.size === r0Pairs.size && isSubset(r0Pairs, barrierR0) ? BARRIER_R0_CELL : table.add('R0', 'cell', 'pairs', r0Pairs);
+
+  const plans = new Map<PlanKey, PlanEntry>();
+  const addPlan = (key: PlanKey, outcome: Pick<JointResult, 'R1' | 'allocations' | 'selected_intervention_ids'>) => {
+    const plan = { R1: outcome.R1, allocations: outcome.allocations, selected_intervention_ids: outcome.selected_intervention_ids };
+    plans.set(key, { ids: addPlanCells(table, key, r0Cell, r0Pairs, plan), plan });
   };
-  const U = add('uncovered', 'fixed', uncoveredPairs);
-  const idOf = new Map<WhatIfUncoveredReason['kind'], string>();
-  for (const k of UNCOVERED_REASON_ORDER) {
-    const pairs = pairsByKind.get(k) ?? empty;
-    const bId = UNCOVERED_BARRIER_CELL[k];
-    const bPairs = bId === null ? null : (barrier.pairSets.get(bId) ?? empty);
-    let id: string;
-    if (bId !== null && bPairs !== null && bPairs.size === pairs.size && isSubset(pairs, bPairs)) {
-      id = bId;
-    } else {
-      id = add(`uncovered.${k}`, 'cell', pairs);
-      if (bId !== null && bPairs !== null) {
-        if (isSubset(pairs, bPairs)) relations.push({ total: bId, parts: [id, add(`uncovered.${k}.resolved`, 'hidden', minus(bPairs, pairs))] });
-        else if (isSubset(bPairs, pairs)) relations.push({ total: id, parts: [bId, add(`uncovered.${k}.new`, 'hidden', minus(pairs, bPairs))] });
+  addPlan('main', result);
+  if (result.alternative) addPlan('alternative', result.alternative);
+  if (result.conditional) addPlan('conditional', result.conditional);
+  const main = plans.get('main')!.ids;
+
+  const uncoveredReasonIds = new Map<WhatIfUncoveredReason['kind'], string>();
+  let noneReachableId: string | null = null;
+  if (internals.uncovered) {
+    const { pairsByKind, uncoveredPairs } = internals.uncovered;
+    const empty: ReadonlySet<number> = new Set<number>();
+    for (const k of UNCOVERED_REASON_ORDER) {
+      const pairs = pairsByKind.get(k) ?? empty;
+      const id = table.add(`uncovered.${k}`, 'cell', 'pairs', pairs);
+      const bId = UNCOVERED_BARRIER_CELL[k];
+      const bPairs = bId === null ? undefined : barrier.pairSets.get(bId);
+      if (bId !== null && bPairs !== undefined) {
+        if (isSubset(pairs, bPairs)) table.relate(bId, [id, table.add(`uncovered.${k}.resolved`, 'hidden', 'pairs', minus(bPairs, pairs))]);
+        else if (isSubset(bPairs, pairs)) table.relate(id, [bId, table.add(`uncovered.${k}.new`, 'hidden', 'pairs', minus(pairs, bPairs))]);
       }
+      table.relate(main.uncovered, [id, table.add(`uncovered.${k}.rest`, 'hidden', 'pairs', minus(uncoveredPairs, pairs))]);
+      uncoveredReasonIds.set(k, id);
     }
-    idOf.set(k, id);
-    relations.push({ total: U, parts: [id, add(`uncovered.${k}.rest`, 'hidden', minus(uncoveredPairs, pairs))] });
+    if (scenario.opportunities.length > 1) {
+      // 方案后没有任何可达机会的学生：全部学生 − R1 里出现过的学生。
+      const reached = table.studentsOfPairs(table.pairsOf(result.R1));
+      const none = new Set<number>();
+      for (let k = 0; k < scenario.students.length; k++) if (!reached.has(k)) none.add(k);
+      noneReachableId = table.add('none_reachable', 'cell', 'students', none);
+      table.relateWithRest('none_reachable', ALL_STUDENTS_CELL, [noneReachableId]);
+    }
   }
-  const suppressed = protectTable(cells, relations, { suppressAll: allSuppressed, forcedSuppressed: barrier.suppressed });
-  const out = new Map<WhatIfUncoveredReason['kind'], ProtectedPairCount>();
-  for (const k of UNCOVERED_REASON_ORDER) {
-    const pairs = pairsByKind.get(k) ?? empty;
-    // 只给对数（学生数只用来判断）。
-    out.set(k, suppressed.has(idOf.get(k)!) ? { kind: 'suppressed' } : { kind: 'exact', count: pairs.size });
-  }
-  return out;
+  const { layer, sets } = table.run(allSuppressed);
+  return { layer, sets, plans, r0Pairs, r0Cell, uncoveredReasonIds, noneReachableId };
+}
+
+const shownCount = (suppressed: ReadonlySet<string>, id: string, count: number): ProtectedCount =>
+  suppressed.has(id) ? { kind: 'suppressed' } : { kind: 'exact', count };
+
+const usdOf = (shown: boolean, usd: number): ProtectedUsd => (shown ? { kind: 'exact', usd } : { kind: 'suppressed' });
+
+/** N = G − L：G 与 L 都显示时才显示。 */
+const netOf = (g: ProtectedCount, l: ProtectedCount, n: number): ProtectedCount =>
+  g.kind === 'exact' && l.kind === 'exact' ? { kind: 'exact', count: n } : { kind: 'suppressed' };
+
+/**
+ * 选中措施的服务人数与金额：服务人数不显示、且每人成本不是 0 时，每人成本与小计也不显示（每人成本 = 人数 × 单价）。
+ * allShown = 每一项的每人成本都显示（方案的每人成本合计、总成本、余额才能显示）。
+ */
+function protectSelected(selected: readonly WhatIfSelected[], served: ReadonlyMap<string, string>, suppressed: ReadonlySet<string>): { rows: ImportedSelected[]; allShown: boolean } {
+  let allShown = true;
+  const rows = selected.map((s): ImportedSelected => {
+    const id = served.get(s.id);
+    const students: ProtectedCount = id === undefined ? { kind: 'suppressed' } : shownCount(suppressed, id, s.students_served);
+    const perShown = students.kind === 'exact' || s.per_student_usd === 0;
+    if (!perShown) allShown = false;
+    return {
+      id: s.id,
+      title: s.title,
+      students_served: students,
+      fixed_usd: s.fixed_usd,
+      per_student_usd: usdOf(perShown, s.per_student_usd),
+      subtotal_usd: usdOf(perShown, s.subtotal_usd),
+    };
+  });
+  return { rows, allShown };
 }
 
 /**
- * 方案后没有任何可达机会的学生数：只有一个机会时 = 学生数 − R1（公开的总数一减就有），照常显示；
- * 两个及以上机会时它是一个算不出来的子群体，按 protectCount（它与其余学生都要 0 或不少于最小组规模）保护。
+ * 名额占用：导入的名单没有已有支持，名额按整份名单算，所以占用人数 = 这项措施服务的学生数；用同一个结论。
+ * 没选中的措施占用 0。别的情形（不应发生）一律不显示。占用不显示时也不说是否已满。
  */
-function protectNoneReachable(count: number, studentCount: number, opportunityCount: number, allSuppressed: boolean): ProtectedCount {
-  if (opportunityCount <= 1) return { kind: 'exact', count };
-  if (allSuppressed) return { kind: 'suppressed' };
-  return protectCount(count, studentCount);
+function protectCapacity(
+  usage: readonly WhatIfCapacity[],
+  selected: readonly WhatIfSelected[],
+  served: ReadonlyMap<string, string>,
+  suppressed: ReadonlySet<string>,
+): ImportedCapacity[] {
+  return usage.map((c) => ({
+    ...c,
+    slots: c.slots.map((sl): ImportedCapacitySlot => {
+      const sel = selected.find((x) => x.id === c.id);
+      const id = served.get(c.id);
+      const used: ProtectedCount =
+        sl.used === 0 && c.existing_grants === 0
+          ? { kind: 'exact', count: 0 }
+          : sel !== undefined && id !== undefined && sel.students_served === sl.used && c.existing_grants === 0
+            ? shownCount(suppressed, id, sl.used)
+            : { kind: 'suppressed' };
+      return { scope_label: sl.scope_label, capacity: sl.capacity, used, full: used.kind === 'exact' ? sl.full : null };
+    }),
+  }));
 }
 
 /**
@@ -507,6 +677,36 @@ function splitCodes(texts: readonly string[]): { texts: string[]; codes: Importe
 // ───────────────────────────── 主函数 ─────────────────────────────
 
 /**
+ * 学生数 × 机会数测试过的最大规模（名单最多 2,000 名学生 × 自己的项目 + 目录里 19 个机会 = 40,000 个对；
+ * 见 ./imported-scale.test.ts 与 ./imported-totals.test.ts）。超过时视图给 size_warning。
+ */
+export const IMPORTED_TESTED_PAIR_LIMIT = 40_000;
+
+interface ImportedComputation {
+  view: WhatIfView;
+  internals: WhatIfInternals;
+  greedyUsed: boolean;
+  totals: TotalsProtection | null;
+  allSuppressed: boolean;
+}
+
+/** 求解（达到搜索上限时可能换成贪心方案）+ 名单级总数的保护。runImportedWhatIf 与 runImportedBaselines 共用。 */
+function computeImported(scenario: Scenario, input: WhatIfInput, availableFloors: readonly FairnessFloor[]): ImportedComputation {
+  let greedyUsed = false;
+  const solve = (eff: Scenario, opts: SolveOptions): JointResult => {
+    const out = solveImported(eff, opts);
+    greedyUsed = out.fallback === 'greedy';
+    return out.result;
+  };
+  // 基线对比很慢（大名单上十几秒），拆到 runImportedBaselines，这里不做。
+  const { view, internals } = computeWhatIf(scenario, input, availableFloors, { baselines: false, solve });
+  const allSuppressed = scenario.students.length < MIN_GROUP_SIZE;
+  const evaluated = internals.result !== null && view.status !== 'UNSUPPORTED_INPUT';
+  const totals = evaluated ? protectTotals(scenario, internals.result!, internals, allSuppressed) : null;
+  return { view, internals, greedyUsed, totals, allSuppressed };
+}
+
+/**
  * 导入名单的 What-if（规则见文件头）。scenarioOrigin(scenario) 不是 'imported' 时抛错（示例场景用 runWhatIf）。
  * @param availableFloors 可选的公平底线（页面给出）；input.fairnessFloorIds 只能从这里选。
  */
@@ -514,10 +714,9 @@ export function runImportedWhatIf(scenario: Scenario, input: WhatIfInput, availa
   if (scenarioOrigin(scenario) !== 'imported') {
     throw new Error('runImportedWhatIf is for imported lists (origin "imported"); use runWhatIf for sample scenarios.');
   }
-  // 基线对比很慢（大名单上十几秒），拆到 runImportedBaselines，这里不做。
-  const { view, internals } = computeWhatIf(scenario, input, availableFloors, { baselines: false });
+  const { view, greedyUsed, totals, allSuppressed } = computeImported(scenario, input, availableFloors);
   const studentCount = scenario.students.length;
-  const allSuppressed = studentCount < MIN_GROUP_SIZE;
+  const suppressed = totals?.layer.suppressed ?? new Set<string>();
 
   // 1. 公平底线：按底线把三种方案的行放进同一张表。
   const plans: [PlanKey, readonly WhatIfFairnessRow[]][] = [
@@ -557,54 +756,98 @@ export function runImportedWhatIf(scenario: Scenario, input: WhatIfInput, availa
   };
   const keepList = (texts: readonly string[]): string[] => texts.map(keepText).filter((t): t is string => t !== null);
 
-  // 3. 「仍未覆盖」各原因：与障碍汇总放进同一张表保护（见 protectUncovered）。
+  // 3. 名单级总数（见 protectTotals）。
+  const planIds = (key: PlanKey) => totals?.plans.get(key)?.ids ?? null;
+  const countOf = (id: string | undefined | null, n: number | null): ProtectedCount | null =>
+    n === null ? null : id === undefined || id === null ? { kind: 'suppressed' } : shownCount(suppressed, id, n);
+  const main = planIds('main');
+  const R0 = totals === null ? null : countOf(totals.r0Cell, view.R0_count);
+  const R1 = countOf(main?.R1, view.R1_count);
+  const G = countOf(main?.G, view.G);
+  const L = countOf(main?.L, view.L);
+  const N = G === null || L === null || view.N === null ? null : netOf(G, L, view.N);
+  const mainSelected = protectSelected(view.selected, main?.served ?? new Map(), suppressed);
+  const costShown = mainSelected.allShown;
+  const cost: ImportedWhatIfCost =
+    view.cost.total_usd === null
+      ? { fixed_usd: null, per_student_usd: null, total_usd: null, budget_usd: view.cost.budget_usd, remaining_usd: null }
+      : {
+          fixed_usd: view.cost.fixed_usd,
+          per_student_usd: usdOf(costShown, view.cost.per_student_usd ?? 0),
+          total_usd: usdOf(costShown, view.cost.total_usd),
+          budget_usd: view.cost.budget_usd,
+          remaining_usd: view.cost.remaining_usd === null ? null : usdOf(costShown, view.cost.remaining_usd),
+        };
+
+  // 4. 「仍未覆盖」。
   let uncovered: ImportedWhatIfUncovered | null = null;
-  if (view.uncovered && internals.uncovered) {
-    const { pairsByKind, uncoveredPairs } = internals.uncovered;
-    const decided = protectUncovered(scenario, pairsByKind, uncoveredPairs, allSuppressed);
+  if (view.uncovered && totals !== null && main !== null) {
+    const u = view.uncovered;
     uncovered = {
-      pairs: view.uncovered.pairs,
+      pairs: shownCount(suppressed, main.uncovered, u.pairs),
       // 不给「至少有一个对没覆盖的学生数」与其中「仍有可达机会」的人数：它们是名单里的子群体，又能和未覆盖的对数相减。
-      students_with_none_reachable: protectNoneReachable(
-        view.uncovered.students_with_none_reachable,
-        studentCount,
-        scenario.opportunities.length,
-        allSuppressed,
-      ),
+      students_with_none_reachable:
+        totals.noneReachableId === null
+          ? shownCount(suppressed, main.uncovered, u.students_with_none_reachable)
+          : shownCount(suppressed, totals.noneReachableId, u.students_with_none_reachable),
       reasons: UNCOVERED_REASON_ORDER.map((kind): ProtectedUncoveredReason => {
-        const cell = decided.get(kind)!;
-        const cause = cell.kind === 'exact' && cell.count > 0 ? (view.uncovered!.reasons.find((r) => r.kind === kind)?.cause ?? null) : null;
+        const raw = u.reasons.find((r) => r.kind === kind);
+        const id = totals.uncoveredReasonIds.get(kind);
+        const cell = id === undefined ? ({ kind: 'suppressed' } as const) : shownCount(suppressed, id, raw?.pairs ?? 0);
+        const cause = cell.kind === 'exact' && cell.count > 0 ? (raw?.cause ?? null) : null;
         return { kind, pairs: cell, cause };
       }),
     };
   }
 
-  const summaryOf = (plan: PlanKey, s: WhatIfOutcomeSummary): ImportedWhatIfOutcomeSummary => ({
-    R1_count: s.R1_count,
-    G: s.G,
-    L: s.L,
-    N: s.N,
-    cost: s.cost,
-    selected: s.selected,
-    revocation_counts: s.revocation_counts,
-    loss_text: keepText(s.loss_text),
-    fairness: fairnessOf(plan, s.fairness),
-  });
+  // 5. 替代方案与条件性结果：同样的保护（各自的 R1、G、L、服务人数）。
+  const summaryOf = (plan: PlanKey, s: WhatIfOutcomeSummary): ImportedWhatIfOutcomeSummary => {
+    const ids = planIds(plan);
+    const g = countOf(ids?.G, s.G)!;
+    const l = countOf(ids?.L, s.L)!;
+    const sel = protectSelected(s.selected, ids?.served ?? new Map(), suppressed);
+    return {
+      R1_count: countOf(ids?.R1, s.R1_count)!,
+      G: g,
+      L: l,
+      N: netOf(g, l, s.N),
+      cost: {
+        fixed_usd: s.cost.fixed_usd,
+        per_student_usd: usdOf(sel.allShown, s.cost.per_student_usd),
+        total_usd: usdOf(sel.allShown, s.cost.total_usd),
+      },
+      selected: sel.rows,
+      revocation_counts: s.revocation_counts,
+      loss_text: keepText(s.loss_text),
+      fairness: fairnessOf(plan, s.fairness),
+    };
+  };
 
   const alternative: ImportedWhatIfAlternative | null = view.alternative
     ? { ...summaryOf('alternative', view.alternative), relaxed: view.alternative.relaxed, note: keepText(view.alternative.note) }
     : null;
-  const conditional: ImportedWhatIfConditional | null = view.conditional
-    ? {
-        ...summaryOf('conditional', view.conditional),
-        status: view.conditional.status,
-        status_label: view.conditional.status_label,
-        assumed_approved: view.conditional.assumed_approved,
-        delta: view.conditional.delta,
-        verification_passed: view.conditional.verification_passed,
-        note: keepText(view.conditional.note),
-      }
-    : null;
+  let conditional: ImportedWhatIfConditional | null = null;
+  if (view.conditional) {
+    const c = summaryOf('conditional', view.conditional);
+    const both = (a: ProtectedCount | null, b: ProtectedCount | null, d: number): ProtectedCount =>
+      a?.kind === 'exact' && b?.kind === 'exact' ? { kind: 'exact', count: d } : { kind: 'suppressed' };
+    const dG = both(c.G, G, view.conditional.delta.G);
+    const dL = both(c.L, L, view.conditional.delta.L);
+    conditional = {
+      ...c,
+      status: view.conditional.status,
+      status_label: view.conditional.status_label,
+      assumed_approved: view.conditional.assumed_approved,
+      delta: {
+        G: dG,
+        L: dL,
+        N: netOf(dG, dL, view.conditional.delta.N),
+        total_usd: usdOf(c.cost.total_usd.kind === 'exact' && cost.total_usd?.kind === 'exact', view.conditional.delta.total_usd),
+      },
+      verification_passed: view.conditional.verification_passed,
+      note: keepText(view.conditional.note),
+    };
+  }
 
   // 复核：只给名称、标签与是否通过（detail 混着对数与学生数，见 ImportedWhatIfCheck）；note 是固定文字，原样。
   const verification: ImportedWhatIfVerification = {
@@ -612,16 +855,22 @@ export function runImportedWhatIf(scenario: Scenario, input: WhatIfInput, availa
     checks: view.verification.checks.map((c) => ({ name: c.name, label: c.label, passed: c.passed })),
     note: keepText(view.verification.note),
   };
-  // 失去可达：只给对数与收回条数，不给受影响的学生数（与失去的对是同一批），也不给含学生数的句子。
+  // 失去可达：只给对数（与 L 同一个结论）与收回条数，不给受影响的学生数，也不给含学生数的句子。
   const loss: ImportedWhatIfLoss | null = view.loss
     ? {
-        lost_pairs: view.loss.lost_pairs,
-        groups: view.loss.groups.map((g) => ({ revoked_title: g.revoked_title, forced_by_title: g.forced_by_title, revoked_count: g.revoked_count, pairs: g.pairs })),
+        lost_pairs: L ?? { kind: 'suppressed' },
+        groups: view.loss.groups.map((g) => ({
+          revoked_title: g.revoked_title,
+          forced_by_title: g.forced_by_title,
+          revoked_count: g.revoked_count,
+          pairs: g.pairs,
+        })),
         headline: keepText(view.loss.headline),
         protect_note: view.loss.protect_note,
       }
     : null;
   const solverSplit = splitCodes(view.solver_notes);
+  const pairs = studentCount * scenario.opportunities.length;
 
   // 逐个字段列出（不展开 view）：WhatIfView 以后加字段时这里编译不过，必须先决定新字段算不算分组格子。
   return {
@@ -650,14 +899,16 @@ export function runImportedWhatIf(scenario: Scenario, input: WhatIfInput, availa
     status: view.status,
     status_label: view.status_label,
     status_explanation: view.status_explanation,
-    R0_count: view.R0_count,
-    R1_count: view.R1_count,
-    G: view.G,
-    L: view.L,
-    N: view.N,
-    cost: view.cost,
-    selected: view.selected,
-    capacity_usage: view.capacity_usage,
+    search: { limit_reached: view.status === 'SEARCH_LIMIT_REACHED', greedy_used: greedyUsed },
+    size_warning: pairs > IMPORTED_TESTED_PAIR_LIMIT ? { pairs, tested_pairs: IMPORTED_TESTED_PAIR_LIMIT } : null,
+    R0_count: R0,
+    R1_count: R1,
+    G,
+    L,
+    N,
+    cost,
+    selected: mainSelected.rows,
+    capacity_usage: protectCapacity(view.capacity_usage, view.selected, main?.served ?? new Map(), suppressed),
     verification,
     alternative,
     conditional,
@@ -726,35 +977,103 @@ export function runImportedBaselinesWithLimit(
   const pairs = scenario.students.length * scenario.opportunities.length;
   if (pairs > pairLimit) return { status: 'too_large', pairs, limit: pairLimit };
 
-  const raw = baselinesView(compareBaselines(setup.eff, setup.opts), scenario);
+  // What-if 的总数先保护好（同一次求解、同样的贪心后备），基线各行在它上面再加一层：What-if 已显示的数字在这里是已知的。
+  const main = computeImported(scenario, input, availableFloors);
+  const { comparison, repairedPlans } = compareBaselinesWithPlans(setup.eff, setup.opts);
+  const raw = baselinesView(comparison, scenario);
   const markers = setup.floors.flatMap((f) => [`"${f.id}"`, `"${f.label}"`]);
   const keep = (text: string) => !markers.some((m) => text.includes(m)) && !carriesClaimedCount(text);
   const split = splitCodes(raw.notes);
   const notes = split.texts.filter(keep);
   let withheld = split.texts.length - notes.length;
+
+  // 各行（与截断后）的方案：可执行的行按复核重算的 R1。joint 行在用了贪心后备时换成页面第 2 步显示的方案。
+  const evaluator = createJointEvaluator(setup.eff);
+  const vo = verifyOptionsOf(setup.opts);
+  const mainResult = main.internals.result;
+  const planOf = (plan: JointPlan) => {
+    const { metrics } = verifyAndMeasure(evaluator, plan, vo);
+    return { R1: metrics.R1, allocations: plan.allocations, selected_intervention_ids: plan.selected_intervention_ids, total_usd: metrics.total_usd };
+  };
+  const totals = main.totals;
+  const table = totals === null ? null : new TotalsTable(scenario, totals.layer, totals.sets);
+  type Entry = { ids: PlanCellIds; plan: ReturnType<typeof planOf> };
+  const verifiedEntry = new Map<string, Entry>();
+  const repairedEntry = new Map<string, Entry>();
+  if (table !== null && totals !== null) {
+    for (const r of comparison.rows) {
+      if (r.verified !== null) {
+        const useMain = r.id === 'joint' && main.greedyUsed && mainResult !== null;
+        const plan = useMain
+          ? { R1: mainResult.R1, allocations: mainResult.allocations, selected_intervention_ids: mainResult.selected_intervention_ids, total_usd: mainResult.cost.total_usd }
+          : planOf(r.plan);
+        verifiedEntry.set(r.id, { ids: addPlanCells(table, `baseline.${r.id}`, totals.r0Cell, totals.r0Pairs, plan), plan });
+      }
+      const rp = repairedPlans.get(r.id);
+      if (r.repaired !== null && rp !== undefined) {
+        const plan = planOf(rp);
+        repairedEntry.set(r.id, { ids: addPlanCells(table, `baseline.${r.id}.repaired`, totals.r0Cell, totals.r0Pairs, plan), plan });
+      }
+    }
+  }
+  const suppressed = table === null ? new Set<string>() : table.run(main.allSuppressed).layer.suppressed;
+  const SUPPRESSED = { kind: 'suppressed' } as const;
+  const metricsOf = (entry: Entry | undefined, m: { R1_count: number; G: number; L: number; N: number; total_usd: number }): ImportedBaselineMetrics => {
+    if (entry === undefined) return { R1_count: SUPPRESSED, G: SUPPRESSED, L: SUPPRESSED, N: SUPPRESSED, total_usd: SUPPRESSED };
+    const g = shownCount(suppressed, entry.ids.G, m.G);
+    const l = shownCount(suppressed, entry.ids.L, m.L);
+    // 每人成本 = 各措施服务人数 × 单价：有单价的措施服务人数不显示时，总成本也不显示。
+    const costShown = entry.plan.selected_intervention_ids.every((id) => {
+      const cellId = entry.ids.served.get(id);
+      const paid = entry.plan.allocations.some((a) => a.intervention_id === id && a.cost_usd > 0);
+      return !paid || (cellId !== undefined && !suppressed.has(cellId));
+    });
+    return { R1_count: shownCount(suppressed, entry.ids.R1, m.R1_count), G: g, L: l, N: netOf(g, l, m.N), total_usd: usdOf(costShown, m.total_usd) };
+  };
+
   // 每行去掉 claimed_reachable（逐个字段列出，WhatIfBaselineRow 以后加字段时这里编译不过，必须先决定它算不算子群体计数）；
   // 截断的说明含「保留 / 跳过多少对」（两数相加就是声称的新增对数），一律不给。
   const rows: ImportedBaselineRow[] = raw.rows.map((r) => {
     if (r.repaired !== null && r.repaired.note !== '') withheld += 1;
+    const useMain = r.id === 'joint' && main.greedyUsed && mainResult !== null;
+    const verified =
+      r.verified === null
+        ? null
+        : metricsOf(
+            verifiedEntry.get(r.id),
+            useMain
+              ? { R1_count: mainResult.R1.length, G: mainResult.G, L: mainResult.L, N: mainResult.N, total_usd: Math.round(mainResult.cost.total_usd * 100) / 100 }
+              : r.verified,
+          );
     return {
       id: r.id,
       label: r.label,
       description: r.description,
       executable: r.executable,
       failed_checks: r.failed_checks,
-      verified: r.verified,
-      repaired: r.repaired === null ? null : { ...r.repaired, note: '' },
+      verified,
+      repaired: r.repaired === null ? null : { ...metricsOf(repairedEntry.get(r.id), r.repaired), note: '' },
       soft_requirements_met: r.soft_requirements_met,
       soft_label: r.soft_label,
       coordination: r.coordination,
       coordination_label: r.coordination_label,
-      optimality_not_proven: r.optimality_not_proven,
+      optimality_not_proven: r.optimality_not_proven || (r.id === 'joint' && main.view.status === 'SEARCH_LIMIT_REACHED'),
     };
   });
   return {
     status: 'ok',
     baselines: { rows, notes, note_codes: split.codes, d_ties_joint: raw.d_ties_joint, withheld_note_count: withheld },
   };
+}
+
+function verifyOptionsOf(opts: SolveOptions): VerifyOptions {
+  const vo: VerifyOptions = {};
+  if (opts.mode !== undefined) vo.mode = opts.mode;
+  if (opts.loss_cap !== undefined) vo.loss_cap = opts.loss_cap;
+  if (opts.required_intervention_ids !== undefined) vo.required_intervention_ids = opts.required_intervention_ids;
+  if (opts.min_gain !== undefined) vo.min_gain = opts.min_gain;
+  if (opts.fairness_floors !== undefined) vo.fairness_floors = opts.fairness_floors;
+  return vo;
 }
 
 /**

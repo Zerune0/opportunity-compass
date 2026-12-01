@@ -3,9 +3,10 @@
  * 每个计数格子都经 ./ui 的 ProtectedCountText——不显示时是固定文字「Too few to show」，不是数字、也不是空白。
  * 表与示例页面（../barriers/page.tsx、../barriers/detail-tables.tsx）相同，区别：
  * - 表的形状固定：资格明细、不可去掉的原因、缺失信息三张表总是列出（看不出哪一格是 0）；「为什么」的弹窗每行都有；
- * - 表头不写「共 N 对」之类会带出分组人数的数字；整份名单的总数（学生、项目与机会、对数、现在可达的对数 R0_count，
- *   与 What-if 的「Reachable before」是同一个数）在小节开头的总数行照常显示；表格里的每一格（包括汇总表的「现在可达」）
- *   都是受保护的格子，名单不到 10 人时表格里没有任何数字；
+ * - 表头不写「共 N 对」之类会带出分组人数的数字；名单的大小（学生、项目与机会、对数）在小节开头照常显示；
+ *   现在可达的对数 R0_count（与 What-if 的「Reachable before」、汇总表的「现在可达」是同一格）也在总数行，但受保护；
+ *   表格里的每一格都是受保护的格子，名单不到 10 人时表格与总数里都没有数字；
+ * - 说一次「每次改第 1 步的设置都是一次新的查询」（两次查询相比仍可能缩小到小组）；
  * - 每个格子只有一个数（对数），没有学生数；
  * - 新的文字经 ../import/text；lib 的行名、说明与注意事项原样显示（已去掉「Sample data」两句）。
  * 由客户端组件 ./barriers-imported 渲染（本文件不加 use client）；测试直接用 renderToStaticMarkup 渲染。
@@ -17,7 +18,7 @@ import type { ProtectedBarrierRow, ProtectedBarrierSummary } from "@/lib/joint/b
 import type { ProtectedCount } from "@/lib/joint/small-cells";
 import { renderLine } from "../import/present";
 import { useImportText } from "../import/text";
-import { allSuppressedLine, barrierTotalsLine, eligibilityWhyTitleLine, protectedRuleLine, reachableNowTotalLine } from "./present";
+import { allSuppressedLine, barrierTotalsLine, eligibilityWhyTitleLine, perQueryLine, protectedRuleLine, reachableNowTotalLine } from "./present";
 import { CAPTION_CLASS, HEAD_ROW_CLASS, ProtectedCountText, ROW_CLASS, ScrollRegion, TD_NUM, TH_COL, TH_COL_NUM, TH_ROW } from "./ui";
 
 const SUPPRESSED: ProtectedCount = { kind: "suppressed" };
@@ -33,9 +34,10 @@ export function ImportedBarrierReport({ summary, evaluationDate }: { summary: Pr
           {t("import.barriers.section_heading")}
         </h2>
         <p className="text-sm">{renderLine(t, barrierTotalsLine(summary, evaluationDate))}</p>
-        <p className="text-sm">{renderLine(t, reachableNowTotalLine(summary))}</p>
+        <p className="text-sm">{renderLine(t, reachableNowTotalLine(summary, t("import.protected.too_few")))}</p>
         <p className="text-sm font-medium">{renderLine(t, protectedRuleLine(summary.min_group_size))}</p>
         {summary.all_suppressed && <p className="text-sm font-semibold">{renderLine(t, allSuppressedLine(summary.min_group_size))}</p>}
+        <p className="text-sm">{renderLine(t, perQueryLine())}</p>
         {summary.short_caveats.length > 0 && (
           <ul className="list-disc space-y-1 rounded border border-amber-600 bg-amber-50 py-2 pl-6 pr-2 text-sm text-amber-950">
             {summary.short_caveats.map((c) => (

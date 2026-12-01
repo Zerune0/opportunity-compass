@@ -52,15 +52,20 @@ function tableRows(html: string): { header: string; cells: string[] }[] {
   return out;
 }
 
+/**
+ * n 名学生的场景（fullSettings）。名单不到 10 人时不设年级范围：年级范围排除了一些人、只留下不到 10 名学生时，
+ * 这次查询不给任何结果（programScopeProblems）。
+ */
 function scenarioFor(n: number) {
   const record = recordOf(n);
-  const r = resolveSettings(fullSettings(), record.rows, EVAL_DATE, []);
+  const settings = fullSettings();
+  const r = resolveSettings(n < 10 ? { ...settings, program: { ...settings.program, gradeMin: '', gradeMax: '' } } : settings, record.rows, EVAL_DATE, []);
   if (r.scenario === null) throw new Error('settings did not resolve');
   return r.scenario;
 }
 
 describe('障碍汇总（导入的名单）', () => {
-  it('8 名学生：表格里一个数字都没有（包括「现在可达」）；总数行照常有数字；一句话说明为什么', () => {
+  it('8 名学生：表格里一个数字都没有（包括「现在可达」）；总数行只有名单的大小；一句话说明为什么', () => {
     const summary = summarizeImportedBarriers(scenarioFor(8));
     expect(summary.all_suppressed).toBe(true);
     const html = renderToStaticMarkup(createElement(ImportedBarrierReport, { summary, evaluationDate: EVAL_DATE }));
@@ -79,9 +84,10 @@ describe('障碍汇总（导入的名单）', () => {
     // 规则只说一次。
     const rule = formatImportMessage('import.protected.rule', { min: 10 });
     expect(text.split(rule).length - 1).toBe(1);
-    // 整份名单的总数照常显示（在总数行，不在表格里）。
+    // 名单的大小照常显示（在总数行，不在表格里）；现在可达的对数是名单级总数，8 人的名单也不显示。
     expect(text).toContain(formatImportMessage('import.barriers.totals', { students: 8, opportunities: 1, pairs: 8, date: EVAL_DATE }));
-    expect(text).toContain(formatImportMessage('import.barriers.reachable_now_total', { count: summary.R0_count }));
+    expect(summary.R0_count).toEqual({ kind: 'suppressed' });
+    expect(text).toContain(formatImportMessage('import.barriers.reachable_now_total', { count: TOO_FEW }));
     // 表格：每张都有表题，表头格子都有 scope。
     expect((html.match(/<table/g) ?? []).length).toBe((html.match(/<caption/g) ?? []).length);
     const ths = html.match(/<th(?:\s[^>]*)?>/g) ?? [];
@@ -91,11 +97,12 @@ describe('障碍汇总（导入的名单）', () => {
     expect(html).not.toMatch(/Sample data|sample student|sample scenario/i);
   });
 
-  it('总数行的「现在可达」与 What-if 的「Reachable before」是同一个数', () => {
+  it('总数行的「现在可达」与 What-if 的「Reachable before」是同一格（同一个结论）', () => {
     const scenario = scenarioFor(30);
     const summary = summarizeImportedBarriers(scenario);
     const view = runImportedWhatIf(scenario, defaultWhatIfInput(scenario));
-    expect(summary.R0_count).toBe(view.R0_count);
+    expect(summary.R0_count).toEqual(view.R0_count);
+    expect(summary.summary.reachable_now).toEqual(view.R0_count);
   });
 
   it('30 名学生：能显示的格子显示确切数字（每格一个数），与 lib 的结果一致；不显示的仍是固定文字', () => {
@@ -121,18 +128,40 @@ describe('What-if（导入的名单）', () => {
   const results = renderToStaticMarkup(createElement(ImportedResults, { view, names }));
   const reference = renderToStaticMarkup(createElement(ImportedReference, { view, baselines }));
 
-  it('方案总数原样显示：状态、G / L / N、方案前后可达、成本、每项措施服务的人数', () => {
+  it('方案总数按 lib 的结论显示：状态、G / L / N、方案前后可达、成本、每项措施服务的人数（不显示的写「Too few to show」）', () => {
     const text = textOf(results);
+    const shown = (c: { kind: 'exact'; count: number } | { kind: 'suppressed' } | null) => (c === null ? '—' : c.kind === 'exact' ? String(c.count) : TOO_FEW);
     expect(text).toContain(formatImportMessage('import.whatif.status', { status: view.status_label, code: view.status }));
-    expect(text).toContain(`${formatImportMessage('import.whatif.r0')} ${view.R0_count}`);
-    expect(text).toContain(`${formatImportMessage('import.whatif.r1')} ${view.R1_count}`);
-    expect(text).toContain(`${formatImportMessage('import.whatif.g')} ${view.G}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.r0')} ${shown(view.R0_count)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.r1')} ${shown(view.R1_count)}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.g')} ${shown(view.G)}`);
     expect(view.selected.length).toBeGreaterThan(0);
-    for (const s of view.selected) expect(text).toContain(`students served ${s.students_served};`);
+    for (const s of view.selected) expect(text).toContain(`students served ${shown(s.students_served)};`);
+    expect(text).toContain(formatImportMessage('import.protected.per_query'));
     expect(text).toContain(formatImportMessage('import.whatif.verification_passed'));
     // 求解状态播报给读屏软件；结果标题可以接收焦点（算完后焦点移到这里）。
     expect(results).toMatch(/aria-live="polite"/);
     expect(results).toMatch(new RegExp(`<h2 id="${RESULTS_HEADING_ID}" tabindex="-1"`));
+  });
+
+  it('达到搜索上限时醒目地说「搜索提前停止，不是证明过的最好方案」；用了贪心方案、规模超过测试范围时各补一句', () => {
+    const plain = textOf(results);
+    expect(plain).not.toContain(formatImportMessage('import.whatif.search_limit'));
+    const stopped: ImportedWhatIfView = {
+      ...view,
+      status: 'SEARCH_LIMIT_REACHED',
+      status_label: 'Search limit reached',
+      search: { limit_reached: true, greedy_used: true },
+      size_warning: { pairs: 42000, tested_pairs: 40000 },
+    };
+    const html = renderToStaticMarkup(createElement(ImportedResults, { view: stopped, names }));
+    const text = textOf(html);
+    expect(text).toContain(formatImportMessage('import.whatif.search_limit'));
+    expect(text).toContain('This is the best plan it found, not a proven best plan.');
+    expect(text).toContain(formatImportMessage('import.whatif.search_limit_greedy'));
+    expect(text).toContain(formatImportMessage('import.whatif.size_warning', { pairs: 42000, tested: 40000 }));
+    // 在状态框里（醒目），用粗体。
+    expect(html).toMatch(/<p class="mt-2 font-semibold">The search stopped early/);
   });
 
   it('复核各项只有名称与是否通过（没有 detail 句子）', () => {
@@ -143,7 +172,7 @@ describe('What-if（导入的名单）', () => {
   it('「仍未覆盖」：总对数照常；没有可达机会的学生数受保护；每个原因只有一个数（对数），没有学生数一列', () => {
     const text = textOf(results);
     const u = view.uncovered!;
-    expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_pairs_label')} ${u.pairs}`);
+    expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_pairs_label')} ${u.pairs.kind === 'exact' ? u.pairs.count : TOO_FEW}`);
     const none = u.students_with_none_reachable;
     expect(text).toContain(`${formatImportMessage('import.whatif.uncovered_none_label')} ${none.kind === 'exact' ? none.count : TOO_FEW}`);
     const rows = tableRows(results);
@@ -219,7 +248,8 @@ describe('What-if（导入的名单）', () => {
     const b = runImportedBaselines(s, defaultWhatIfInput(s));
     if (b.status !== 'ok') throw new Error(b.status);
     const v = runImportedWhatIf(s, defaultWhatIfInput(s));
-    expect([v.R0_count, v.R1_count]).toEqual([27, 32]);
+    // 现在可达 27（其余 23 人）照常；方案后 32 不显示（32 − 27 就是借到笔记本的 5 人）。
+    expect([v.R0_count, v.R1_count, v.G]).toEqual([{ kind: 'exact', count: 27 }, { kind: 'suppressed' }, { kind: 'suppressed' }]);
     const text = textOf(renderToStaticMarkup(createElement(ImportedReference, { view: v, baselines: b })));
     expect(text).not.toMatch(/\b47\b/);
   });
@@ -242,14 +272,16 @@ describe('What-if（导入的名单）', () => {
     expect(notAvailable).not.toContain(formatImportMessage('import.whatif.baselines_heading'));
   });
 
-  it('8 名学生：方案总数照常；「仍未覆盖」的每个原因都不显示数字', () => {
+  it('8 名学生：方案总数与「仍未覆盖」的每个原因都不显示数字', () => {
     const small = scenarioFor(8);
     const v = runImportedWhatIf(small, defaultWhatIfInput(small));
     const html = renderToStaticMarkup(createElement(ImportedResults, { view: v, names }));
     for (const r of v.uncovered!.reasons) expect(r.pairs.kind).toBe('suppressed');
     const labels = new Set(v.uncovered!.reasons.map((r) => kindLabel(r.kind)));
     for (const row of tableRows(html).filter((x) => labels.has(x.header))) expect(row.cells).toEqual([TOO_FEW]);
-    expect(textOf(html)).toContain(`${formatImportMessage('import.whatif.r0')} ${v.R0_count}`);
+    expect(v.R0_count).toEqual({ kind: 'suppressed' });
+    for (const label of ['import.whatif.r0', 'import.whatif.r1'] as const) expect(textOf(html)).toContain(`${formatImportMessage(label)} ${TOO_FEW}`);
+    expect(textOf(html)).toContain(formatImportMessage('import.protected.all_suppressed', { min: 10 }));
   });
 });
 

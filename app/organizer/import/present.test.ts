@@ -548,14 +548,14 @@ describe('导入成功：只有汇总，计数经小组人数保护', () => {
     expect(counts).toMatchObject({ grade: 0, country: 10, state: null });
   });
 
-  it(`少于 ${MIN_GROUP_SIZE} 人：整张留空数表不显示（一句话说明）；另一句如实说报告的表格里没有数字、但全名单的总数照常显示`, () => {
+  it(`少于 ${MIN_GROUP_SIZE} 人：整张留空数表不显示（一句话说明）；另一句如实说报告的表格与总数里都没有数字、只显示名单的大小`, () => {
     const view = presentResult(importRoster('grade\n9\n10\n\n'));
     if (view.kind !== 'ok') throw new Error('expected ok');
     expect(view.blankCells.kind).toBe('hidden');
     if (view.blankCells.kind !== 'hidden') return;
     expect(render(view.blankCells.reason)).toBe('Counts of empty cells are not shown, because the list has fewer than 10 students.');
     expect(view.smallList && render(view.smallList)).toBe(
-      'This list has fewer than 10 students. In the reports, no table cell shows a number for it. The reports still show totals for the whole list, and with so few students those totals are about just a few people.',
+      'This list has fewer than 10 students. In the reports, no table cell and no total shows a number for it. Only the size of the list is shown.',
     );
     expect(view.notices.map(render)).toEqual([
       'Students in the list: 2',

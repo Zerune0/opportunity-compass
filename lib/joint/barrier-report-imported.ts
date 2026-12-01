@@ -24,12 +24,12 @@
  *      + 设备没填 + 余数。
  *   6. 组队要求、材料负担：全部对 = 各行之和；每行 = 其中 eligible + 余数；eligible 行的对 = 各行 eligible 之和。
  *   7. 已有支持化解过障碍的对：全部对 = 它 + 余数。
- *   全部对数、学生数、机会数是整份名单的总数，照常显示。
- *   「现在可达」（summary.reachable_now）在表里是普通的受保护格子（背后的学生 1–9 人就不显示，也参与互补抑制；
- *   8 人的名单不显示）。全名单「现在可达的对数」另外放在总数字段 R0_count 里——它与 What-if 的 R0_count 是同一个数
- *   （What-if 的 R0 是对数，director 规定照常显示），所以在互补抑制里它被当作已知（加一条 R0_count = reachable_now），
- *   其余格子不会借它被算出来。现在可达的**学生数**不输出（否则与 R0 对数相减就露出「在两个机会上都可达」的小群体）。
- *   What-if 的「仍未覆盖」各原因与本表的格子一起保护（./whatif-imported 的 protectUncovered 用 protectBarrierCells）。
+ *   全部对数、学生数、机会数是整份名单的大小，照常显示。
+ *   「现在可达」（summary.reachable_now）与全名单「现在可达的对数」R0_count 是**同一格**（同一个结论）：名单级的总数也按
+ *   小组规则保护（C2 评审）——它背后的学生与其余学生（全部对 − 现在可达的对，余数）都要 0 或不少于 MIN_GROUP_SIZE，
+ *   否则两处都不显示（加一条「全部对 = 现在可达 + 余数」）。以前 R0_count 总是显示，3 / 50 名学生可达时它就是 3。
+ *   现在可达的**学生数**不输出（否则与 R0 对数相减就露出「在两个机会上都可达」的小群体）。
+ *   What-if 的总数与「仍未覆盖」各原因在本表之上再保护一层（./whatif-imported 的 protectTotals 用 protectBarrierCells）。
  * - 表的形状固定：障碍表与资格明细的 other 行总是列出（不显示时看不出有没有），其余行与 summarizeBarriers 相同。
  * - 说明文字：去掉「Sample data…」两句（导入的不是示例数据），其余固定文字原样保留；页面另写「导入的名单」与
  *   「少于 10 名学生的组不显示数字」（min_group_size）。
@@ -187,10 +187,10 @@ export interface ProtectedBarrierSummary {
   student_count: number;
   opportunity_count: number;
   /**
-   * 全名单现在可达的（学生, 机会）**对数**，与 What-if 的 R0_count 是同一个数（只有一个机会时也就是可达的学生数）。
-   * 表里的 summary.reachable_now 是同一批对，但按小组规则保护（可能不显示）。
+   * 全名单现在可达的（学生, 机会）**对数**，与 What-if 的 R0_count 是同一格（只有一个机会时也就是可达的学生数）。
+   * 与表里的 summary.reachable_now 是同一个受保护的格子：背后的学生或其余学生是 1–9 人时不显示。
    */
-  R0_count: number;
+  R0_count: ProtectedPairCount;
   short_caveats: ShortCaveat[];
   /** 按 OVERALL_ELIGIBILITY_ORDER 的顺序。 */
   eligibility: ProtectedEligibilityRow[];
@@ -227,7 +227,7 @@ const isSampleCaveat = (text: string) => text.startsWith('Sample data');
 
 /**
  * 障碍汇总的保护表与结论（内部；./whatif-imported 用它让两份报告对同一格的结论一致）。页面不要直接用。
- * cells 含全部对（'fixed'）、现在可达（'fixed'，= What-if 的 R0）、各格子（'cell'）与余数（'hidden'）。
+ * cells 含全部对（'fixed'）、各格子（'cell'，含现在可达 = What-if 的 R0）与余数（'hidden'）。
  */
 export interface BarrierProtection {
   summary: BarrierSummary;
@@ -241,8 +241,8 @@ export interface BarrierProtection {
 
 /** 全部对（固定显示）的格子 id。 */
 export const BARRIER_ALL_PAIRS_CELL = ALL_PAIRS;
-/** 公开的「现在可达的对数」（= What-if 的 R0_count）的格子 id。 */
-export const BARRIER_R0_CELL = 'R0_count';
+/** 「现在可达的对数」（= 总数行的 R0_count = What-if 的 R0_count）的格子 id。 */
+export const BARRIER_R0_CELL = BARRIER_CELL.summary('reachable_now');
 
 /**
  * 导入名单的障碍汇总（规则见文件头）。scenarioOrigin(scenario) 不是 'imported' 时抛错（示例场景用 summarizeBarriers）。
@@ -291,11 +291,6 @@ export function protectBarrierCells(scenario: Scenario, deps: SummarizeBarriersD
     return id;
   };
   protectionCells.set(ALL_PAIRS, { id: ALL_PAIRS, role: 'fixed', students: studentsOf(all) });
-  // 「现在可达」在表里是普通格子；但同一批对的对数（R0_count）在总数行与 What-if 上公开显示，
-  // 所以加一个公开的总数格与一条「R0 = 现在可达」，让互补抑制把它算作已知。
-  const reachableNow = BARRIER_CELL.summary('reachable_now');
-  protectionCells.set(BARRIER_R0_CELL, { id: BARRIER_R0_CELL, role: 'fixed', students: studentsOf(pairsOf(reachableNow)) });
-  relations.push({ total: BARRIER_R0_CELL, parts: [shown(reachableNow)] });
   /** 余数 total − parts（从不显示）；返回它的 id。 */
   const rest = (name: string, totalId: string, partIds: readonly string[]): string => {
     const id = `rest:${name}`;
@@ -335,6 +330,8 @@ export function protectBarrierCells(scenario: Scenario, deps: SummarizeBarriersD
   relate(notReachable, [E('not_eligible', 'pairs'), E('eligible', 'with_unresolved_barrier'), E('unknown', 'with_unresolved_barrier')]);
   for (const c of MISSING_INFO_CATEGORIES) relateWithRest(`missing.${c}`, S('reachability_unknown'), [shown(BARRIER_CELL.missing(c))]);
   relateWithRest('resolved_by_existing', ALL_PAIRS, [S('with_barrier_resolved_by_existing_support')]);
+  // 名单级的总数「现在可达」（= R0_count）：它的补集（全部对 − 现在可达）也不能是小组。
+  relateWithRest('reachable_now.complement', ALL_PAIRS, [S('reachable_now')]);
 
   // 3. 资格明细。
   for (const t of DETAIL_KEYS) {
@@ -391,7 +388,7 @@ function assembleSummary(summary: BarrierSummary, out: (id: string) => Protected
     pair_count: summary.pair_count,
     student_count: summary.student_count,
     opportunity_count: summary.opportunity_count,
-    R0_count: summary.summary.reachable_now,
+    R0_count: out(BARRIER_CELL.summary('reachable_now')),
     short_caveats: SHORT_CAVEATS.filter((c) => !isSampleCaveat(c)),
     eligibility: OVERALL_ELIGIBILITY_ORDER.map((status) => ({
       status,

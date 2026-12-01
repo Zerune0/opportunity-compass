@@ -12,7 +12,7 @@
  * resolveSettings：草稿 + 名单 + 评估日期 + 目录机会 → buildOrganizerProgram + buildImportedScenario 的问题或场景。
  */
 import { useSyncExternalStore } from "react";
-import { buildOrganizerProgram, organizerProgramId, type OrganizerProgramFormat, type OrganizerProgramInput, type ProgramProblem } from "@/lib/joint/organizer-program";
+import { buildOrganizerProgram, organizerProgramId, programScopeProblems, type OrganizerProgramFormat, type OrganizerProgramInput, type ProgramProblem } from "@/lib/joint/organizer-program";
 import { buildImportedScenario, measureId, type MeasureProblem, type OrganizerMeasureInput, type ScenarioProblem } from "@/lib/organizer-import";
 import type { DeviceType, Opportunity, OrganizerImportRow, Scenario, SupportType } from "@/lib/types";
 import { DEVICE_TYPES } from "@/lib/validation";
@@ -280,12 +280,15 @@ export function resolveSettings(
     scenarioProblems = scenarioProblems.filter((p) => p.code !== "no_opportunities");
     measureProblems = measureProblems.filter((p) => !(p.code === "opportunity_unknown" && p.params.opportunity_id === PROGRAM_ID));
   }
+  const okScenario = built.status === "ok" && !programInvalid ? built.scenario : null;
+  // 自己的项目只留下不到 10 名学生时，这次不给任何结果（每次改设置都是一次新的查询，见 lib 的 programScopeProblems）。
+  const scopeProblems = okScenario === null ? [] : programScopeProblems(okScenario);
   return {
     intended,
-    programProblems: program?.status === "invalid" ? program.problems : [],
+    programProblems: [...(program?.status === "invalid" ? program.problems : []), ...scopeProblems],
     scenarioProblems,
     measureProblems,
-    scenario: built.status === "ok" && !programInvalid ? built.scenario : null,
+    scenario: scopeProblems.length > 0 ? null : okScenario,
   };
 }
 

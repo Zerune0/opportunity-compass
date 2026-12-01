@@ -1,8 +1,11 @@
 /**
  * 导入名单上的 What-if 第 2、3 步：只接受 lib/joint/whatif-imported 的 ImportedWhatIfView 与 ImportedBaselinesResult
  * （受保护的视图类型），不接受示例场景的 WhatIfView，也不 import 未保护的 computeWhatIf / tallyBarriers。
- * - 整份名单的方案总数原样显示：方案前后可达、新增 G、失去 L、净值 N、成本与余额、每项措施服务的人数与名额占用、
- *   求解状态（含 SEARCH_LIMIT_REACHED）、独立复核是否通过与各项检查的名称、「仍未覆盖」的总对数、基线对比各行。
+ * - 名单级的方案总数（方案前后可达、新增 G、失去 L、净值 N、每项措施服务的人数与名额占用、会带出人数的金额、
+ *   「仍未覆盖」的总对数、基线对比各行）也是受保护的：不显示时写「Too few to show」（lib 已决定，页面只照着显示）。
+ *   求解状态、独立复核是否通过与各项检查的名称照常显示。达到搜索上限（SEARCH_LIMIT_REACHED）时在状态框里醒目地说
+ *   「搜索提前停止，这是找到的最好方案，没有证明最优」；显示的是贪心方案时再补一句；规模超过测试过的范围时提醒一句。
+ * - 说一次「每次改第 1 步的设置都是一次新的查询」。
  * - 受保护的格子经 ./ui 的 ProtectedCountText：「仍未覆盖」每个原因一个数（对数），以及「方案后没有任何可达机会的
  *   学生数」；不显示时是固定文字「Too few to show」，旁边一句说明规则（min_group_size）。没有按原因的学生数。
  * - 假设、求解器说明、基线说明里导入名单专用的部分是 lib 的说明代码（assumption_codes、solver_note_codes、
@@ -26,6 +29,7 @@ import {
   baselinesWithheldLine,
   budgetLine,
   capacityLines,
+  allSuppressedLine,
   checkLine,
   checksSummaryLine,
   coordinationLine,
@@ -33,17 +37,19 @@ import {
   liveLine,
   modeLine,
   noteLine,
-  num,
+  perQueryLine,
+  pnum,
   protectedRuleLine,
+  psigned,
+  pusd,
   repairedNetLine,
   repairedTitleLine,
   repairedValuesLine,
   selectedLine,
-  signed,
+  sizeWarningLine,
   statusLine,
   uncoveredCauseLine,
   uncoveredKindKey,
-  usd,
   withheldLine,
 } from "./present";
 import { CAPTION_CLASS, Computing, HEAD_ROW_CLASS, ProtectedCountText, ROW_CLASS, ScrollRegion, TD_NUM, TH_COL, TH_COL_NUM, TH_ROW } from "./ui";
@@ -71,7 +77,9 @@ function BigNumber({ label, value, hint }: { label: string; value: string; hint:
 /** 第 2 步：结果。names = 措施 id → 名称（主办方写的名称原样，或「Support measure N: 类型」）。 */
 export function ImportedResults({ view, names }: { view: ImportedWhatIfView; names: Readonly<Record<string, string>> }) {
   const t = useImportText();
-  const cost = costLine(view);
+  const tooFew = t("import.protected.too_few");
+  const cost = costLine(view, tooFew);
+  const sizeWarning = sizeWarningLine(view);
   return (
     <section aria-labelledby={RESULTS_HEADING_ID} className="min-w-0 space-y-5">
       <h2 id={RESULTS_HEADING_ID} tabIndex={-1} className="text-lg font-semibold">
@@ -81,12 +89,15 @@ export function ImportedResults({ view, names }: { view: ImportedWhatIfView; nam
 
       {/* 读屏播报只放「求解状态 + 三个数」这一小段。 */}
       <p aria-live="polite" aria-atomic="true" className="sr-only">
-        {renderLine(t, liveLine(view))}
+        {renderLine(t, liveLine(view, tooFew))}
       </p>
 
       <div className={"rounded border-2 p-3 " + STATUS_STYLE[view.status]}>
         <p className="font-semibold">{renderLine(t, statusLine(view))}</p>
         <p className="mt-1 text-sm">{view.status_explanation}</p>
+        {view.search.limit_reached && <p className="mt-2 font-semibold">{t("import.whatif.search_limit")}</p>}
+        {view.search.greedy_used && <p className="mt-1 text-sm">{t("import.whatif.search_limit_greedy")}</p>}
+        {sizeWarning && <p className="mt-1 text-sm">{renderLine(t, sizeWarning)}</p>}
         {view.status === "UNSUPPORTED_INPUT" && (
           <ul className="mt-1 list-disc pl-5 text-sm">
             {view.solver_note_codes.map((n) => (
@@ -107,21 +118,24 @@ export function ImportedResults({ view, names }: { view: ImportedWhatIfView; nam
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <BigNumber label={t("import.whatif.g")} value={num(view.G)} hint={t("import.whatif.g_hint")} />
-        <BigNumber label={t("import.whatif.l")} value={num(view.L)} hint={t("import.whatif.l_hint")} />
-        <BigNumber label={t("import.whatif.n")} value={signed(view.N)} hint={t("import.whatif.n_hint")} />
+        <BigNumber label={t("import.whatif.g")} value={pnum(view.G, tooFew)} hint={t("import.whatif.g_hint")} />
+        <BigNumber label={t("import.whatif.l")} value={pnum(view.L, tooFew)} hint={t("import.whatif.l_hint")} />
+        <BigNumber label={t("import.whatif.n")} value={psigned(view.N, tooFew)} hint={t("import.whatif.n_hint")} />
       </div>
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-gray-700">{t("import.whatif.r0")}</dt>
-        <dd>{num(view.R0_count)}</dd>
+        <dd>{pnum(view.R0_count, tooFew)}</dd>
         <dt className="text-gray-700">{t("import.whatif.r1")}</dt>
-        <dd>{num(view.R1_count)}</dd>
+        <dd>{pnum(view.R1_count, tooFew)}</dd>
         <dt className="text-gray-700">{t("import.whatif.total_cost")}</dt>
         <dd>{cost === null ? t("import.whatif.not_evaluated") : renderLine(t, cost)}</dd>
         <dt className="text-gray-700">{t("import.whatif.budget")}</dt>
-        <dd>{renderLine(t, budgetLine(view))}</dd>
+        <dd>{renderLine(t, budgetLine(view, tooFew))}</dd>
       </dl>
+      <p className="text-xs text-gray-600">{renderLine(t, protectedRuleLine(view.min_group_size))}</p>
+      {view.all_suppressed && <p className="text-sm font-semibold">{renderLine(t, allSuppressedLine(view.min_group_size))}</p>}
+      <p className="text-xs text-gray-600">{renderLine(t, perQueryLine())}</p>
 
       {view.loss?.protect_note && (
         <div className="rounded border border-gray-300 p-3 text-sm">
@@ -138,7 +152,7 @@ export function ImportedResults({ view, names }: { view: ImportedWhatIfView; nam
           <ul className="mt-1 space-y-1 text-sm">
             {view.selected.map((s) => (
               <li key={s.id} className="break-words">
-                {renderLine(t, selectedLine(s, names))}
+                {renderLine(t, selectedLine(s, names, tooFew))}
               </li>
             ))}
           </ul>
@@ -146,7 +160,7 @@ export function ImportedResults({ view, names }: { view: ImportedWhatIfView; nam
         {view.capacity_usage.length > 0 && (
           <ul className="mt-2 space-y-0.5 text-sm text-gray-700">
             {view.capacity_usage.flatMap((c) =>
-              capacityLines(c, names).map((line, i) => (
+              capacityLines(c, names, tooFew).map((line, i) => (
                 <li key={`${c.id}-${i}`} className="break-words">
                   {renderLine(t, line)}
                 </li>
@@ -189,7 +203,9 @@ function Uncovered({ view }: { view: ImportedWhatIfView }) {
       <h3 className="font-semibold">{t("import.whatif.uncovered_heading")}</h3>
       <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
         <dt className="text-gray-700">{t("import.whatif.uncovered_pairs_label")}</dt>
-        <dd className="text-right tabular-nums">{u.pairs}</dd>
+        <dd className="text-right tabular-nums">
+          <ProtectedCountText cell={u.pairs} />
+        </dd>
         <dt className="text-gray-700">{t("import.whatif.uncovered_none_label")}</dt>
         <dd className="text-right tabular-nums">
           <ProtectedCountText cell={u.students_with_none_reachable} />
@@ -228,7 +244,6 @@ function Uncovered({ view }: { view: ImportedWhatIfView }) {
         </ul>
       )}
       <p className="text-xs text-gray-600">{t("import.whatif.uncovered_note")}</p>
-      <p className="text-xs text-gray-600">{renderLine(t, protectedRuleLine(view.min_group_size))}</p>
     </div>
   );
 }
@@ -288,6 +303,7 @@ export function ImportedReference({ view, baselines }: { view: ImportedWhatIfVie
 /** 一行：只有复核后的整份方案总数；没有各做法自己声称的对数（lib 的 ImportedBaselineRow 里本来就没有）。 */
 function BaselineRowView({ r }: { r: ImportedBaselineRow }) {
   const t = useImportText();
+  const tooFew = t("import.protected.too_few");
   return (
     <tr className={ROW_CLASS}>
       <th scope="row" className="whitespace-nowrap py-1 pr-3 text-left font-medium">
@@ -297,11 +313,11 @@ function BaselineRowView({ r }: { r: ImportedBaselineRow }) {
       <td className="py-1 pr-3">{t(r.executable ? "import.whatif.passed" : "import.whatif.failed")}</td>
       {r.verified ? (
         <>
-          <td className={TD_NUM}>{r.verified.R1_count}</td>
-          <td className={TD_NUM}>{r.verified.G}</td>
-          <td className={TD_NUM}>{r.verified.L}</td>
-          <td className={TD_NUM}>{signed(r.verified.N)}</td>
-          <td className={TD_NUM}>{usd(r.verified.total_usd)}</td>
+          <td className={TD_NUM}>{pnum(r.verified.R1_count, tooFew)}</td>
+          <td className={TD_NUM}>{pnum(r.verified.G, tooFew)}</td>
+          <td className={TD_NUM}>{pnum(r.verified.L, tooFew)}</td>
+          <td className={TD_NUM}>{psigned(r.verified.N, tooFew)}</td>
+          <td className={TD_NUM}>{pusd(r.verified.total_usd, tooFew)}</td>
         </>
       ) : (
         <td colSpan={5} className="py-1 pr-3 font-medium text-red-900">
@@ -315,10 +331,10 @@ function BaselineRowView({ r }: { r: ImportedBaselineRow }) {
       <td className="py-1 pr-3 tabular-nums">
         {r.repaired ? (
           <>
-            {renderLine(t, repairedNetLine(r.repaired.N))}{" "}
+            {renderLine(t, repairedNetLine(r.repaired.N, tooFew))}{" "}
             <DetailDialog label={t("import.whatif.details")} subject={r.label} title={renderLine(t, repairedTitleLine(r))}>
               <p>{t("import.whatif.repaired_intro")}</p>
-              <p>{renderLine(t, repairedValuesLine(r.repaired))}</p>
+              <p>{renderLine(t, repairedValuesLine(r.repaired, tooFew))}</p>
             </DetailDialog>
           </>
         ) : (

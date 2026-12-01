@@ -68,6 +68,7 @@ import type {
   Intervention,
   JointCost,
   JointOutcome,
+  JointResult,
   JointStatus,
   ResourceGrant,
   Scenario,
@@ -1228,6 +1229,8 @@ export interface WhatIfInternals {
   floors: FairnessFloor[];
   /** 「仍未覆盖」各原因背后的对（编号 = 学生下标 × 机会数 + 机会下标）；没有评估时为 null。 */
   uncovered: { pairsByKind: Map<WhatIfUncoveredReason['kind'], Set<number>>; uncoveredPairs: Set<number> } | null;
+  /** 求解结果（主方案的 R0 / R1 / 分配，给 ./whatif-imported 做名单级总数的保护）；输入有问题、没有求解时为 null。 */
+  result: JointResult | null;
 }
 
 /** What-if 的输入处理结果与求解选项（whatIfSetup 的返回；内部用）。 */
@@ -1301,12 +1304,14 @@ export function whatIfSetup(scenario: Scenario, input: WhatIfInput, availableFlo
  * **页面不要直接调用**：示例场景用 runWhatIf / runWhatIfWithPlan，导入的名单用 runImportedWhatIf。
  * 视图里的假设说明按 origin 选（导入的名单不说「示例」）；其余与示例场景同一套逻辑。
  * options.baselines === false 时不做基线对比（view.baselines 为 null）：导入的名单把基线对比拆到 runImportedBaselines。
+ * options.solve：代替 solveJoint 的求解函数（只给 ./whatif-imported 用：达到搜索上限时换成复核通过、更好的贪心方案）；
+ * 缺省 = solveJoint（示例场景永远走这条路，输出不变）。
  */
 export function computeWhatIf(
   scenario: Scenario,
   input: WhatIfInput,
   availableFloors: readonly FairnessFloor[] = [],
-  options: { baselines?: boolean } = {},
+  options: { baselines?: boolean; solve?: (scenario: Scenario, options: SolveOptions) => JointResult } = {},
 ): { view: WhatIfView; plan: WhatIfPlanDetail; internals: WhatIfInternals } {
   const imported = scenarioOrigin(scenario) === 'imported';
   const byId = new Map(scenario.interventions.map((iv) => [iv.id, iv]));
@@ -1432,12 +1437,12 @@ export function computeWhatIf(
         conditional_allocations: null,
         interventions: eff.interventions.map(copyIntervention),
       },
-      internals: { floors, uncovered: null },
+      internals: { floors, uncovered: null, result: null },
     };
   }
 
   // 2. 求解（选项来自 whatIfSetup）
-  const result = solveJoint(eff, opts);
+  const result = (options.solve ?? solveJoint)(eff, opts);
 
   // 3. 独立复核（主结果）
   const vOpts: VerifyOptions = { mode };
@@ -1569,6 +1574,7 @@ export function computeWhatIf(
     internals: {
       floors,
       uncovered: uncoveredDetail ? { pairsByKind: uncoveredDetail.pairsByKind, uncoveredPairs: uncoveredDetail.uncoveredPairs } : null,
+      result,
     },
   };
 }

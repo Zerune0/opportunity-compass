@@ -354,9 +354,20 @@ describe('runImportedBaselines：基线对比从 runImportedWhatIf 里拆出来'
     expect(raw.rows.find((r) => r.id === 'A_eligibility_only')!.claimed_reachable).toBe(47);
     const b = runImportedBaselines(one, defaultWhatIfInput(one));
     if (b.status !== 'ok') throw new Error(b.status);
-    // 复核后的数照常（整份方案的总数）：现在可达 27，借出 5 台笔记本后 32。
-    expect(b.baselines.rows.find((r) => r.id === 'A_eligibility_only')!.verified).toMatchObject({ R1_count: 27, G: 0 });
-    expect(b.baselines.rows.find((r) => r.id === 'joint')!.verified).toMatchObject({ R1_count: 32, G: 5 });
+    // 复核后的数也受保护：现在可达 27（其余 23 人）照常；借出 5 台笔记本后新增 5 个对是小组，G 不显示，
+    // R1 = 32 也不显示（27 已显示，32 − 27 就是那 5 人），成本 = 5 × $20 也不显示。
+    expect(b.baselines.rows.find((r) => r.id === 'A_eligibility_only')!.verified).toMatchObject({
+      R1_count: { kind: 'exact', count: 27 },
+      G: { kind: 'exact', count: 0 },
+    });
+    expect(b.baselines.rows.find((r) => r.id === 'joint')!.verified).toEqual({
+      R1_count: { kind: 'suppressed' },
+      G: { kind: 'suppressed' },
+      L: { kind: 'exact', count: 0 },
+      N: { kind: 'suppressed' },
+      total_usd: { kind: 'suppressed' },
+    });
+    expect(compareBaselines(one).rows.find((r) => r.id === 'joint')!.verified).toMatchObject({ R1_count: 32, G: 5 });
     // 视图里所有数字（除了协调的轮数与轮数上限）都不是 47 或 3；说明里也没有。
     const numbers: number[] = [];
     const collect = (v: unknown, key = ''): void => {
@@ -410,8 +421,9 @@ describe('验收 1：8 名学生的名单，任何分组格子都不显示数字
       expect(smallCountsIn(raw).length, '未保护的汇总里确实有小组人数').toBeGreaterThan(0);
       const b = summarizeImportedBarriers(s);
       expect(b.all_suppressed).toBe(true);
-      // 总数行：学生数、对数与「现在可达的对数」（= What-if 的 R0_count）照常显示——它们不是表格格子。
-      expect([b.student_count, b.pair_count, b.R0_count]).toEqual([8, 8 * s.opportunities.length, solveJoint(s).R0.length]);
+      // 总数行：名单的大小（学生数、对数）照常显示；「现在可达的对数」（= What-if 的 R0_count）是名单级总数，也不显示。
+      expect(solveJoint(s).R0.length, '未保护时现在可达是一个小组').toBeGreaterThan(0);
+      expect([b.student_count, b.pair_count, b.R0_count]).toEqual([8, 8 * s.opportunities.length, { kind: 'suppressed' }]);
       expect(b.summary.reachable_now).toEqual({ kind: 'suppressed' });
       const tables = groupedBarrierTables(b);
       const cells = cellsIn(tables);
@@ -445,8 +457,13 @@ describe('验收 1：8 名学生的名单，任何分组格子都不显示数字
         expect(JSON.stringify(raw)).toContain(`\\"${LOW_INCOME.id}\\"`);
         // INFEASIBLE 时求解器的说明与替代方案的说明提到了这个群体的人数，被拿掉了。
         if (v.status === 'INFEASIBLE') expect(v.withheld_text_count).toBeGreaterThan(0);
-        // 整份名单的方案总数照常显示。
-        expect([v.R0_count, v.R1_count, v.G, v.N, v.cost.total_usd]).toEqual([raw.R0_count, raw.R1_count, raw.G, raw.N, raw.cost.total_usd]);
+        // 名单级的方案总数也不显示（名单不到 10 人）；金额只有不带出人数时才显示。
+        const SUP = { kind: 'suppressed' };
+        expect([v.R0_count, v.R1_count, v.G, v.L, v.N, v.uncovered?.pairs]).toEqual([SUP, SUP, SUP, SUP, SUP, SUP]);
+        expect(v.selected.every((x) => x.students_served.kind === 'suppressed')).toBe(true);
+        const perStudentCost = raw.selected.some((x) => x.per_student_usd > 0);
+        expect(v.cost.total_usd).toEqual(perStudentCost ? SUP : { kind: 'exact', usd: raw.cost.total_usd });
+        expect(v.cost.fixed_usd).toBe(raw.cost.fixed_usd);
         // 底线只显示是否达到，与未保护的结论相同。
         expect(v.fairness.map((r) => r.satisfied)).toEqual(raw.fairness.map((r) => r.satisfied));
       });
@@ -503,34 +520,46 @@ describe('验收 2：50 名学生的名单，结果与同样输入的示例式�
       const v = runImportedWhatIf(imported, input, [LOW_INCOME]);
       const w = runWhatIf(sample, input, [LOW_INCOME]);
       expect(v.all_suppressed).toBe(false);
-      const totals = (x: ImportedWhatIfView | ReturnType<typeof runWhatIf>) => ({
-        status: x.status,
-        R0: x.R0_count,
-        R1: x.R1_count,
-        G: x.G,
-        L: x.L,
-        N: x.N,
-        cost: x.cost,
-        selected: x.selected,
-        capacity: x.capacity_usage,
-        verified: x.verification.passed,
-        checks: x.verification.checks.map((c) => [c.name, c.passed]),
-        uncovered_pairs: x.uncovered?.pairs,
-      });
-      expect(totals(v)).toEqual(totals(w));
+      // 名单级总数受保护：显示出来的与示例式视图相同；状态、复核、选中的措施与固定成本照常相同。
+      const same = (p: { kind: string; count?: number; usd?: number } | null, raw: number | null, what: string) => {
+        if (p !== null && p.kind === 'exact') expect(p.count ?? p.usd, what).toBe(raw);
+      };
+      expect([v.status, v.verification.passed, v.verification.checks.map((c) => [c.name, c.passed])]).toEqual([
+        w.status,
+        w.verification.passed,
+        w.verification.checks.map((c) => [c.name, c.passed]),
+      ]);
+      same(v.R0_count, w.R0_count, 'R0');
+      same(v.R1_count, w.R1_count, 'R1');
+      same(v.G, w.G, 'G');
+      same(v.L, w.L, 'L');
+      same(v.N, w.N, 'N');
+      same(v.uncovered!.pairs, w.uncovered!.pairs, 'uncovered');
+      same(v.cost.total_usd, w.cost.total_usd, 'total_usd');
+      expect(v.cost.fixed_usd).toBe(w.cost.fixed_usd);
+      expect(v.selected.map((x) => x.id)).toEqual(w.selected.map((x) => x.id));
+      v.selected.forEach((x, k) => same(x.students_served, w.selected[k].students_served, `served ${x.id}`));
+      expect(v.capacity_usage.map((c) => c.id)).toEqual(w.capacity_usage.map((c) => c.id));
       // 导入名单的 What-if 不含基线对比；单独算的 runImportedBaselines 与示例式场景的基线各行相同（同一份选项）。
       expect('baselines' in v).toBe(false);
       const b = runImportedBaselines(imported, input, [LOW_INCOME]);
       if (b.status !== 'ok') throw new Error(b.status);
       // 复核后的数相同；导入视图没有各做法自己声称的对数（claimed_reachable）。
-      const rowsOf = (rows: { id: string; executable: boolean; verified: unknown; soft_requirements_met: boolean | null }[]) =>
-        rows.map((r) => [r.id, r.executable, r.verified, r.soft_requirements_met]);
+      const rowsOf = (rows: { id: string; executable: boolean; soft_requirements_met: boolean | null }[]) =>
+        rows.map((r) => [r.id, r.executable, r.soft_requirements_met]);
       expect(rowsOf(b.baselines.rows)).toEqual(rowsOf(w.baselines!.rows));
+      b.baselines.rows.forEach((r, k) => {
+        const raw = w.baselines!.rows[k].verified;
+        if (r.verified === null || raw === null) return expect(r.verified === null).toBe(raw === null);
+        same(r.verified.R1_count, raw.R1_count, `${r.id} R1`);
+        same(r.verified.G, raw.G, `${r.id} G`);
+        same(r.verified.total_usd, raw.total_usd, `${r.id} cost`);
+      });
       expect(JSON.stringify(b)).not.toContain('claimed_reachable');
-      // 只有一个机会时，「没有任何可达机会的学生数」= 学生数 − R1，照常显示；多个机会时受保护。
+      // 只有一个机会时，「没有任何可达机会的学生数」与「仍未覆盖」同一批学生，结论相同；多个机会时另外受保护。
       const none = v.uncovered!.students_with_none_reachable;
-      if (imported.opportunities.length === 1) expect(none).toEqual({ kind: 'exact', count: w.uncovered!.students_with_none_reachable });
-      else if (none.kind === 'exact') expect(none.count).toBe(w.uncovered!.students_with_none_reachable);
+      if (imported.opportunities.length === 1) expect(none.kind).toBe(v.uncovered!.pairs.kind);
+      if (none.kind === 'exact') expect(none.count).toBe(w.uncovered!.students_with_none_reachable);
       // 显示出来的分组格子与示例式视图的数字一致。
       v.fairness.forEach((row, k) => {
         if (row.eligible_members.kind === 'exact') expect(row.eligible_members.count).toBe(w.fairness[k].eligible_members);
@@ -548,9 +577,9 @@ describe('验收 2：50 名学生的名单，结果与同样输入的示例式�
       for (const input of [defaultWhatIfInput(imported), { ...defaultWhatIfInput(imported), fairnessFloorIds: [LOW_INCOME.id] }]) {
         const v = runImportedWhatIf(imported, input, [LOW_INCOME]);
         const reason = (k: string) => v.uncovered!.reasons.find((r) => r.kind === k)!.pairs;
-        // 总数行的「现在可达的对数」= What-if 的 R0（同一个公开的数）；表里的「现在可达」照小组规则，显示时也是这个数。
-        expect(p.R0_count).toBe(v.R0_count);
-        if (p.summary.reachable_now.kind === 'exact') expect(p.summary.reachable_now.count).toBe(v.R0_count);
+        // 总数行的「现在可达的对数」、表里的「现在可达」与 What-if 的 R0 是同一格：结论与数字都相同。
+        expect(p.R0_count).toEqual(v.R0_count);
+        expect(p.summary.reachable_now).toEqual(v.R0_count);
         // 不符合资格的对永远不可达：「因资格仍未覆盖」= 障碍汇总的 not_eligible 行，结论相同。
         expect(reason('eligibility')).toEqual(p.eligibility.find((r) => r.status === 'not_eligible')!.pairs);
         // 空方案（INFEASIBLE）时方案后的障碍 = 方案前的障碍：各类障碍的结论也相同。
@@ -601,9 +630,8 @@ describe('障碍汇总：互补抑制', () => {
     expect(p.all_suppressed).toBe(false);
     expect(p.eligibility.map((r) => r.pairs.kind)).toEqual(['suppressed', 'suppressed', 'suppressed']);
     expect(p.summary.not_eligible.kind).toBe('suppressed');
-    // 「现在可达的对数」在总数行公开（= What-if 的 R0）；表里的「现在可达」是普通格子（其余 8 人合计是小组，它也不显示）；
-    // 「无法判断」（3 人）不显示。
-    expect(p.R0_count).toBe(22);
+    // 「现在可达」（= 总数行的 R0_count = What-if 的 R0）：其余 8 人合计是小组，所以两处都不显示；「无法判断」（3 人）不显示。
+    expect(p.R0_count).toEqual({ kind: 'suppressed' });
     expect(p.summary.reachable_now.kind).toBe('suppressed');
     expect(p.summary.reachability_unknown.kind).toBe('suppressed');
     expect(p.other_demands.team_requirement.find((r) => r.status === 'not_recorded')!.eligible_pairs.kind).toBe('suppressed');
@@ -797,7 +825,9 @@ describe('What-if：公平底线的比例与小群体', () => {
       ratio: { kind: 'suppressed' },
       max_coverable: { kind: 'suppressed' },
     });
-    expect(met.G).toBe(6);
+    // 新增的 6 个对正好是这 6 名学生：名单级的 G 也是小组，不显示（求解器照样帮了他们）。
+    expect(met.G).toEqual({ kind: 'suppressed' });
+    expect(computeWhatIf(s, input(s, strict), [LOW_INCOME]).view.G).toBe(6);
 
     // 预算 0：底线做不到 → INFEASIBLE（没有悄悄放松）；替代方案放松了底线；提到这个群体人数的说明都不给。
     const s0 = withOrganizerInputs(rows, { opportunities: [onlineProgram], measures: loan('unlimited'), budget_usd: 0 });

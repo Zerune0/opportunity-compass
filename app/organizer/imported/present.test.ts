@@ -185,6 +185,27 @@ describe('resolveSettings', () => {
     expect(r.measureProblems).toEqual([]);
   });
 
+  it('年级范围只留下不到 10 名学生（且排除了一些人）：不计算（scenario 为 null），问题显示在最低年级旁边，说明不给留下的人数', () => {
+    const narrow = { ...fullSettings(), program: { ...fullSettings().program, gradeMin: '12', gradeMax: '12' } };
+    const record = recordOf(30);
+    // 在范围内 = 不是「不符合资格」：12 年级，或年级没填（无法判断）。
+    const inScope = record.rows.filter((row) => row.grade === 12 || row.grade === null).length;
+    expect(inScope).toBeGreaterThan(0);
+    expect(inScope).toBeLessThan(10);
+    const r = resolveSettings(narrow, record.rows, EVAL_DATE, []);
+    expect(r.scenario).toBeNull();
+    expect(r.programProblems).toEqual([{ field: 'grade_min', code: 'too_few_in_scope', params: { min: 10 } }]);
+    const problems = settingsProblems(r);
+    expect(problems.map((p) => p.field)).toEqual(['program.grade_min']);
+    const text = formatImportMessage(problems[0].line.key, problems[0].line.values);
+    expect(text).toBe(
+      "Fewer than 10 students on your list fall within this program's grade range, so no results are shown for this setting. Widen the grade range, or leave it empty.",
+    );
+    expect(text).not.toContain(String(inScope));
+    // 放宽到 9–12 年级：照常计算。
+    expect(resolveSettings(fullSettings(), record.rows, EVAL_DATE, []).scenario).not.toBeNull();
+  });
+
   it('不要自己的项目、也没选目录机会：lib 报 no_opportunities', () => {
     const r = resolveSettings({ ...EMPTY_SETTINGS, useProgram: false, budget: '0' }, recordOf(3).rows, EVAL_DATE, []);
     expect(r.scenarioProblems.map((p) => p.code)).toEqual(['no_opportunities']);
@@ -331,18 +352,24 @@ describe('受保护的格子', () => {
     expect(shownCount({ kind: 'exact', count: 24 })).toEqual({ kind: 'number', text: '24' });
   });
 
-  it('隐私说明如实：少于 10 人的计数不显示、能相减算出它的也不显示、全名单总数照实显示（可能只涉及几个人）；不做过头的保证', () => {
+  it('隐私说明如实：少于 10 人的计数不显示（其余学生少于 10 人也一样）、能相减算出它的也不显示、名单级总数同样受保护；每次改设置是新的查询；不做过头的保证', () => {
     const rule = formatImportMessage('import.protected.rule', { min: 10 });
     expect(rule).toContain('A count that covers fewer than 10 students shows "Too few to show".');
+    expect(rule).toMatch(/leaves fewer than 10 other students/);
     expect(rule).toMatch(/subtracting/);
-    expect(rule).toMatch(/Totals for the whole list are shown as they are/);
-    expect(rule).toMatch(/just a few people/);
+    expect(rule).toMatch(/in a table or in the totals/);
+    expect(rule).toMatch(/Only the size of the list is always shown/);
+    const perQuery = formatImportMessage('import.protected.per_query');
+    expect(perQuery).toMatch(/new query/);
+    expect(perQuery).toMatch(/comparing two queries can still narrow down a small group/);
+    expect(perQuery).toMatch(/stays in your own browser and contains no names/);
     const texts = [
       rule,
       formatImportMessage('import.page.ok.small_list', { min: 10 }),
       formatImportMessage('import.whatif.aggregate'),
       formatImportMessage('import.barriers.aggregate'),
       formatImportMessage('import.protected.all_suppressed', { min: 10 }),
+      perQuery,
     ];
     for (const text of texts) {
       expect(text, text).not.toMatch(/never any individual|any number that would let|any group of fewer/i);

@@ -225,7 +225,7 @@ export const IMPORT_MESSAGES = {
   'import.page.ok.blank_hidden': 'Counts of empty cells are not shown, because the list has fewer than {min} students.',
   'import.page.ok.no_breakdown': 'Counts by answer, such as by grade or state, are not shown on this page.',
   'import.page.ok.small_list':
-    'This list has fewer than {min} students. In the reports, no table cell shows a number for it. The reports still show totals for the whole list, and with so few students those totals are about just a few people.',
+    'This list has fewer than {min} students. In the reports, no table cell and no total shows a number for it. Only the size of the list is shown.',
   'import.page.ok.missing_heading': 'What the list does not contain',
   'import.page.ok.missing.citizenship':
     'No citizenship or residency status. Requirements that depend on it will show as unknown for every student, not guessed.',
@@ -260,9 +260,11 @@ export const IMPORT_MESSAGES = {
   // ── C2：小组人数保护 ──
   'import.protected.too_few': 'Too few to show',
   'import.protected.rule':
-    'A count that covers fewer than {min} students shows "Too few to show". So does any other count in the same table that could be used to work it out by subtracting. Totals for the whole list are shown as they are. If the list is small, or only a few students are left over, a total can be about just a few people.',
+    'A count that covers fewer than {min} students shows "Too few to show". So does a count that leaves fewer than {min} other students on the list, and any other count, in a table or in the totals, that could be used to work a hidden count out by subtracting. Only the size of the list is always shown.',
   'import.protected.all_suppressed':
-    'This list has fewer than {min} students, so no cell in these tables shows a number. The totals for the whole list are still shown.',
+    'This list has fewer than {min} students, so no table cell and no total shows a number. Only the size of the list is shown.',
+  'import.protected.per_query':
+    'Each change to the step 1 settings is a new query. Numbers are protected within each query, but comparing two queries can still narrow down a small group. This list stays in your own browser and contains no names.',
   'import.report.computing': 'Computing…',
 
   // ── C2：第 1 步表单的通用文字 ──
@@ -375,6 +377,12 @@ export const IMPORT_MESSAGES = {
   'import.whatif.results_heading_note': '(they do not represent real-world impact)',
   'import.whatif.live': 'Solver status: {status}. Newly reachable: {g}. Lost: {l}. Net change: {n}.',
   'import.whatif.status': 'Solver status: {status} ({code})',
+  'import.whatif.search_limit':
+    'The search stopped early: it reached its limit before it could check every plan. This is the best plan it found, not a proven best plan.',
+  'import.whatif.search_limit_greedy':
+    'The plan shown comes from a simple rule (help the pairs that cost least first, within budget and places). It passed the same independent check, and it reaches more pairs than the search did before it stopped.',
+  'import.whatif.size_warning':
+    'This list and the opportunities you picked make {pairs} (student, opportunity) pairs. We have tested up to {tested}. The results may take long and may be further from the best plan.',
   'import.whatif.mode_line': 'Mode: {mode}.',
   'import.whatif.g': 'Newly reachable G',
   'import.whatif.g_hint': '(Student, opportunity) pairs that become reachable after the plan',
@@ -535,6 +543,8 @@ export const IMPORT_MESSAGES = {
   'import.problem.program.device_invalid': '"{value}" is not a device on the list.',
   'import.problem.program.grade_invalid': 'Enter a whole number from {min} to {max}, or leave it empty.',
   'import.problem.program.grade_range_reversed': 'The lowest grade is higher than the highest grade.',
+  'import.problem.program.too_few_in_scope':
+    'Fewer than {min} students on your list fall within this program\'s grade range, so no results are shown for this setting. Widen the grade range, or leave it empty.',
 
   // ── C2：lib 的问题代码（措施：lib/organizer-import 的 MEASURE_PROBLEM_CODES） ──
   'import.problem.measure.type_missing': 'Choose the type of support.',
