@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
+import { useOnline } from "@/components/rpg/use-online";
 import { ageBandFrom } from "@/lib/auth/age";
 import { accountActions } from "@/lib/auth/actions";
 import { MINOR_SENSITIVE_CONFIRM_LABEL, canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
@@ -214,6 +215,7 @@ async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensi
  * SMTP service with a template containing {{ .Token }} (docs/backend-setup.md).
  */
 function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
+  const online = useOnline();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
@@ -222,7 +224,7 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
   async function send(event: FormEvent) {
     event.preventDefault();
     const sb = getSupabase();
-    if (!sb) return;
+    if (!sb || !online) return;
     setBusy(true);
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/account` } });
     setBusy(false);
@@ -233,7 +235,7 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
   async function verify(event: FormEvent) {
     event.preventDefault();
     const sb = getSupabase();
-    if (!sb) return;
+    if (!sb || !online) return;
     setBusy(true);
     const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type: "email" });
     setBusy(false);
@@ -243,13 +245,14 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
   return (
     <QuestCard>
       <h2>Sign in or create an account</h2>
+      {!online && <p role="status">Sign-in needs an internet connection. Your data stays in this browser while offline.</p>}
       {!sent ? (
         <>
           <p>We email you a sign-in link. There is no password.</p>
           <form className="rpg-stack" onSubmit={send}>
             <label htmlFor="account-email">Email</label>
             <input id="account-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <RpgButton type="submit" disabled={busy}>Email me a sign-in link</RpgButton>
+            <RpgButton type="submit" disabled={busy || !online}>Email me a sign-in link</RpgButton>
           </form>
         </>
       ) : (
@@ -267,7 +270,7 @@ function SignIn({ onMessage }: { onMessage: (m: string) => void }) {
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
             />
-            <RpgButton type="submit" disabled={busy}>Sign in</RpgButton>
+            <RpgButton type="submit" disabled={busy || !online}>Sign in</RpgButton>
           </form>
           <span className="rpg-row">
             <RpgButton variant="secondary" disabled={busy} onClick={() => { setSent(false); setCode(""); }}>Send again or use a different email</RpgButton>
@@ -353,6 +356,7 @@ function ConsentUpdate({ accountId, onDone, onMessage }: { accountId: string; on
 }
 
 function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string; allowSensitive: boolean; onMessage: (m: string) => void }) {
+  const online = useOnline();
   const [bound, setBound] = useState(true);
   const [conflicts, setConflicts] = useState<{ key: SyncKey; revision: number | null }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -367,7 +371,7 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
 
   async function run() {
     const sb = getSupabase();
-    if (!sb) return;
+    if (!sb || !online) return;
     setBusy(true);
     try {
       const result = await syncAll(sb, accountId, allowSensitive);
@@ -381,6 +385,7 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
   }
 
   function link(mode: "merge" | "replace") {
+    if (!online) return;
     if (mode === "replace" && !window.confirm("Replace this browser's profile, Quest Journal, materials and saved items with the ones in your account? Export a backup first if you want to keep them.")) return;
     bindAccount(accountId, mode);
     setBound(true);
@@ -389,7 +394,7 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
 
   async function keep(key: SyncKey, revision: number | null, side: "device" | "cloud") {
     const sb = getSupabase();
-    if (!sb) return;
+    if (!sb || !online) return;
     try {
       const done = await resolveConflict(sb, accountId, key, side, allowSensitive, revision);
       if (!done) { onMessage(`${KEY_LABELS[key]} changed again on another device. Nothing was overwritten; sync again and choose.`); return; }
@@ -402,6 +407,7 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
   return (
     <QuestCard>
       <h2>Sync this browser</h2>
+      {!online && <p role="status">Sync needs an internet connection. You can keep using your data in this browser.</p>}
       {!bound ? (
         <>
           <p>This browser is not linked to this account yet. It holds:</p>
@@ -409,12 +415,12 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
           <p>Is this data yours? If someone else used this browser, do not copy it into your account.</p>
           {!allowSensitive && <p className="rpg-small rpg-muted">Your date of birth, status labels, transport note and route plans stay in this browser unless you turn on syncing for sensitive details below.</p>}
           <span className="rpg-row">
-            <RpgButton disabled={busy} onClick={() => link("merge")}>It&apos;s mine: copy it into my account</RpgButton>
-            <RpgButton variant="secondary" disabled={busy} onClick={() => link("replace")}>Use only my account&apos;s data here</RpgButton>
+            <RpgButton disabled={busy || !online} onClick={() => link("merge")}>It&apos;s mine: copy it into my account</RpgButton>
+            <RpgButton variant="secondary" disabled={busy || !online} onClick={() => link("replace")}>Use only my account&apos;s data here</RpgButton>
           </span>
         </>
       ) : (
-        <RpgButton disabled={busy} onClick={() => void run()}>Sync now</RpgButton>
+        <RpgButton disabled={busy || !online} onClick={() => void run()}>Sync now</RpgButton>
       )}
       {conflicts.length > 0 && (
         <ul className="rpg-list">
@@ -422,8 +428,8 @@ function SyncPanel({ accountId, allowSensitive, onMessage }: { accountId: string
             <li key={key} className="rpg-stack">
               <span><StatusTag tone="warning">Different in both places</StatusTag> {KEY_LABELS[key]}</span>
               <span className="rpg-row">
-                <RpgButton variant="secondary" onClick={() => void keep(key, revision, "device")}>Keep this browser&apos;s copy</RpgButton>
-                <RpgButton variant="secondary" onClick={() => void keep(key, revision, "cloud")}>Keep the account&apos;s copy</RpgButton>
+                <RpgButton variant="secondary" disabled={!online} onClick={() => void keep(key, revision, "device")}>Keep this browser&apos;s copy</RpgButton>
+                <RpgButton variant="secondary" disabled={!online} onClick={() => void keep(key, revision, "cloud")}>Keep the account&apos;s copy</RpgButton>
               </span>
             </li>
           ))}
