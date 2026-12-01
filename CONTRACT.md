@@ -846,7 +846,7 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 
 ### 自愿结果汇总（L6，`lib/outcomes/`）
 
-纯函数，不读写存储、不读时钟（`today` 由调用方传）。B5 的「我的结果」和「愿意匿名分享」开关用这些函数；云端提交等 L2 之后再接。
+纯函数，不读写存储、不读时钟（`today` 由调用方传）。B5 的「我的结果」和「愿意匿名分享」开关用这些函数；云端提交见下面「云端提交（L6 云端部分）」。
 
 ```ts
 summarizeOutcomes({ profile, entries, opportunities }): PersonalOutcomeSummary   // 只在本机显示，含机会 id，不得上传
@@ -864,6 +864,27 @@ entryReachedStage(entry, stage): boolean
 - **说明文字**：个人页用 `OUTCOME_PERSONAL_DISCLAIMER`（分开说自述和模拟的来源），主办方 / 汇总页用 `OUTCOME_AGGREGATE_DISCLAIMER`（不用「你」）。
 - **云端汇总（C6 / L2 接入时必须遵守）**：只按固定周期（例如自然月）汇总和返回，**不允许**任意子集筛选、自定义时间段或滚动窗口——否则两次查询相减就能还原出少于 10 人的组（差分攻击）。同一账号的重复提交由服务端去重，只保留最新一份；撤回同意后删除该账号的提交，不再计入。
 - 与 `OutcomeRecord` 的关系：`OutcomeRecord` 是「一个机会 × 一个阶段 × 精确日期」的一行，带 `opportunity_id`，不适合做匿名分享的形状，所以匿名汇总用 `lib/outcomes/` 自己的 `AnonymizedOutcomeSummary`；`OutcomeRecord` 暂时没有函数产出，等 L2 云端表结构确定时再定是否保留。
+
+#### 云端提交（L6 云端部分）
+
+表 `public.outcome_submissions`（`supabase/migrations/0003_outcome_submissions.sql`，在 0002 之后运行）：`account_id`、`period`（`YYYY-MM`）、`summary`（jsonb，就是 `AnonymizedOutcomeSummary`）、`submitted_at`（数据库填）；主键 `(account_id, period)`。函数在 `lib/outcomes/cloud.ts`（`index.ts` 保持纯函数、不引入 Supabase，所以**只从 `cloud.ts` 导入**）：
+
+```ts
+fetchShareOutcomesConsent(sb, accountId): Promise<boolean | null>     // 有未撤回的当前版本 share_outcomes 同意；读取失败 null
+giveShareOutcomesConsent(sb, accountId): Promise<boolean>             // 写同意（版本 SHARE_OUTCOMES_VERSION），已有当前版本则不重复写
+withdrawShareOutcomesConsent(sb, accountId): Promise<boolean>         // 撤回全部有效同意并删除提交；任何一步出错 false
+submitOutcomeSummary(sb, accountId, summary): Promise<{ ok: true } | { ok: false; reason: 'invalid' | 'no_consent' | 'error' }>
+fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: string }[] | null>  // 新的在前
+```
+
+- **必须有同意**：数据库触发器检查未撤回的 `share_outcomes` 同意（任何版本；检查时锁住这条同意，和同时进行的撤回不会交错），绕过界面直接调 API 也提交不了（返回 `no_consent`）。
+- **同意版本**：`SHARE_OUTCOMES_VERSION`（`lib/auth/legal.ts`）。客户端只把当前版本的同意算作同意：换版本后开关显示为关闭、重新询问，同意后新增一条当前版本的记录。旧版本下已提交的内容保留，直到学生撤回。
+- **形状由数据库再查一遍**（只查形状，不查计数真假）：顶层键必须正好是四个、`schema_version` = 1、`summary.period` = 行的 `period`；`stages` 的键正好是 `OUTCOME_STAGES`，每项正好是 `self_reported` / `simulated`；`categories` 正好是 `self_reported` / `simulated`，各自的键正好是 `OPPORTUNITY_CATEGORIES`；计数是 0–9999 的整数。**只收当前月份**（按 UTC 前后放宽 14 小时），过去和未来的月份都拒绝。SQL 里写死了阶段和类别清单，`lib/outcomes/migration.test.ts` 比对两边；改 `OUTCOME_STAGES` 或 `OPPORTUNITY_CATEGORIES` 时必须另写迁移更新 `outcome_submissions_guard`。`submitOutcomeSummary` 在本机先用 `isAnonymizedOutcomeSummary` 检查（`period` 为 `null` 也算不合法），不合法不发请求。上传的 `summary` 就是传入的对象，不加字段。
+- **每个账号每月一份**：同月重新提交覆盖成最新一份。
+- **撤回即删除**：`share_outcomes` 的撤回日期一填，数据库删除该账号全部提交（`withdrawShareOutcomesConsent` 再删一次作保险）。删除账号时一并删除。
+- **只有本人能读写**；主办方汇总是 C6 的事，以后只通过按固定自然月返回的服务端函数提供（见上一条），现在没有任何汇总接口。
+- **隐私政策**已写明这项分享（`app/legal/privacy`，`PRIVACY_VERSION` 改为 `2026-11-30-draft-3`）；政策里开关名写作「愿意匿名分享结果」/ "Share my results anonymously"，B5 的界面文字请保持一致。
+- **B5 接入流程**：已登录 → `fetchShareOutcomesConsent` 决定开关状态（`null` 显示「暂时无法读取」）→ 打开开关：用 `anonymizeOutcomeSummary(summary, { consent: true, today })` 生成对象并原样显示为预览 → 学生确认 → `giveShareOutcomesConsent`，成功后 `submitOutcomeSummary(同一个对象)`；`fetchMySubmissions` 显示「已分享 2026-11」→ 关闭开关：`withdrawShareOutcomesConsent`。未登录：开关不可用，旁边注明「登录后才能分享」；本机的「我的结果」照常可用。
 
 ## 变更记录
 
