@@ -68,5 +68,5 @@ export default function OrganizerPage() {
       catalogOpportunityIds: e.scenario.opportunities.filter((o) => findCatalogOpportunity(o.id) !== null).map((o) => o.id),
     }),
   );
-  return <><p><Link href="/organizer/import"><T id="import.entry.demo_link" /></Link></p><WhatIf entries={entries} /></>;
+  return <WhatIf entries={entries} />;
 }

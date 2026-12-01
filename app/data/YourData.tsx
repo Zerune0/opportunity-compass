@@ -15,6 +15,7 @@ import {
   type BackupSummary,
 } from "@/lib/backup";
 import { clearAll } from "@/lib/store";
+import { clearOfflineCaches, offlineQuestIds, syncSavedQuestCache } from "@/lib/pwa-cache";
 import { cloudConfigured } from "@/lib/auth/supabase";
 import Link from "next/link";
 
@@ -130,6 +131,8 @@ export function YourData() {
     if (!pending) return;
     if (!window.confirm(t("data.import.confirm"))) return;
     const result = applyBackup(pending.backup);
+    // The previous data's saved-quest pages leave the offline cache; the imported saved list is cached afresh.
+    void clearOfflineCaches().then(() => syncSavedQuestCache(offlineQuestIds()));
     refresh();
     resetFileInput();
     if (!result.ok) {
@@ -143,6 +146,7 @@ export function YourData() {
   function deleteAll() {
     if (!window.confirm(t("data.delete.confirm"))) return;
     clearAll();
+    void clearOfflineCaches();
     setPending(null);
     refresh();
     setDeleteMessage({ key: "data.delete.done" });

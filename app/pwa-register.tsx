@@ -2,21 +2,29 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/components/rpg/translation";
-import { loadSavedOpportunityIds } from "@/lib/store";
+import { usePathname } from "next/navigation";
+import { offlineQuestIds, serviceWorkerUrl, syncSavedQuestCache } from "@/lib/pwa-cache";
 
 export function PwaRegister() {
   const { t, locale } = useTranslation();
   const [offline, setOffline] = useState(false);
+  const pathname = usePathname();
+  // Unsaving happens inside pages; re-sync on every route change so an unsaved quest page leaves the offline cache.
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) void syncSavedQuestCache(offlineQuestIds());
+  }, [pathname]);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
     update();
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     if (!("serviceWorker" in navigator)) return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+    // Full page loads and reconnecting refresh the stored copies; other syncs only add or remove pages.
     const warmSavedDetails = () => {
-      void navigator.serviceWorker.ready.then((registration) => {
-        registration.active?.postMessage({ type: "PRECACHE_SAVED_QUESTS", ids: loadSavedOpportunityIds() });
-      });
+      void navigator.serviceWorker.ready.then(() => syncSavedQuestCache(offlineQuestIds(), { refresh: true }));
+    };
+    const syncWhenHidden = () => {
+      if (document.visibilityState === "hidden") void syncSavedQuestCache(offlineQuestIds());
     };
     const offlineNavigation = (event: MouseEvent) => {
       if (navigator.onLine || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -34,13 +42,17 @@ export function PwaRegister() {
     };
     window.addEventListener("pageshow", warmSavedDetails);
     window.addEventListener("online", warmSavedDetails);
+    document.addEventListener("visibilitychange", syncWhenHidden);
+    navigator.serviceWorker.addEventListener("controllerchange", warmSavedDetails);
     document.addEventListener("click", offlineNavigation, true);
-    void navigator.serviceWorker.register("/sw.js").then(warmSavedDetails).catch(() => {});
+    void navigator.serviceWorker.register(serviceWorkerUrl()).then(warmSavedDetails).catch(() => {});
     return () => {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
       window.removeEventListener("pageshow", warmSavedDetails);
       window.removeEventListener("online", warmSavedDetails);
+      document.removeEventListener("visibilitychange", syncWhenHidden);
+      navigator.serviceWorker.removeEventListener("controllerchange", warmSavedDetails);
       document.removeEventListener("click", offlineNavigation, true);
     };
   }, []);

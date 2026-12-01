@@ -6,3 +6,4 @@ export default function IntakePage() {
   if (process.env.NODE_ENV !== "development") notFound();
   return <IntakeForm existingIds={catalog.map(item => item.id)} />;
 }
+

@@ -12,6 +12,7 @@ import { canTurnOnSensitiveSync, isMinorBand } from "@/lib/auth/minors";
 import { downloadBackup } from "@/lib/backup";
 import { LEGAL_IS_DRAFT, PRIVACY_VERSION, TERMS_VERSION } from "@/lib/auth/legal";
 import { cloudConfigured, getSupabase } from "@/lib/auth/supabase";
+import { clearOfflineCaches } from "@/lib/pwa-cache";
 import { bindAccount, clearSyncedDataFromBrowser, isBoundTo, readLocalSides, resolveConflict, syncAll, unsyncedKeys } from "@/lib/sync/client";
 import { uploadSummary, type SyncKey } from "@/lib/sync/plan";
 import type { AgeBand } from "@/lib/types";
@@ -207,6 +208,8 @@ async function signOutAndClear(sb: SupabaseClient, accountId: string, allowSensi
     : t("account.sign_out_confirm");
   if (!window.confirm(question)) { onMessage(t("account.sign_out_cancelled")); return; }
   clearSyncedDataFromBrowser();
+  // Saved-quest pages kept for offline use go too (lib/pwa-cache.ts).
+  await clearOfflineCaches();
   await sb.auth.signOut();
 }
 

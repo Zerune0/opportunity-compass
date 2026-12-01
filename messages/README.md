@@ -18,7 +18,14 @@ Navigation labels and language picker; Adventure/Classic hints; dialog Close but
 
 Continuation on 2026-11-30 adds:
 
-- B2 PWA shell: an installable manifest, generated compass icons, service-worker registration, and offline status notice. Installation pre-caches the primary route shells and their referenced static assets; the worker also preloads public Quest details from the saved-ID list and stores details visited later. It never stores Passport, Journal, or Map responses, query strings or authorization requests. Offline links use a full navigation so the cached route shell can load and browser-held records can be read from local storage after hydration. Phone airplane-mode and Lighthouse checks are pending in `docs/b2-manual-checklist.md`.
+- B2 PWA shell: an installable manifest, generated compass icons, service-worker registration, and offline status notice. What the worker (`public/sw.js`) stores, in one cache per deploy:
+  - **Route shells only, no personal data**: the server HTML for `/`, `/quests`, `/map`, `/passport`, `/journal` and `/data`, plus the `/_next/static` files they reference. Student records live in localStorage and are filled in by the browser after load, so these shells contain no profile, Journal, route or snapshot data. Shells are refreshed network-first on each successful visit.
+  - `public/offline.html` (static, no external resources; English/Chinese/Spanish from the saved language choice). Any page that is not stored opens this page offline instead of the homepage; it links to the pages that do work offline.
+  - **Public Quest detail pages for saved opportunities only** (saved on the Quest Board or added to the Quest Journal). The page sends that ID list (`SYNC_SAVED_QUESTS`) on load, on route changes, when the tab is hidden and on reconnecting; the worker caches those pages and deletes every other Quest page, so unsaving (or removing from the Journal) removes it. Visited but unsaved Quest pages are not stored.
+  - Never stored: query-string URLs, any other page (`/account`, `/admin/*`, `/organizer`, `/connect`, …), client-navigation/RSC requests and requests with an Authorization header.
+  - "Delete everything" and restoring a backup on `/data`, and "Sign out and remove my data" on `/account`, call `clearOfflineCaches()` (`lib/pwa-cache.ts`): it deletes this site's caches and sends `CLEAR` to the worker, which deletes again and rebuilds only the empty shells.
+  - Versioning: the worker is registered as `/sw.js?v=<NEXT_PUBLIC_SW_VERSION>` (`next.config.ts`: Vercel deployment id, else commit SHA, else build time). Each deploy installs a new worker, and activation deletes every older cache, so old shells and static files do not linger.
+  - Offline links use a full navigation so the stored shell can load and browser-held records can be read from local storage after hydration. Phone airplane-mode and Lighthouse checks are pending in `docs/b2-manual-checklist.md`.
 - B3 Adventure Map: an SVG route graph with official, suggested, completed, start and destination nodes; dependency edges based on the route data; screen-reader node labels include type and dependencies; arrow-key/Home/End navigation; Enter/Space activation; keyboard-operable zoom controls with a horizontally scrollable map on narrow screens; visible focus; and reduced-motion handling.
 - B4 accessibility: recorded focus and diagram support plus a manual checklist. VoiceOver, 200% zoom, keyboard-only end-to-end, reduced-motion device checks, and two-quest print review remain pending in `docs/b4-manual-checklist.md`.
 - B5 Journal outcomes: a local-only, self-reported summary with explicit stage separation and an off-by-default sharing notice. Preview/consent/revoke and transmission are still waiting on the L6 contract and storage functions; the preview action remains disabled.
@@ -36,7 +43,7 @@ Continuation on 2026-11-30 adds:
 - The static inventory fell from 702 candidate sites in 38 files to 487 in 25 files. This excludes dynamic strings and does **not** establish complete translation coverage.
 - A-owned: Quest Board, quest details, upcoming About/Guide/intake pages.
 - Charles-owned: Organizer and Connect pages.
-- Lead-owned: homepage, Your data, root metadata/navigation accessible name, upcoming account/legal pages. Coordinate the minimal root-layout integration rather than changing those files in this branch.
+- Lead-owned: homepage, Your data, root metadata/navigation accessible name, upcoming account/legal pages. Coordinate the minimal root-layout integration with the lead.
 - Keep default demo mode per L1. L1 currently exposes a **build-time** demo flag: a browser toggle alone cannot safely change server-side catalog lookup. Agree a runtime-mode contract with the lead before adding such a toggle.
 - B5 needs the L6 functions, not just the new OutcomeRecord type; B6 needs reviewer authorization and RLS. Do not expose Reviewed as a student-editable option.
 

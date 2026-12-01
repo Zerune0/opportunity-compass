@@ -111,6 +111,8 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       details.open = true;
       details.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
     }
+    // Classic view: the table row has no details to open, so the row itself takes focus.
+    else card?.focus({ preventScroll: true });
     card?.scrollIntoView({ behavior: "instant", block: "center" });
   }
 
@@ -131,7 +133,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   }, [route?.id]);
   if (!opportunity) return context
     ? <MapStart hasProfile={Boolean(context.profile)} profileName={context.profile?.display_name} />
-    : <PixelLoader label="Loading profile…" />;
+    : <PixelLoader label={t("Loading profile…")} />;
   const passport = `/passport?opp=${encodeURIComponent(opportunity.id)}`;
 
   const alternatives = profile && context
@@ -155,7 +157,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
           <Link className="rpg-button rpg-button--secondary" href={`/quests/${encodeURIComponent(opportunity.id)}`}>{t("Details and Quest Journal")}</Link>
         </div>
       </header>
-      {!context && <PixelLoader label="Loading profile…" />}
+      {!context && <PixelLoader label={t("Loading profile…")} />}
       {context && !profile && (
         <QuestCard>
           <h2>{t("No profile loaded")}</h2>
@@ -279,7 +281,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                             return dependencies.length ? t("Depends on: {dependencies}", { dependencies: dependencies.join(", ") }) : t("No dependencies");
                           })()
                         : node.kind === "start" ? t("Current profile: {name}", { name: String(node.detail) }) : "";
-                      const accessibleLabel = [node.title, kindLabel, dependencyDescription, `${t("Step")} ${index + 1} ${t("of")} ${mapSteps.length}`].filter(Boolean).join(". ");
+                      const accessibleLabel = [node.title, kindLabel, dependencyDescription, t("Step {index} of {total}", { index: index + 1, total: mapSteps.length })].filter(Boolean).join(". ");
                       return <g key={node.id} ref={(element) => { mapNodeRefs.current[index] = element; }} className={`rpg-map-node rpg-map-node--${node.kind}`} transform={`translate(150 ${y})`} role="listitem" tabIndex={index === focusedNode ? 0 : -1} aria-label={accessibleLabel} aria-current={index === focusedNode ? "step" : undefined} onKeyDown={(event) => moveNode(event, index)} onClick={() => { setFocusedNode(index); if (interactive) { const step = node.detail as RouteStep; openMapStep(step.id); } }}>
                         <rect width="500" height="70" rx="12" />
                         <circle cx="32" cy="35" r="18" /><text x="32" y="40" textAnchor="middle">{index + 1}</text>
@@ -326,7 +328,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   {classic ? <table className="rpg-classic-table">
                     <caption>{t("Preparation checklist")}</caption>
                     <thead><tr><th scope="col">{t("Step")}</th>{["Why this step", "Time and cost", "Evidence you can record", "Official requirement?", "Dependency"].map((label) => <th key={label} scope="col">{ui(label)}</th>)}</tr></thead>
-                    <tbody>{steps.map((item) => <tr key={item.step.id}>
+                    <tbody>{steps.map((item) => <tr key={item.step.id} id={`route-step-${item.step.id}`} tabIndex={-1}>
                       <th scope="row">{stepTitle(item.step)}{competitionLink(item.step)}{item.step.skipped && <div className="rpg-small" style={{ fontWeight: "normal" }}>{t("Skipped, excluded from totals.")}{item.step.skip_reason && <> <DetailDialog label={t("Read why")} subject={t("Skipped: {title}", { title: stepTitle(item.step) })} title={t("Skipped: {title}", { title: stepTitle(item.step) })}><p>{translateEngineText(locale, item.step.skip_reason ?? "")}</p></DetailDialog></>}</div>}</th>
                       {fields(item).map(([label, value]) => {
                         // Short labels in the cells; the longer text opens in a centered card.

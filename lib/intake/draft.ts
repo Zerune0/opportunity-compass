@@ -102,3 +102,4 @@ export function exportDraft(draft: IntakeDraft, ids: readonly string[], today: s
       "- All tracked fields confirmed; unknown values retained.",
       "- Run build, tests, TypeScript and lint before committing. Never merge automatically."].join("\n") };
 }
+
