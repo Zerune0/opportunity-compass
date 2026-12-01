@@ -1,7 +1,7 @@
 [
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-17",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -34,7 +34,8 @@
       "format": "online",
       "country": null,
       "state": null,
-      "city": null
+      "city": null,
+      "note": " December 1 source recheck: event December 4 at 10:00 through December 10 at 13:00 EST; independent registration deadline unknown. Registration exists; minors need guardian permission. Existing free-participation evidence is retained, not newly established by the registration page."
     },
     "cost": {
       "fee_usd": 0,
@@ -56,7 +57,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-17",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -129,7 +130,8 @@
       "format": "in_person",
       "country": "US",
       "state": "NJ",
-      "city": "Newark"
+      "city": "Newark",
+      "note": " December 1 source recheck: June 7–August 13 2027, ten weeks in Newark NJ. Participation fee, numeric weekly hours and travel remain unknown. Older DocuSign application materials have a different cycle deadline; do not treat its transcript/references/CV/statement list as verified 2027 mandatory materials."
     },
     "cost": {
       "fee_usd": null,
@@ -171,7 +173,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-19",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -242,7 +244,7 @@
     "location": {
       "format": "in_person",
       "country": "US",
-      "note": "Location and dates vary by host laboratory.",
+      "note": "Location and dates vary by host laboratory. December 1 source recheck: Summer 2027 application open, January 6 at 17:00 EST deadline. College-credit minimums exclude AP and high-school-earned credits. At least one completed formal college semester, diploma/GED, GPA 3.0, citizenship/permanent residency and recent-graduate exceptions apply; maximum four applications and two appointments.",
       "state": null,
       "city": null
     },
@@ -311,7 +313,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-19",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -380,7 +382,7 @@
     "deadline": "2026-12-09",
     "location": {
       "format": "online",
-      "note": "Application is online. The award supports study at a four-year institution.",
+      "note": "Application is online. The award supports study at a four-year institution. December 1 source recheck: December 9 at 23:59 EST deadline. Sophomore standing by January 1 2027, qualifying two-year institution or recent graduation since spring 2022, fall 2027 full-time transfer, GPA 3.5 and financial review (AGI limit $95,000). No citizenship or age restriction. Four-year enrollment exceptions require Foundation review. Essays are not required for the initial application.",
       "country": null,
       "state": null,
       "city": null
@@ -410,7 +412,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-19",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -494,7 +496,7 @@
     "location": {
       "format": "in_person",
       "country": "US",
-      "note": "Online application. The internship takes place at a NOAA facility.",
+      "note": "Online application. The internship takes place at a NOAA facility. December 1 source recheck: January 31 at 23:59 EST deadline. U.S. citizenship, GPA 3.0, qualifying NOAA-related major and expected bachelor graduation December 2028–August 2029; community-college transfer and five-year-degree exceptions require review. References submit forms, not applicant-uploaded letters. Ten weeks describes the internship, not the whole scholarship. No numeric weekly hours inferred from full-time.",
       "state": null,
       "city": null
     },
@@ -531,7 +533,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-19",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -602,7 +604,7 @@
     "location": {
       "format": "in_person",
       "country": "US",
-      "note": "All internships are conducted on site at a host DOE laboratory; remote participation is not available. Placement depends on the host laboratory. Source: https://science.osti.gov/wdts/cci/Benefits",
+      "note": "All internships are conducted on site at a host DOE laboratory; remote participation is not available. Placement depends on the host laboratory. Source: https://science.osti.gov/wdts/cci/Benefits December 1 source recheck: January 6 at 17:00 EST deadline. Community/two-year college enrollment may be full- or part-time; one completed formal college semester and 12 total/6 STEM college credits excluding AP and high-school college credits. U.S. citizen/permanent resident, age 18 at start, GPA 2.7; GPA below 3.0 requires a conditional GPA waiver statement. Maximum three applications/two appointments.",
       "state": null,
       "city": null
     },
@@ -632,7 +634,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-17",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -665,7 +667,8 @@
       "format": "online",
       "country": null,
       "state": null,
-      "city": null
+      "city": null,
+      "note": " December 1 official-source recheck only: the Classify/workflow route was found, but real light curves and task controls were not reconfirmed. Previously observed/default workflow identifiers are not evidence of current task availability."
     },
     "cost": {
       "fee_usd": null,
@@ -684,7 +687,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-17",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -707,7 +710,8 @@
       "format": "online",
       "country": null,
       "state": null,
-      "city": null
+      "city": null,
+      "note": " December 1 official-source recheck only: this listing covers remote analysis of supplied data, not owning a telescope. Supplied data and EXOTIC software are free; equipment and other routes are not all free. Colab needs a Google account; AAVSO reporting needs an Observer Code. Actual analysis and result submission were not tested."
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -736,7 +740,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-17",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -757,7 +761,7 @@
     "deadline": null,
     "location": {
       "format": "online",
-      "note": "Online verification is available. Firsthand observations depend on local conditions.",
+      "note": "Online verification is available. Firsthand observations depend on local conditions. December 1 official-source recheck only: distinguish local aurora observation from online verification of other reports. Geographic visibility applies to field observations. A connected phone or computer is needed; camera/tripod are optional. Signed-in verification controls were not reconfirmed. A five-minute report is not weekly hours.",
       "country": null,
       "state": null,
       "city": null
@@ -789,7 +793,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-19",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -856,7 +860,7 @@
       "format": "hybrid",
       "country": "US",
       "state": "TX",
-      "note": "Virtual activities and Johnson Space Center, Houston. Confirm the senior cohort schedule.",
+      "note": "Virtual activities and Johnson Space Center, Houston. Confirm the senior cohort schedule. December 1 source recheck: December 4 application deadline, time unknown. U.S. citizen, Texas resident and Texas high-school senior including eligible home/online/private/public/charter schools. Guardian permission for account registration under 18. Ignition is a ten-week online course; Flight Path is a selected virtual challenge. Only the invited Slingshot residential stage requires age 18 by July 17 2027. Self-funded travel remains unknown.",
       "city": null
     },
     "requirements": [
@@ -929,7 +933,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-18",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -971,7 +975,7 @@
     "deadline_note": "2:00 PM Eastern Time",
     "location": {
       "format": "unknown",
-      "note": "Participation format is not stated on the official fellowship or application pages. Online application submission does not establish online or hybrid participation. Human verification: Jiale Li, 2026-11-18. Sources: https://www.herbatschekfellowship.org/fellowship ; https://www.herbatschekfellowship.org/apply",
+      "note": "Participation format is not stated on the official fellowship or application pages. Online application submission does not establish online or hybrid participation. Human verification: Jiale Li, 2026-11-18. Sources: https://www.herbatschekfellowship.org/fellowship ; https://www.herbatschekfellowship.org/apply December 1 source recheck: January 15 2027 at 14:00 EST deadline. Seven application-content topics are listed; their separate mandatory fields and reference submission method remain unverified. Context statement optional; interview/work session only for shortlisted applicants. Participation format, cost, weekly hours and travel remain unknown.",
       "country": null,
       "state": null,
       "city": null
@@ -992,7 +996,7 @@
   },
   {
     "verified_by": "Jiale Li",
-    "verified_on": "2026-11-17",
+    "verified_on": "2026-12-01",
     "required_devices": [],
     "preparation": [
       {
@@ -1034,7 +1038,8 @@
       "format": "online",
       "country": null,
       "state": null,
-      "city": null
+      "city": null,
+      "note": " December 1 official-source recheck only: online cloud-feature analysis; no specialist knowledge, connected mobile device or computer. Historical task visibility was not re-established today. Tutorial length is not weekly hours; current workflow and controls remain unknown. Existing fee evidence is retained, not inferred from NASA description."
     },
     "requirements": [],
     "source_tier": "official",
@@ -1053,7 +1058,7 @@
     ],
     "summary": "An in-person rare-disease hackathon for undergraduate and graduate students. Projects are developed in teams of 2–5; participants must register with an institutional email. Registration is free, while participants arrange transportation and accommodation themselves.",
     "official_url": "https://www.hackrare.org/the-hackathon",
-    "verified_on": "2026-11-19",
+    "verified_on": "2026-12-01",
     "verified_by": "Jiale Li",
     "deadline": "2027-02-14",
     "deadline_note": "Registration closes February 14, 2027 at 11:59 PM EST. Travel-funding applications have a separate deadline; funding is not assumed approved.",
@@ -1063,7 +1068,7 @@
       "country": "US",
       "state": "MA",
       "city": "Cambridge",
-      "note": "Harvard Student Organization Center at Hilles, 59 Shepard St, Cambridge, MA 02138. In-person participation only; no remote option. Human verification: Jiale Li, 2026-11-19. Sources: https://www.hackrare.org/the-hackathon ; https://www.hackrare.org/faq"
+      "note": "Harvard Student Organization Center at Hilles, 59 Shepard St, Cambridge, MA 02138. In-person participation only; no remote option. Human verification: Jiale Li, 2026-11-19. Sources: https://www.hackrare.org/the-hackathon ; https://www.hackrare.org/faq December 1 source recheck: Cambridge MA, in person February 27 at 09:00–February 28 at 19:00 EST. Registration February 14 at 23:59 EST; NORD travel-aid application January 29 at 23:59 EST. Free registration and meals; participants arrange travel. Overnight venue access is not hotel accommodation. Slide deck, repository and live presentation are event deliverables, not established initial registration materials."
     },
     "cost": {
       "fee_usd": 0,
@@ -1440,6 +1445,1065 @@
         "source_text": "Equipment: an internet-connected device"
       }
     ]
+  },
+  {
+    "id": "backyard-worlds-planet-9",
+    "title": "Backyard Worlds: Planet 9",
+    "organizer": "Backyard Worlds: Planet 9 research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Search sequences of sky images for moving objects.",
+    "official_url": "https://science.nasa.gov/citizen-science/backyard-worlds-planet-9/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. The observed workflow name and ID were not recorded. A previously completed Reboot 2023 workflow is not claimed to have reopened. Task entry: https://www.zooniverse.org/projects/marckuchner/backyard-worlds-planet-9/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Internet connected mobile device or computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "disk-detective",
+    "title": "Disk Detective",
+    "organizer": "Disk Detective research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Compare star images to help identify debris disks.",
+    "official_url": "https://science.nasa.gov/citizen-science/disk-detective/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. The 300-classification threshold concerns the optional advanced group, not ordinary classification. Task entry: https://www.zooniverse.org/projects/ssilverberg/disk-detective/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Internet connected mobile device or computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "burst-chaser",
+    "title": "Burst Chaser",
+    "organizer": "Burst Chaser research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Classify gamma-ray burst light curves in a browser.",
+    "official_url": "https://science.nasa.gov/citizen-science/burst-chaser/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Mobile-app compatibility is not promised; use a compatible browser. The observed workflow is unknown, not assumed to be Fermi: Pulse shapes. Task entry: https://www.zooniverse.org/projects/amylien/burst-chaser/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Web-connected device."
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "daily-minor-planet",
+    "title": "Daily Minor Planet",
+    "organizer": "Daily Minor Planet research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Inspect image sequences to check candidate asteroids.",
+    "official_url": "https://science.nasa.gov/citizen-science/daily-minor-planet/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. A contributor-credit form is optional, not a prerequisite for ordinary classification. Task entry: https://www.zooniverse.org/projects/fulsdavid/the-daily-minor-planet/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "internet connected computer, tablet, or smartphone"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "sungrazer-project",
+    "title": "The Sungrazer Project",
+    "organizer": "The Sungrazer Project research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Analyze solar-observatory images to identify candidate comets.",
+    "official_url": "https://science.nasa.gov/citizen-science/the-sungrazer-project/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. This is independent image analysis, not a Zooniverse workflow. Strong network access and a pixel-coordinate measurement tool are needed. Account conditions and the report form edit/submission state were not independently recorded. Task entry: https://sungrazer.nrl.navy.mil/"
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use a laptop OR desktop, a strong internet connection, and the official image-analysis tools",
+        "source_text": "Laptop or desktop computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "active-asteroids",
+    "title": "Active Asteroids",
+    "organizer": "Active Asteroids research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Look for comet-like activity in asteroid images.",
+    "official_url": "https://science.nasa.gov/citizen-science/active-asteroids/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Do not assume the observed workflow was Flipbook. Rubin Comet Catchers and HyperActive Asteroids are separate projects, excluded here. Task entry: https://www.zooniverse.org/projects/orionnau/active-asteroids/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Internet connected mobile device or computer"
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "gravity-spy",
+    "title": "Gravity Spy",
+    "organizer": "Gravity Spy research team / Zooniverse",
+    "category": "research",
+    "fields": [
+      "physics",
+      "citizen_science"
+    ],
+    "summary": "Classify unusual noise patterns from gravitational-wave detectors.",
+    "official_url": "https://www.zooniverse.org/projects/zooniverse/gravity-spy/about/faq",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Only the dated observed task is confirmed. Anonymous beginner participation does not imply advanced workflows were unlocked; workflow name, ID and level are unknown. Task entry: https://www.zooniverse.org/projects/zooniverse/gravity-spy/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "dark-energy-explorers",
+    "title": "Dark Energy Explorers",
+    "organizer": "Dark Energy Explorers research team",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Inspect astronomical images and spectra for distant objects.",
+    "official_url": "https://science.nasa.gov/citizen-science/dark-energy-explorers/",
+    "verified_on": "2026-12-01",
+    "verified_by": "Jiale Li",
+    "deadline": null,
+    "deadline_note": "No participation deadline was confirmed. Dataset completion and observing-run dates are not a unified volunteer deadline.",
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Jiale Li personally confirmed real research content and operable controls on 2026-12-01 (America/New_York). No answer-submission function was tested. This dated check does not guarantee ongoing availability. Do not attribute the observed task to the previously completed Fishing for Real Galaxies in a Sea of Noise workflow (18558). Task entry: https://www.zooniverse.org/projects/erinmc/dark-energy-explorers/classify Ordinary classification is distinct from optional registration; platform youth-account permission is not a hard minimum age for anonymous participation."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "note": "Online route only; participation fees were not explicitly confirmed. No travel required for this route; personal equipment/network costs are separate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "note": "Neither numeric weekly hours nor total duration was confirmed. Tutorial/learning times are not weekly participation hours."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "supported-internet-device",
+        "type": "manual",
+        "hard": true,
+        "label": "Use any one supported internet-connected device; not every listed device is required",
+        "source_text": "Web-connected device."
+      }
+    ],
+    "preparation": [],
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "eterna",
+    "title": "Eterna",
+    "organizer": "Eterna",
+    "category": "research",
+    "fields": [
+      "life_sciences",
+      "biomedical_research"
+    ],
+    "summary": "Design RNA through browser puzzles. Official sources reviewed; the actual research editor and current task controls remain unverified.",
+    "official_url": "https://eternagame.org/about/",
+    "deadline": null,
+    "deadline_note": null,
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. FAQ: https://wiki.eternagame.org/wiki/Frequently_Asked_Questions . Labs: https://eternagame.org/labs . Accepting-submissions text does not establish that the editor loaded. Age and account conditions remain unknown."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": 0,
+      "requires_travel_expense": false,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm account and age conditions, a JavaScript-enabled browser, and availability of a research puzzle rather than only a tutorial.",
+        "source_text": "Practically no knowledge of biology or chemistry is required to solve puzzles."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "foldit",
+    "title": "Foldit — Science Puzzles",
+    "organizer": "Foldit research team",
+    "category": "research",
+    "fields": [
+      "life_sciences",
+      "biomedical_research"
+    ],
+    "summary": "Contribute to protein research through Science Puzzles. Current executable research tasks have not been tested; Campaign and Education modes are separate.",
+    "official_url": "https://dev.fold.it/about_foldit",
+    "deadline": null,
+    "deadline_note": null,
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. https://dev.fold.it/help describes an approximately 800 MB installation and Science Puzzles; software was not installed or run in this review. An experimental web client is not treated as verified. No special-device list is asserted; computer alternatives and installation need manual confirmation."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": 0,
+      "requires_travel_expense": false,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm account and age rules and access to the installed Windows, macOS or Linux client. A phone, tablet or Chromebook does not meet the documented client requirements.",
+        "source_text": "Foldit is free to play and not-for-profit."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "ebird",
+    "title": "eBird — Observation Checklists",
+    "organizer": "Cornell Lab of Ornithology",
+    "category": "research",
+    "fields": [
+      "environmental_science",
+      "ecology"
+    ],
+    "summary": "Observe birds at a location you choose and share genuine observations online. The signed-in checklist interface remains unverified.",
+    "official_url": "https://support.ebird.org/en/support/solutions/articles/48001158707-get-started-with-ebird",
+    "deadline": null,
+    "deadline_note": null,
+    "recurring_annually": null,
+    "location": {
+      "format": "hybrid",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. Free account, course and app do not establish zero total participation costs. Observation and online upload are separate parts of this route. No fixed city or guaranteed travel support. Each checklist records place, date, observation type, species and counts."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm Cornell Lab account eligibility, real bird observations, and web or mobile checklist access. Never invent observations to test submission.",
+        "source_text": "To save your bird observations in eBird, you’ll need to create a free Cornell Lab account."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "nara-citizen-archivist",
+    "title": "National Archives — Citizen Archivist",
+    "organizer": "U.S. National Archives and Records Administration",
+    "category": "public_service",
+    "fields": [
+      "digital_humanities",
+      "history"
+    ],
+    "summary": "Tag and transcribe digitized historical records remotely. The logged-in editing interface remains unverified. The program does not certify volunteer hours.",
+    "official_url": "https://www.archives.gov/citizen-archivist/faqs",
+    "deadline": null,
+    "deadline_note": null,
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. No central assignment deadline or minimum workload; numeric weekly hours remain unknown. Safari, Chrome and Edge are recommended. Contribution records are not a signed service-hour certificate."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm a Login.gov account, two-factor authentication and access to an editable record. Worldwide participation is allowed; official volunteer-hour certification is unavailable.",
+        "source_text": "You only need to have an account and login if you would like to contribute transcriptions, tags, and comments as a Citizen Archivist."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "goldwater-scholarship-2027",
+    "title": "Barry Goldwater Scholarship — 2027",
+    "organizer": "Barry Goldwater Scholarship and Excellence in Education Foundation",
+    "category": "scholarship",
+    "fields": [
+      "stem",
+      "research"
+    ],
+    "summary": "Research-career scholarship through campus nomination. The national deadline does not replace an earlier campus deadline; this is not a standalone online research internship.",
+    "official_url": "https://goldwaterscholarship.gov/students/overview/",
+    "deadline": "2027-01-29",
+    "deadline_note": "National nomination deadline: 5:00 p.m. CST (UTC-6). Campus deadlines may be earlier and are unknown.",
+    "recurring_annually": true,
+    "location": {
+      "format": "unknown",
+      "country": "US",
+      "state": null,
+      "city": null,
+      "note": "Official-source review only; campus nomination access and the signed-in application were not checked. Materials: online questionnaire, research essay, three references, relevant college transcripts and campus nomination. Permanent-resident documentation is conditional. No preparation time/cost estimates are invented. Class standing uses remaining semesters, not credits alone."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm eligible citizenship or permanent-resident status, GPA of at least 3.0, eligible U.S. institution, research career and official remaining-semester definition of sophomore or junior. Campus nomination and full-time award-period enrollment are required.",
+        "source_text": "Every Goldwater Scholarship applicant is nominated through their campus rep (CR)."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "udall-undergraduate-scholarship-2027",
+    "title": "Udall Undergraduate Scholarship — 2027",
+    "organizer": "Udall Foundation",
+    "category": "scholarship",
+    "fields": [
+      "environmental_science",
+      "public_policy"
+    ],
+    "summary": "Scholarship through a campus faculty representative. Award orientation is required; its current location and travel arrangements remain unknown.",
+    "official_url": "https://www.udall.gov/OurPrograms/Scholarship/Apply",
+    "deadline": "2027-03-04",
+    "deadline_note": "National deadline: 11:59 p.m. MST (UTC-7). Faculty registration by March 3; campus deadlines may be earlier.",
+    "recurring_annually": true,
+    "location": {
+      "format": "unknown",
+      "country": "US",
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. AP/high-school college credits do not replace the semester requirement. Limits and special degree histories need faculty review. Materials: 11-question application, 800-word essay, all college transcripts, three recommendations and faculty nomination. Conditional identity documents are separate. Orientation dates from an older year are not reused."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm U.S. citizen, national or permanent-resident eligibility; qualifying sophomore/junior standing with three completed college semesters; eligible institution and next-year full-time bachelor study. Tribal conditions apply only to tribal-policy and Native-health categories, not Environment.",
+        "source_text": "Only your Udall faculty representative can give you access to the application."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "smart-scholarship-2027",
+    "title": "SMART Scholarship-for-Service — 2027 Funding",
+    "organizer": "SMART Scholarship-for-Service Program",
+    "category": "scholarship",
+    "fields": [
+      "stem",
+      "engineering",
+      "mathematics"
+    ],
+    "summary": "STEM degree funding with security-clearance, applicable summer internship and government civilian-service obligations. Not an unconditional scholarship or purely online program.",
+    "official_url": "https://www.smartscholarship.org/smart/en?id=smart_eligibility",
+    "deadline": "2026-12-04",
+    "deadline_note": "2026 application for 2027 funding: 5:00 p.m. EST (UTC-5).",
+    "recurring_annually": true,
+    "location": {
+      "format": "hybrid",
+      "country": "US",
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. Application and complete form were not tested. Funding begins August 2027, for 1–5 years. Materials include resume, unofficial transcript, personal statement and sponsoring-facility choices. References complete a form, not a letter; count unconfirmed. Retention-applicant supervisor letters are conditional. No personal award or security clearance is assumed."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm eligible citizenship (US, Australia, Canada, New Zealand or UK), age 18 by January 1 2028, GPA 3.0, eligible U.S. institution/STEM degree, security clearance and one-for-one postgraduation service. Confirm the current military-service exclusions and award-length internship rules with the program.",
+        "source_text": "Accept a one-for-one post graduation service commitment as a civilian employee of the Department of War"
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "gilman-scholarship-spring-2027",
+    "title": "Benjamin A. Gilman Scholarship — Spring 2027 Application",
+    "organizer": "U.S. Department of State / Institute of International Education",
+    "category": "scholarship",
+    "fields": [
+      "study_abroad",
+      "international_education"
+    ],
+    "summary": "Upcoming scholarship application for credit-bearing study or internships abroad. As of December 1, the Spring 2027 cycle is not open; opening is planned for mid-January.",
+    "official_url": "https://www.gilmanscholarship.org/applicants/eligibility/",
+    "deadline": "2027-02-25",
+    "deadline_note": "UPCOMING, not open on 2026-12-01. Student deadline 11:59 p.m. PST (UTC-8); advisor certification March 4. Applies to overseas starts May 1 2027–April 30 2028.",
+    "recurring_annually": true,
+    "location": {
+      "format": "in_person",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. Multi-country overseas participation, not online participation. https://www.gilmanscholarship.org/applicants/deadlines-and-timeline/ . Four required short essays, current/conditional prior college transcripts and study-abroad/financial-aid advisor certifications. Supplemental essays are conditional. Passport and official transcript are award-stage materials. Do not use Gilman-McCain dates."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm U.S. citizen/national status, undergraduate good standing, Pell Grant eligibility, eligible credit-bearing overseas program and current travel/location restrictions. Prior recipients cannot receive the scholarship again; previously declined awards are different.",
+        "source_text": "A citizen or national of the United States;"
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "nih-sip-2027",
+    "title": "NIH Summer Internship Program — 2027",
+    "organizer": "National Institutes of Health",
+    "category": "internship",
+    "fields": [
+      "biomedical_research",
+      "life_sciences",
+      "stem"
+    ],
+    "summary": "Full-time summer laboratory research at NIH campuses, including Bethesda, Maryland. Numeric weekly hours and participation fees have not been established.",
+    "official_url": "https://www.training.nih.gov/research-training/pb/sip/",
+    "deadline": "2027-01-26",
+    "deadline_note": "Application deadline noon EST (UTC-5); recommendation letters due February 2, 2027, noon EST.",
+    "recurring_annually": true,
+    "location": {
+      "format": "in_person",
+      "country": "US",
+      "state": null,
+      "city": null,
+      "note": "Official-source review only; multi-campus, no single placement guaranteed. Internship must occur May 10–August 31 2027, with dates agreed with the PI. Participants arrange housing. Some campuses may offer commute support; that is not universal reimbursement. Materials: coursework/grades, CV/resume, personal statement and two references who submit letters. Reference deadline February 2 at noon ET."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm U.S. citizen/permanent-resident status, age 18 by September 30 2027 and eligible at-least-half-time education or stated graduate/gap-year exception. Graduating seniors aged 17 on June 1 need a permanent home within 40 miles of NIH. Permanent residents need U.S. institutional enrollment/acceptance. Health insurance is required to participate.",
+        "source_text": "SIP is a full-time and in-person commitment; remote and virtual internships are not permitted."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "caltech-surf-2027",
+    "title": "Caltech SURF — Campus Program 2027",
+    "organizer": "California Institute of Technology",
+    "category": "research",
+    "fields": [
+      "stem",
+      "laboratory_research"
+    ],
+    "summary": "Ten-week campus research program in Pasadena, California, with an approved mentor. SURF@JPL is a separate application and is outside this listing.",
+    "official_url": "https://sfp.caltech.edu/undergraduate-research/programs/surf/eligibility_requirements",
+    "deadline": "2027-02-22",
+    "deadline_note": "Application and recommendations due February 22; exact time and timezone unconfirmed.",
+    "recurring_annually": true,
+    "location": {
+      "format": "in_person",
+      "country": "US",
+      "state": "CA",
+      "city": "Pasadena",
+      "note": "Official-source review only. https://sfp.caltech.edu/undergraduate-research/programs/surf/application_information . Required: online application, student research proposal, two recommendations with at least one faculty letter; unofficial transcript for visitors. Official transcript only after an award. Ten-week commitment excludes another job/courses; numeric weekly hours remain unknown. No participation fee or travel reimbursement inferred from the award."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": 10,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm continuing undergraduate status, fall registration and no academic/disciplinary sanctions. Caltech GPA minimum is 2.0; visitors need 2.5/4.0 and two semesters or three quarters. International visitors need applicable visa/work authorization; Iceland/Cambridge exchange restrictions apply. Mentor approval is required before applying.",
+        "source_text": "To conduct research in person. Remote projects are not allowed"
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "diamond-challenge-2027",
+    "title": "Diamond Challenge — 2027",
+    "organizer": "University of Delaware Horn Entrepreneurship",
+    "category": "competition",
+    "fields": [
+      "entrepreneurship",
+      "social_innovation"
+    ],
+    "summary": "High-school venture competition with online submission, selected pitching formats and an in-person finalist summit. Final participation must not be advertised as entirely remote.",
+    "official_url": "https://diamondchallenge.org/competition/",
+    "deadline": "2027-01-14",
+    "deadline_note": "Submission deadline 5:00 p.m. EST (UTC-5).",
+    "recurring_annually": true,
+    "location": {
+      "format": "hybrid",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. Initial materials: 3–5-page English concept PDF and public video of at most 60 seconds. Pitch and finalist-slide materials are stage-specific. At least one finalist must attend the April 29–30 summit; exact venue/travel funding unconfirmed. Free educational resources are not evidence of a zero entry fee."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm 2–4 high-school students aged 14–18 at the submission deadline and an advisor aged at least 21. One team and one concept per student per year. Check track, format, English submission and finalist travel rules; a general remote-final exception is not established.",
+        "source_text": "Teams must consist of 2-4 high school students aged 14-18 at the submission deadline."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": {
+      "required": true,
+      "min_size": 2,
+      "max_size": 4,
+      "source_text": "Teams must consist of 2-4 high school students aged 14-18 at the submission deadline."
+    },
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "redshift-wrangler",
+    "title": "Redshift Wrangler",
+    "organizer": "Redshift Wrangler research team / Zooniverse",
+    "category": "research",
+    "fields": [
+      "astronomy",
+      "citizen_science"
+    ],
+    "summary": "Examine galaxy spectra online. Official-source review only: current real spectra and classification controls have not been confirmed visible.",
+    "official_url": "https://science.nasa.gov/citizen-science/redshift-wrangler/",
+    "deadline": null,
+    "deadline_note": null,
+    "recurring_annually": null,
+    "location": {
+      "format": "online",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. https://www.zooniverse.org/projects/jeyhansk/redshift-wrangler/classify . Sandbox real DEIMOS data can have scientific use, but finding a workflow URL does not prove operability. The 5–15 minute tutorial is not weekly commitment. Workflow availability remains unknown."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": null,
+      "requires_travel_expense": false,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm a web-connected device and access to a currently available research workflow after its tutorial. No observed workflow name or ID has been confirmed.",
+        "source_text": "Equipment: Web-connected device"
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
+  },
+  {
+    "id": "globe-observer",
+    "title": "GLOBE Observer",
+    "organizer": "The GLOBE Program / NASA",
+    "category": "research",
+    "fields": [
+      "environmental_science",
+      "earth_science"
+    ],
+    "summary": "Collect real environmental observations locally and upload them with the GLOBE Observer app. This is field observation plus online data contribution, not purely online classification.",
+    "official_url": "https://observer.globe.gov/do-globe-observer",
+    "deadline": null,
+    "deadline_note": null,
+    "recurring_annually": null,
+    "location": {
+      "format": "hybrid",
+      "country": null,
+      "state": null,
+      "city": null,
+      "note": "Official-source review only. https://observer.globe.gov/about/get-the-app and https://observer.globe.gov/do-globe-observer/getting-started/creating-an-account . App access is free; personal equipment and travel are not included. No numeric device-version minimum is assumed from old documentation. No observations were recorded or submitted."
+    },
+    "time_commitment": {
+      "hours_per_week": null,
+      "total_weeks": null,
+      "start_date": null,
+      "end_date": null,
+      "note": "Numeric weekly hours are not confirmed. Tutorial length, project duration and full-time descriptions are not weekly-hour values."
+    },
+    "cost": {
+      "fee_usd": 0,
+      "requires_travel_expense": null,
+      "financial_aid_available": null,
+      "note": "Unknown fees remain null. Any zero applies only to the explicitly free game or app, not personal equipment, travel or accommodation."
+    },
+    "required_devices": [],
+    "requirements": [
+      {
+        "id": "req-official-review",
+        "type": "manual",
+        "hard": true,
+        "label": "Confirm location in a GLOBE participating country, account/age conditions and a compatible mobile device with the required app. Current observation and upload controls have not been tested.",
+        "source_text": "Anyone in a GLOBE country with a compatible mobile device can use GLOBE Observer."
+      }
+    ],
+    "preparation": [],
+    "team_requirement": null,
+    "verified_by": "Jiale Li",
+    "verified_on": "2026-12-01",
+    "source_tier": "official",
+    "is_sample": false,
+    "posted_by": null
   },
   {
     "id": "sample-climate-code-club-2027",
