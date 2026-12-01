@@ -920,5 +920,10 @@
   "account.sync.different": "Different in both places",
   "account.sync.keep_device": "Keep this browser's copy",
   "account.sync.keep_cloud": "Keep the account's copy",
-  "account.sensitive.adult_confirm": "I have talked with a parent, guardian or teacher about syncing these details to my account."
+  "account.sensitive.adult_confirm": "I have talked with a parent, guardian or teacher about syncing these details to my account.",
+  "account.error.expired": "That sign-in link has expired or was already used (some school email systems open links to scan them). Send a new email below.",
+  "account.error.sign_in": "Sign-in did not work: {error}",
+  "account.error.other_browser": "This sign-in link was opened in a different browser from the one where you asked for it{detail}. Ask for a new email here, then open the link in this same browser, or copy the link and paste it into this browser's address bar.",
+  "account.error.load": "Could not load your account: {error}",
+  "account.error.agreements": "Could not load your agreements: {error}. Reload the page to try again."
 }

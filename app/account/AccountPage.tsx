@@ -83,7 +83,7 @@ function CloudAccount() {
   const [allowSensitive, setAllowSensitive] = useState(false);
   const [hasCurrentConsent, setHasCurrentConsent] = useState(true);
   const [tooYoung, setTooYoung] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<string | { key: MessageKey; values?: Record<string, string | number> }>("");
 
   useEffect(() => {
     // Read the under-13 note from this browser after mount.
@@ -93,11 +93,9 @@ function CloudAccount() {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("error_code");
     if (params.get("error")) {
-      setMessage(
-        code === "otp_expired"
-          ? "That sign-in link has expired or was already used (some school email systems open links to scan them). Send a new email below."
-          : `Sign-in did not work: ${params.get("error_description") ?? params.get("error")}`,
-      );
+      setMessage(code === "otp_expired"
+        ? { key: "account.error.expired" }
+        : { key: "account.error.sign_in", values: { error: params.get("error_description") ?? params.get("error") ?? "" } });
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
@@ -109,10 +107,7 @@ function CloudAccount() {
       setSession(data.session);
       // A link opened in a different browser (or app) than the one that asked for it cannot finish signing in.
       if (cameFromLink && !data.session) {
-        setMessage(
-          `This sign-in link was opened in a different browser from the one where you asked for it${error ? ` (${error.message})` : ""}. ` +
-            "Ask for a new email here, then open the link in this same browser, or copy the link and paste it into this browser's address bar.",
-        );
+        setMessage({ key: "account.error.other_browser", values: { detail: error ? ` (${error.message})` : "" } });
       }
       if (cameFromLink) window.history.replaceState(null, "", window.location.pathname);
     });
@@ -123,10 +118,10 @@ function CloudAccount() {
   const loadAccount = useCallback(async () => {
     if (!sb || !session) return;
     const { data, error } = await sb.from("accounts").select("id, age_band, roles").eq("id", session.user.id).maybeSingle();
-    if (error) { setMessage(`Could not load your account: ${error.message}`); return; }
+    if (error) { setMessage({ key: "account.error.load", values: { error: error.message } }); return; }
     setAccount((data as AccountRow | null) ?? null);
     const consents = await sb.from("consents").select("document, version, withdrawn_on").eq("account_id", session.user.id);
-    if (consents.error) { setMessage(`Could not load your agreements: ${consents.error.message}. Reload the page to try again.`); setAccount(undefined); return; }
+    if (consents.error) { setMessage({ key: "account.error.agreements", values: { error: consents.error.message } }); setAccount(undefined); return; }
     const active = (consents.data ?? []).filter((c) => c.withdrawn_on === null);
     setAllowSensitive(active.some((c) => c.document === "sync_sensitive"));
     setHasCurrentConsent(
@@ -149,7 +144,7 @@ function CloudAccount() {
         <h1>{t("account.title")}</h1>
         <p>{t("account.optional")}</p>
       </header>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{typeof message === "string" ? message : t(message.key, message.values)}</p>}
       {tooYoung && (
         <QuestCard>
           <h2>{t("account.age_gate.title")}</h2>

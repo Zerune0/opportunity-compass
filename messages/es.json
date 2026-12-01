@@ -920,5 +920,10 @@
   "account.sync.different": "Diferentes en ambos lugares",
   "account.sync.keep_device": "Conservar la copia de este navegador",
   "account.sync.keep_cloud": "Conservar la copia de la cuenta",
-  "account.sensitive.adult_confirm": "He hablado con mi madre, padre, tutor o docente sobre sincronizar estos datos con mi cuenta."
+  "account.sensitive.adult_confirm": "He hablado con mi madre, padre, tutor o docente sobre sincronizar estos datos con mi cuenta.",
+  "account.error.expired": "El enlace de acceso caducó o ya se utilizó (algunos sistemas de correo escolar abren los enlaces para analizarlos). Solicita otro correo abajo.",
+  "account.error.sign_in": "No se pudo iniciar sesión: {error}",
+  "account.error.other_browser": "Este enlace de acceso se abrió en un navegador distinto del que usaste para solicitarlo{detail}. Pide otro correo aquí y abre el enlace en este mismo navegador, o cópialo y pégalo en la barra de direcciones de este navegador.",
+  "account.error.load": "No se pudo cargar tu cuenta: {error}",
+  "account.error.agreements": "No se pudieron cargar tus acuerdos: {error}. Vuelve a cargar la página para intentarlo de nuevo."
 }

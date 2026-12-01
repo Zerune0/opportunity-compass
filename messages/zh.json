@@ -920,5 +920,10 @@
   "account.sync.different": "两处内容不同",
   "account.sync.keep_device": "保留此浏览器中的副本",
   "account.sync.keep_cloud": "保留账号中的副本",
-  "account.sensitive.adult_confirm": "我已与家长、监护人或老师讨论过将这些信息同步到我的账号。"
+  "account.sensitive.adult_confirm": "我已与家长、监护人或老师讨论过将这些信息同步到我的账号。",
+  "account.error.expired": "登录链接已过期或已被使用（部分学校邮箱系统会预先打开链接进行扫描）。请在下方重新发送邮件。",
+  "account.error.sign_in": "登录失败：{error}",
+  "account.error.other_browser": "此登录链接是在另一浏览器中打开的，与请求链接时使用的浏览器不同{detail}。请在此重新发送邮件，然后在同一浏览器中打开链接，或将链接复制到此浏览器地址栏。",
+  "account.error.load": "无法加载你的账号：{error}",
+  "account.error.agreements": "无法加载你的同意记录：{error}。请刷新页面重试。"
 }
