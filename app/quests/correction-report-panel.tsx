@@ -19,7 +19,10 @@ export function CorrectionReportPanel({ opportunity }: { opportunity: Pick<Oppor
                 event.preventDefault();
                 const result = buildCorrectionReport(opportunity, field, explanation);
                 setDraft(result);
-                setError(result ? "" : "Describe the issue in 10–1,000 characters.");
+                const length = explanation.trim().length;
+                setError(result ? "" : length >= 10 && length <= 1000
+                    ? "This note is too long to fit in a GitHub link. Please shorten it (non-English text and line breaks take more space)."
+                    : "Describe the issue in 10–1,000 characters.");
             }}>
                 <label className="rpg-field" htmlFor={`${id}-field`}>Information to correct
                     <select id={`${id}-field`} value={field} onChange={event => { setField(event.target.value as CorrectionField); invalidate(); }}>
@@ -27,18 +30,18 @@ export function CorrectionReportPanel({ opportunity }: { opportunity: Pick<Oppor
                     </select>
                 </label>
                 <label className="rpg-field" htmlFor={`${id}-explanation`}>What needs correcting?
-                    <textarea id={`${id}-explanation`} rows={5} required minLength={10} maxLength={1000} value={explanation} onChange={event => { setExplanation(event.target.value); invalidate(); }} aria-describedby={`${id}-length`} style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }} />
+                    <textarea id={`${id}-explanation`} rows={5} required minLength={10} maxLength={1000} value={explanation} onChange={event => { setExplanation(event.target.value); invalidate(); }} aria-describedby={error ? `${id}-length ${id}-error` : `${id}-length`} aria-invalid={error ? true : undefined} style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }} />
                 </label>
                 <p id={`${id}-length`} className="rpg-small rpg-muted">{explanation.length}/1,000 characters. Your draft is cleared when you edit either field.</p>
                 <button type="submit" className="rpg-button rpg-button--secondary">Prepare report for review</button>
-                {error && <p role="alert">{error}</p>}
+                {error && <p id={`${id}-error`} role="alert">{error}</p>}
             </form>
             {draft && <section className="rpg-stack" aria-label="Correction report preview">
                 <p role="status">Draft prepared. Review it below; it has not been submitted.</p>
                 <label className="rpg-field" htmlFor={`${id}-preview`}>Report preview
                     <textarea id={`${id}-preview`} value={`${draft.title}\n\n${draft.body}`} readOnly rows={12} style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }} />
                 </label>
-                <p><a href={draft.url} target="_blank" rel="noopener noreferrer">Review public issue on GitHub</a></p>
+                <p><a href={draft.url} target="_blank" rel="noopener noreferrer">Review public issue on GitHub (opens in a new tab)</a></p>
                 <p className="rpg-muted">You can edit or cancel on GitHub. This site has no private report inbox or submission receipt.</p>
             </section>}
         </div>

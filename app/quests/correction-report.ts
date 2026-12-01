@@ -13,6 +13,10 @@ export const correctionFields = {
 } as const;
 export type CorrectionField = keyof typeof correctionFields;
 export type CorrectionReport = { title: string; body: string; url: string };
+/** GitHub's prefilled issue links fail at roughly 8 KB; Chinese text and many line breaks grow a lot when URL-encoded. */
+export const CORRECTION_URL_MAX = 7000;
+/** Bidirectional control characters can visually disguise text, so they are removed like other control characters. */
+const isBidiControl = (code: number) => (code >= 0x200e && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
 
 // Only public catalog identifiers are selected, even if a caller passes extra properties.
 export function buildCorrectionReport(
@@ -25,6 +29,7 @@ export function buildCorrectionReport(
     if (note.length < 10 || note.length > 1000) return null;
     const clean = (value: string) => Array.from(value).filter(character => {
         const code = character.charCodeAt(0);
+        if (isBidiControl(code)) return false;
         return (code >= 32 && code !== 127) || character === "\n" || character === "\r" || character === "\t";
     }).join("");
     const quote = (value: string) => clean(value).split(/\r?\n/).map(line => `> ${line}`).join("\n");
@@ -42,5 +47,6 @@ export function buildCorrectionReport(
     const url = new URL("https://github.com/Zerune0/opportunity-compass/issues/new");
     url.searchParams.set("title", title);
     url.searchParams.set("body", body);
+    if (url.href.length > CORRECTION_URL_MAX) return null;
     return { title, body, url: url.href };
 }
