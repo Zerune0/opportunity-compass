@@ -22,6 +22,42 @@ export async function loadSampleStudent(page: Page, name: SampleStudent): Promis
   await expect(current.getByText(`Sample student ${name}`)).toBeVisible();
 }
 
+/** Real opportunities from data/opportunities.json plus the sample one used by the demo. */
+export const QUEST_IDS = [DEMO_OPPORTUNITY_ID, "mlh-open-source-week-2026", "noaa-hollings-scholarship-2027", "doe-suli-summer-2027"];
+
+/** Every page the layout and accessibility checks visit (e2e/layout.spec.ts, e2e/accessibility.spec.ts). */
+export const ROUTES = [
+  "/",
+  "/about",
+  "/guide",
+  "/quests",
+  "/quests/archive",
+  ...QUEST_IDS.map((id) => `/quests/${id}`),
+  "/map",
+  `/map?opp=${DEMO_OPPORTUNITY_ID}`,
+  "/map?opp=doe-suli-summer-2027",
+  "/passport",
+  "/journal",
+  "/organizer",
+  "/organizer?step=2",
+  "/organizer?step=3",
+  "/organizer/barriers",
+  "/connect",
+  "/connect/create",
+  "/connect/talent",
+  "/data",
+  "/account",
+  "/legal/terms",
+  "/legal/privacy",
+];
+
+/** Waits until client components have read this browser's data (they read localStorage after mount). */
+export async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/^Checking this browser's local data/)).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
 /** Console errors and uncaught page errors seen on a page, for "no console errors" checks. */
 export function collectConsoleErrors(page: Page, options?: { ignore?: RegExp[] }): string[] {
   const errors: string[] = [];
