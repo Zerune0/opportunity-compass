@@ -1,16 +1,19 @@
 /**
  * 名单的地区：美国按州（属地国家代码按美国地区）、其他国家只按国家、填不全的不算任何地区；
- * 只列出学生不少于 10 名、且列出它不会让人（连同导入页显示的留空数）算出 1–9 人小数字的地区，不带人数。
+ * 只列出学生不少于 10 名、且列出它不会让人（连同导入页留空数的档位）把一组学生压到 1–9 人的地区，不带人数。
  */
 import { describe, expect, it } from 'vitest';
 import { MIN_GROUP_SIZE } from '../joint/small-cells';
 import type { OrganizerImportRow } from '../types';
 import { regionKey, rosterRegionOf } from './regions';
-import { importPageBlankCountsShown, rosterRegionsAtLeast } from './roster';
+import { importPageBlankBands, rosterRegionsAtLeast } from './roster';
 import { roster, rosterRows } from './testing/fixtures';
 
 const TX = { kind: 'us_state' as const, state: 'TX' };
 const regionsOf = (...groups: OrganizerImportRow[][]) => rosterRegionsAtLeast(roster(...groups).rows).regions;
+const ZERO = { kind: 'zero' };
+const FEWER = { kind: 'fewer_than', limit: 10 };
+const range = (low: number) => ({ kind: 'range', low, high: low + 9 });
 
 describe('rosterRegionOf', () => {
   it('美国按州；其他国家只按国家（自由文字的州 / 省不看）；国家或美国的州填不全 → null', () => {
@@ -39,24 +42,21 @@ describe('rosterRegionOf', () => {
   });
 });
 
-describe('importPageBlankCountsShown（导入页 country / state 两格留空数的照写）', () => {
+describe('importPageBlankBands（导入页 country / state 两列留空数的档位）', () => {
   /** country 留空 c 人（state 也留空）、另有 s − c 人只有 state 留空，其余都填了；共 total 人。 */
   const rows = (c: number, s: number, total: number) =>
     roster(rosterRows(c, null, null), rosterRows(s - c, 'US', null), rosterRows(total - s, 'US', 'TX')).rows;
 
-  it('每格各自经 protectCount；state − country 是 1–9 时 state 也不显示（与导入页的测试同一组数）', () => {
-    expect(importPageBlankCountsShown(rows(10, 13, 30))).toEqual({ country: 10, state: null });
-    expect(importPageBlankCountsShown(rows(10, 20, 30))).toEqual({ country: 10, state: 20 });
-    expect(importPageBlankCountsShown(rows(10, 10, 30))).toEqual({ country: 10, state: 10 });
-    expect(importPageBlankCountsShown(rows(0, 0, 30))).toEqual({ country: 0, state: 0 });
-    expect(importPageBlankCountsShown(rows(5, 30, 30))).toEqual({ country: null, state: null });
-    // 补集是 1–9 也不显示。
-    expect(importPageBlankCountsShown(rows(0, 25, 30))).toEqual({ country: 0, state: null });
+  it('每列 bandCount(留空数)：0、fewer than 10、宽 10 的一档', () => {
+    expect(importPageBlankBands(rows(10, 13, 30))).toEqual({ country: range(10), state: range(10) });
+    expect(importPageBlankBands(rows(0, 0, 30))).toEqual({ country: ZERO, state: ZERO });
+    expect(importPageBlankBands(rows(5, 30, 30))).toEqual({ country: FEWER, state: range(30) });
+    expect(importPageBlankBands(rows(0, 25, 30))).toEqual({ country: ZERO, state: range(20) });
   });
 
   it('留空只看 null（与 blankCountsOfRows 一致）', () => {
     const r = roster(rosterRows(10, '', ''), rosterRows(10, 'US', 'TX')).rows;
-    expect(importPageBlankCountsShown(r)).toEqual({ country: 0, state: 0 });
+    expect(importPageBlankBands(r)).toEqual({ country: ZERO, state: ZERO });
   });
 });
 
@@ -75,7 +75,7 @@ describe('rosterRegionsAtLeast：基本', () => {
     const r = rosterRegionsAtLeast(
       roster(rosterRows(15, 'US', 'CA'), rosterRows(10, 'US', 'MA'), rosterRows(9, 'US', 'WY'), rosterRows(12, 'US', null), rosterRows(11, null, null)).rows,
     );
-    // s = 57 − 20 − 23（state 留空数，显示，且列出的都是美国的州）= 14 → 照列。
+    // state 留空 23 → 档位 20–29，列出的都是美国的州 → c = 20；s = 57 − 20 − 20 = 17 → 照列。
     expect(r).toEqual({
       status: 'ok',
       student_count: 57,
@@ -118,61 +118,68 @@ describe('rosterRegionsAtLeast：基本', () => {
   });
 });
 
-describe('rosterRegionsAtLeast：卡在门槛上时不列（连同导入页的留空数会算出 1 人的组）', () => {
-  it('例 1：11 人 = TX 10 + 1 名国家和州都没填 → 不列 TX', () => {
-    // 导入页 country 留空 1 被藏；列出 TX 就知道 TX 以外 ≤ 1 → country 留空 = 1。
+describe('rosterRegionsAtLeast：卡在门槛上时不列（连同导入页留空数的档位会把一组压到 1 人）', () => {
+  it('例 1：11 人 = TX 10 + 1 名国家和州都没填 → c = 0、s = 1，不列 TX', () => {
     expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(1, null, null))).toEqual([]);
   });
 
-  it('例 2：21 人 = 10 名国家没填 + TX 10 + 1 名（US，没填州）→ 不列 TX', () => {
-    // 导入页 country 留空 10 显示、state 那格被藏；列出 TX → 有国家的 11 人里 TX ≥ 10 → 「有国家、没填州」= 1。
+  it('例 2：21 人 = 10 名国家没填 + TX 10 + 1 名（US，没填州）→ country 档 10–19，c = 10、s = 1，不列 TX', () => {
     const rows = roster(rosterRows(10, null, null), rosterRows(10, 'US', 'TX'), rosterRows(1, 'US', null)).rows;
-    expect(importPageBlankCountsShown(rows)).toEqual({ country: 10, state: null });
+    expect(importPageBlankBands(rows)).toEqual({ country: range(10), state: range(10) });
     expect(rosterRegionsAtLeast(rows).regions).toEqual([]);
   });
 
-  it('例 3：21 人 = TX 10 + 10 名（US，没填州）+ AK 1 → 不列 TX', () => {
-    // 导入页 country 留空 0、state 留空 10 都显示；列出 TX → 有州但不在 TX 的 ≤ 1。
+  it('例 3：21 人 = TX 10 + 10 名（US，没填州）+ AK 1 → state 档 10–19，c = 10、s = 1，不列 TX', () => {
     const rows = roster(rosterRows(10, 'US', 'TX'), rosterRows(10, 'US', null), rosterRows(1, 'US', 'AK')).rows;
-    expect(importPageBlankCountsShown(rows)).toEqual({ country: 0, state: 10 });
+    expect(importPageBlankBands(rows)).toEqual({ country: ZERO, state: range(10) });
     expect(rosterRegionsAtLeast(rows).regions).toEqual([]);
   });
 
-  it('对照：TX 15 + 6 名国家没填 → s = 21 − 10 − 0 = 11，照列', () => {
+  it('26 人 = TX 10 + 15 名国家没填 + AK 1 → 读者只知道 country 留空在 10–19，c = 10、s = 6，不列 TX', () => {
+    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(15, null, null), rosterRows(1, 'US', 'AK'))).toEqual([]);
+  });
+
+  it('TX 10 + 11 名（US，没填州）→ state 档 10–19，c = 10、s = 1，不列（只知道档位，不知道是 11）', () => {
+    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(11, 'US', null))).toEqual([]);
+  });
+
+  it('对照：TX 15 + 6 名国家没填 → c = 0、s = 11，照列', () => {
     expect(regionsOf(rosterRows(15, 'US', 'TX'), rosterRows(6, null, null))).toEqual([TX]);
   });
 
-  it('对照：TX 10 + 11 名（US，没填州）→ c = 11、s = 0，照列（TX 恰好 10 人，其余都没填州，没有小组）', () => {
-    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(11, 'US', null))).toEqual([TX]);
+  it('对照：TX 10 + 20 名（US，没填州）→ state 档 20–29，c = 20、s = 0，照列', () => {
+    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(20, 'US', null))).toEqual([TX]);
   });
 
   it('两个地区：去掉固定顺序里最后一个（TX）之后，剩下的（CA）照列', () => {
-    // 21 人 = CA 10 + TX 10 + 1 名国家没填：s = 21 − 20 − 0 = 1 → 去掉 TX → s = 11。
+    // 21 人 = CA 10 + TX 10 + 1 名国家没填：c = 0，s = 21 − 20 = 1 → 去掉 TX → s = 11。
     expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(10, 'US', 'CA'), rosterRows(1, null, null))).toEqual([{ kind: 'us_state', state: 'CA' }]);
   });
 
   it('去掉地区后 c 变了（列出一个国家 + 一个美国州）', () => {
-    // TX 10 + GB 11（都没填州）：列 TX、GB 时 state 留空数不能用（没填州的可能就在 GB），c = 0、s = 1 → 去掉 GB；
-    // 只列 TX 时 state 留空 11 能用，c = 11、s = 0 → 照列 TX。
-    const kept = roster(rosterRows(10, 'US', 'TX'), rosterRows(11, 'GB', null)).rows;
-    expect(importPageBlankCountsShown(kept)).toEqual({ country: 0, state: 11 });
-    expect(rosterRegionsAtLeast(kept).regions).toEqual([TX]);
-    // TX 10 + GB 10（都没填州）+ AK 1：去掉 GB 后 c = 10、s = 1 → TX 也去掉。
-    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(10, 'GB', null), rosterRows(1, 'US', 'AK'))).toEqual([]);
+    // TX 10 + GB 11（填了州）：列 TX、GB 时 s = 1 → 去掉 GB；只列 TX 时 state 留空为 0，c = 0、s = 11 → 照列 TX。
+    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(11, 'GB', 'London'))).toEqual([TX]);
+    // TX 10 + GB 11（都没填州）：列 TX、GB 时 state 留空不能用（没填州的可能就在 GB），c = 0、s = 1 → 去掉 GB；
+    // 只列 TX 时 state 留空（档 10–19）能用了，c 变成 10、s = 1 → TX 也去掉。
+    const rows = roster(rosterRows(10, 'US', 'TX'), rosterRows(11, 'GB', null)).rows;
+    expect(importPageBlankBands(rows)).toEqual({ country: ZERO, state: range(10) });
+    expect(rosterRegionsAtLeast(rows).regions).toEqual([]);
   });
 
   it('列出的是属地（PR）时 state 留空数不能当作「在列出地区以外」：country = PR、没填州的学生就在 PR 里', () => {
-    // PR 10（country = PR，没填州）+ AK 1：s = 11 − 10 − 0 = 1 → 不列。
+    // PR 10（country = PR，没填州）+ AK 1：c = 0、s = 1 → 不列。
     expect(regionsOf(rosterRows(10, 'PR', null), rosterRows(1, 'US', 'AK'))).toEqual([]);
-    // PR 10（US，PR）+ 10 名（US，没填州）+ AK 1：导入页 state 留空 10 显示，但读者不能确定这 10 人在 PR 以外
+    // PR 10（US，PR）+ 10 名（US，没填州）+ AK 1：state 档 10–19，但读者不能确定这些人在 PR 以外
     // （也可能是 country = PR、没填州的），所以 c = 0、s = 11 → 照列。对比例 3：同样的数字换成 TX 就不列。
     const rows = roster(rosterRows(10, 'US', 'PR'), rosterRows(10, 'US', null), rosterRows(1, 'US', 'AK')).rows;
-    expect(importPageBlankCountsShown(rows)).toEqual({ country: 0, state: 10 });
+    expect(importPageBlankBands(rows)).toEqual({ country: ZERO, state: range(10) });
     expect(rosterRegionsAtLeast(rows).regions).toEqual([{ kind: 'us_state', state: 'PR' }]);
   });
 
-  it('穷举（n ≤ 25；TX、AK、美国没填州、国家没填的所有人数组合）：读者从列出的地区与导入页显示的留空数推出的上界 s 不落在 1–9', () => {
-    const showable = (k: number) => k === 0 || k >= MIN_GROUP_SIZE;
+  it('穷举（n ≤ 25；TX、AK、美国没填州、国家没填的所有人数组合）：读者用档位下界推出的上界 s 不落在 1–9；输出只取决于读者看得到的东西', () => {
+    const atLeast = (k: number) => (k >= MIN_GROUP_SIZE ? Math.floor(k / 10) * 10 : 0);
+    const bandKey = (k: number) => (k === 0 ? '0' : k < MIN_GROUP_SIZE ? '<10' : `${Math.floor(k / 10) * 10}`);
+    const outputByView = new Map<string, string>();
     let checked = 0;
     for (let tx = 0; tx <= 25; tx++) {
       for (let ak = 0; tx + ak <= 25; ak++) {
@@ -184,14 +191,20 @@ describe('rosterRegionsAtLeast：卡在门槛上时不列（连同导入页的�
             const listed = rosterRegionsAtLeast(rows).regions;
             // 列出的地区都真的不少于 10 人。
             for (const r of listed) expect(r.kind === 'us_state' && (r.state === 'TX' ? tx : ak)).toBeGreaterThanOrEqual(MIN_GROUP_SIZE);
-            // 读者看得到的：导入页的两格（独立按规则算一遍）。
-            const country = showable(noCountry) && showable(n - noCountry) ? noCountry : null;
-            const stateBlank = usNoState + noCountry;
-            const state = showable(stateBlank) && showable(n - stateBlank) && showable(usNoState) && showable(n - usNoState) ? stateBlank : null;
-            // 列出的只可能是 TX / AK（美国的州、不是属地），所以两格都一定在列出地区之外。
-            const c = Math.max(country ?? 0, state ?? 0);
+            // 读者看得到的：导入页两列留空数的档位（独立按档位规则算一遍）。列出的只可能是 TX / AK（美国的州、不是属地），
+            // 所以两组都一定在列出地区之外，各自至少有档位下界那么多人（zero / fewer than 10 算 0）。
+            // 一个地区都不列时本页不给上界（s 不适用；导入页自己的档位不归这里管）。
+            const c = Math.max(atLeast(noCountry), atLeast(usNoState + noCountry));
             const s = n - MIN_GROUP_SIZE * listed.length - c;
-            expect(s === 0 || s >= MIN_GROUP_SIZE, `TX ${tx} AK ${ak} US-no-state ${usNoState} no-country ${noCountry} → s = ${s}`).toBe(true);
+            if (listed.length > 0) {
+              expect(s === 0 || s >= MIN_GROUP_SIZE, `TX ${tx} AK ${ak} US-no-state ${usNoState} no-country ${noCountry} → s = ${s}`).toBe(true);
+            }
+            // 名单总人数、不少于 10 人的地区、两列留空数的档位都相同 → 输出相同。
+            const view = [n, tx >= 10, ak >= 10, bandKey(noCountry), bandKey(usNoState + noCountry)].join('|');
+            const out = JSON.stringify(listed);
+            const seen = outputByView.get(view);
+            if (seen === undefined) outputByView.set(view, out);
+            else expect(out, view).toBe(seen);
             checked += 1;
           }
         }
@@ -200,11 +213,12 @@ describe('rosterRegionsAtLeast：卡在门槛上时不列（连同导入页的�
     expect(checked).toBeGreaterThan(20000);
   });
 
-  it('输出只取决于读者本来就看得到的东西：名单总人数、不少于 10 人的地区、导入页显示的两格留空数', () => {
-    // 例：TX 10 + 10 名没填州 + AK 1 与 TX 10 + 11 名没填州——只在小组上不同，但导入页 state 那格（10 / 11）不同，
-    // 所以一个不列 TX、一个列 TX；导入页显示的数相同的名单，输出一定相同。
+  it('输出只取决于读者本来就看得到的东西：名单总人数、不少于 10 人的地区、导入页两列留空数的档位', () => {
+    // 只在小组上不同、但 state 留空的档位不同（fewer than 10 / 10–19）→ 一个列 TX、一个不列。
+    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(9, 'US', null), rosterRows(2, 'US', 'AK'))).toEqual([TX]);
     expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(10, 'US', null), rosterRows(1, 'US', 'AK'))).toEqual([]);
+    // 档位相同（10–19）→ 输出相同。
     expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(10, 'US', null), rosterRows(1, 'US', 'WY'))).toEqual([]);
-    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(11, 'US', null))).toEqual([TX]);
+    expect(regionsOf(rosterRows(10, 'US', 'TX'), rosterRows(11, 'US', null))).toEqual([]);
   });
 });

@@ -1,23 +1,25 @@
 /**
- * 导入名单的地区（C3，纯函数）：rosterRegionsAtLeast(rows)、importPageBlankCountsShown(rows)。
+ * 导入名单的地区（C3，纯函数）：rosterRegionsAtLeast(rows)、importPageBlankBands(rows)。
  *
- * 隐私规则（两轮审查后的定稿）：这份报告对名单**只列出地区，不给任何地区的人数**。列出的地区 = 学生不少于
- * MIN_GROUP_SIZE 名、**并且**列出它不会让人（连同导入页显示的留空数）算出一个 1–9 人的小数字的地区。
- * - 不给人数：地区人数（含「地点不明」）与导入页显示的「country / state 留空数」相减，能算出被隐藏地区的人数；
- *   被隐藏的地区单独列一行，本身也暴露「这里有 1–9 人」。所以少于门槛的地区与地点不明的学生不逐个列出
+ * 隐私规则（定稿，导入名单页面的数字一律分档之后）：这份报告对名单**只列出地区，不给任何地区的人数**。列出的地区 =
+ * 学生不少于 MIN_GROUP_SIZE 名、**并且**列出它不会让人（连同导入页显示的留空数档位）把一组学生压到 1–9 人的地区。
+ * - 不给人数：地区人数（含「地点不明」）与导入页的「country / state 留空数」一起，能推出小地区的人数；
+ *   小地区单独列一行，本身也暴露「这里有 1–9 人」。所以少于门槛的地区与地点不明的学生不逐个列出
  *   （报告里总是附一条 roster_other_places，不论是否真有这样的学生）。
  * - 卡在门槛上的推算：读者从「列出了 |L| 个地区」与名单总人数 n 能推出：列出地区以外的学生 ≤ n − 10×|L|。
- *   其中有 c 名学生一定在所有列出地区之外、且人数在导入页确切显示（c 取下面两项里适用的最大值，都不适用时为 0）：
- *     · country 留空数：导入页显示它时（国家没填的学生不属于任何地区）；
- *     · state 留空数：导入页显示它、**且**列出的地区全是美国的州、又都不是属地代码（PR 等）时
+ *   导入页现在每列只给留空数的档位（lib/joint/bands 的 bandCount：0、fewer than 10、10–19、20–29……）。
+ *   下面两组学生一定在所有列出地区之外，读者从档位知道各组至少有「档位下界」那么多人：
+ *     · country 留空的学生（国家没填的不属于任何地区）；
+ *     · state 留空的学生——只在列出的地区全是美国的州、又都不是属地代码（PR 等）时适用
  *       （列出的是国家时，没填州的学生可能就在那个国家；列出 PR 等时，country = PR、没填州的学生就在 PR）。
- *   s = n − MIN_GROUP_SIZE×|L| − c 是「其余列出地区以外的学生」的上界。s 是 1–9 时，配合导入页隐藏的格子（隐藏本身
- *   说明它是 1–9）能把一个小组压到确切的 1 人（审查的三个例子见 roster.test.ts）。所以只要 1 ≤ s ≤ 9 且还有列出的
- *   地区，就去掉固定顺序里**最后一个**列出的地区（不看人数），重算 c 与 s，直到 s = 0、s ≥ 10 或一个都不列。
+ *   c = 适用的组里 range 档的 low 的最大值；档位是 zero 或 fewer_than 的组贡献 0（「fewer than 10」的组本身就是
+ *   可能被压小的那一组，不从上界里减掉它）。都不适用时 c = 0。
+ *   s = n − MIN_GROUP_SIZE×|L| − c 是「其余列出地区以外的学生」的上界。s 是 1–9 时，配合导入页「fewer than 10」的档位
+ *   能把一个小组压到确切的 1 人（审查的例子见 roster.test.ts）。所以只要 1 ≤ s ≤ 9 且还有列出的地区，就去掉固定顺序里
+ *   **最后一个**列出的地区（不看人数），重算 c 与 s，直到 s = 0、s ≥ 10 或一个都不列。
  *   输出里没有任何「去掉了地区」的标记：regions 只是变短。
- * - importPageBlankCountsShown 照写导入页（app/organizer/import/present.ts 的
- *   protectBlankCounts(blankCountsOfRows(rows), rows.length)）对 country / state 两格的规则（lib 不能 import app/），
- *   页面那边有测试把两者对拍。
+ * - importPageBlankBands 就是导入页（app/organizer/import/present.ts 的 blankCellsView：bandCount(blankCountsOfRows(rows)[列])）
+ *   对 country / state 两列给的档位（lib 不能 import app/），页面那边有测试把两者对拍。
  * - 名单不到 MIN_GROUP_SIZE 名学生：status = 'insufficient'，regions 为空，只给名单总人数（页面本来就显示）。
  * - 地区：./regions 的 rosterRegionOf——美国按州（属地国家代码按美国地区），其他国家只按国家（自由文字的
  *   州 / 省不分组、不输出）；国家不明、或美国学生的州不明的，不算任何地区。
@@ -26,7 +28,8 @@
  *
  * 纯函数：不读时钟、无随机、无 IO、不修改输入。
  */
-import { MIN_GROUP_SIZE, protectCount } from '../joint/small-cells';
+import { bandCount, type CountBand } from '../joint/bands';
+import { MIN_GROUP_SIZE } from '../joint/small-cells';
 import type { DataStatus } from './catalog';
 import { US_TERRITORY_COUNTRY_CODES, compareRegions, regionKey, rosterRegionOf, type RegionRef, type RosterRegionInput } from './regions';
 
@@ -41,31 +44,24 @@ export interface RosterRegions {
 }
 
 /**
- * 导入页对 country / state 两列显示的留空数（null = 不显示）。与 protectBlankCounts(blankCountsOfRows(rows), rows.length)
- * 的这两格相同：
- * - 留空 = 值是 null（与 blankCountsOfRows 一致）；
- * - 每格各自经 protectCount（这一格与它的补集都是 0 或不少于 MIN_GROUP_SIZE 才显示）；
- * - state 另外要求「state 留空 − country 留空」（有国家、没填州的人数）经 protectCount 也能显示，否则不显示。
- * 导入页在名单不到 MIN_GROUP_SIZE 人时整张表都不显示；这一条不在这里（本模块只在名单够大时用它）。
+ * 导入页对 country / state 两列给的留空数档位：bandCount(这一列值为 null 的学生数)（留空只看 null，与
+ * blankCountsOfRows 一致）。导入页在名单不到 MIN_GROUP_SIZE 人时整张表都不显示；这一条不在这里（本模块只在名单够大时用它）。
  */
-export function importPageBlankCountsShown(rows: readonly RosterRegionInput[]): { country: number | null; state: number | null } {
-  const total = rows.length;
-  const country = rows.filter((r) => r.country === null).length;
-  const state = rows.filter((r) => r.state === null).length;
-  const c = protectCount(country, total);
-  const s = protectCount(state, total);
-  const diff = protectCount(state - country, total);
+export function importPageBlankBands(rows: readonly RosterRegionInput[]): { country: CountBand; state: CountBand } {
   return {
-    country: c.kind === 'exact' ? c.count : null,
-    state: s.kind === 'exact' && diff.kind === 'exact' ? s.count : null,
+    country: bandCount(rows.filter((r) => r.country === null).length),
+    state: bandCount(rows.filter((r) => r.state === null).length),
   };
 }
 
-/** 导入页确切显示、且一定在所有列出地区之外的学生数（规则见文件头）。 */
-function knownOutside(listed: readonly RegionRef[], shown: { country: number | null; state: number | null }): number {
-  let c = shown.country ?? 0;
+/** 从档位知道的「至少这么多人」：range 档的 low；zero / fewer_than 贡献 0（规则见文件头）。 */
+const knownAtLeast = (band: CountBand): number => (band.kind === 'range' ? band.low : 0);
+
+/** 读者确知一定在所有列出地区之外的学生数的下界（规则见文件头）。 */
+function knownOutside(listed: readonly RegionRef[], bands: { country: CountBand; state: CountBand }): number {
+  let c = knownAtLeast(bands.country);
   const stateApplies = listed.every((r) => r.kind === 'us_state' && !US_TERRITORY_COUNTRY_CODES.includes(r.state));
-  if (stateApplies && shown.state !== null) c = Math.max(c, shown.state);
+  if (stateApplies) c = Math.max(c, knownAtLeast(bands.state));
   return c;
 }
 
@@ -89,9 +85,9 @@ export function rosterRegionsAtLeast(rows: readonly RosterRegionInput[]): Roster
     .sort(compareRegions);
 
   // 卡在门槛上时从后往前去掉地区，直到推不出小数字。
-  const shown = importPageBlankCountsShown(rows);
+  const bands = importPageBlankBands(rows);
   while (listed.length > 0) {
-    const s = n - MIN_GROUP_SIZE * listed.length - knownOutside(listed, shown);
+    const s = n - MIN_GROUP_SIZE * listed.length - knownOutside(listed, bands);
     if (s === 0 || s >= MIN_GROUP_SIZE) break;
     listed = listed.slice(0, -1);
   }

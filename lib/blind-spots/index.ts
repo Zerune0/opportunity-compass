@@ -1,10 +1,10 @@
 /**
  * lib/blind-spots — 机会盲点（C3）：按地区、类别、参与形式统计官网核实的真实机会分布，找出「值得进一步调查的地方」
  * （某类别没有线上形式、某地区几乎没有线下机会）；有导入名单时，再看名单里哪些地区有不少于 MIN_GROUP_SIZE 名学生
- * （不给任何地区的人数；列出会让人连同导入页的留空数算出小数字的地区也不列，规则见 ./roster）。只给线索，不下结论：
+ * （不给任何地区的人数；列出会让人连同导入页留空数的档位把一组学生压到 1–9 人的地区也不列，规则见 ./roster）。只给线索，不下结论：
  * 目录太小（少于 MIN_CATALOG_TOTAL 条）、有州代码的线下机会太少（少于 MIN_US_LOCAL_TOTAL = 56 条）或名单太小
  * （少于 MIN_GROUP_SIZE 人）时直接「数据不足，不下结论」。
- * importPageBlankCountsShown 是导入页留空数显示规则（country / state 两格）的照写，页面那边与导入页的函数对拍。
+ * importPageBlankBands 是导入页 country / state 两列留空数档位（bandCount）的照写，页面那边与导入页的函数对拍。
  *
  * 用法（页面 /organizer/blind-spots）：
  *   buildBlindSpotReport({ opportunities: catalogOpportunities(), evaluation_date: 今天, roster: loadOrganizerImport() })
@@ -51,7 +51,7 @@ export {
   type UsStateLocalRow,
 } from './catalog';
 export { REGION_KINDS, US_REGION_CODES, regionKey, type RegionKind, type RegionRef, type RosterRegionInput } from './regions';
-export { importPageBlankCountsShown } from './roster';
+export { importPageBlankBands } from './roster';
 export { MIN_GROUP_SIZE } from '../joint/small-cells';
 export {
   FEW_LOCAL_MAX,
