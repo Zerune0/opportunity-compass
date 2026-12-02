@@ -10,12 +10,14 @@
  * - 合格时先显示「Computing…」（role="status"，用 setTimeout 让浏览器先画出来），再算 summarizeImportedBarriers
  *   （lib/joint/barrier-report-imported）→ ./barrier-tables（每个格子都受保护）。设置变了（场景对象变了）时旧结果不再显示。
  * - 最小组规模的规则只在计数小节里说一次（./barrier-tables）。
+ * - 名单状态小节下面总有去机会盲点报告（/organizer/blind-spots）的链接（没有名单也能看）。
  * 不 import lib/data、lib/joint/scenarios 或任何 data/*.json（目录机会由服务器端作为 prop 传入）。
  */
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { summarizeImportedBarriers, type ProtectedBarrierSummary } from "@/lib/joint/barrier-report-imported";
 import type { Opportunity, OrganizerImportRecord, Scenario } from "@/lib/types";
+import { BlindSpotsLink } from "../blind-spots/entry-link";
 import { useImportText } from "../import/use-import-text";
 import { ImportedBarrierReport } from "./barrier-tables";
 import { listProblemLines, needsReimport } from "./present";
@@ -51,6 +53,7 @@ export default function ImportedBarriers({ demo, catalog }: { demo: boolean; cat
         </header>
       )}
       <ListPanel saved={saved} />
+      <BlindSpotsLink />
       {saved.status === "saved" && <BarrierBody demo={demo} catalog={catalog} record={saved.record} today={saved.today} />}
     </div>
   );

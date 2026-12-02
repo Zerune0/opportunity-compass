@@ -42,6 +42,7 @@ export const ROUTES = [
   "/organizer?step=2",
   "/organizer?step=3",
   "/organizer/barriers",
+  "/organizer/blind-spots",
   "/connect",
   "/connect/create",
   "/connect/talent",

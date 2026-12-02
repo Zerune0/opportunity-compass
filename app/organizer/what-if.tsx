@@ -10,7 +10,8 @@
  * 本文件不要 import lib/joint/scenarios（那个文件顶层导入了场景 JSON，会把示例学生的姓名、学校打包进浏览器），也不要 import lib/data。
  * 结果区下方的「回到学生端的桥」（./student-bridge）是明确标注的本地演示操作：拿同一次计算的方案明细
  * （runWhatIfWithPlan 的 plan，不再求解一次），只渲染关于载入档案的一句话，不渲染方案明细里的任何学生信息。
- * 页头另有去导入页（/organizer/import）的链接，文字经 ./import/text 取（只 import 文字表，不带示例数据）。
+ * 页头另有去导入页（/organizer/import）与机会盲点报告（/organizer/blind-spots，./blind-spots/entry-link）的链接，
+ * 文字经 ./import/text 取（只 import 文字表，不带示例数据）。
  *
  * 多语言：界面文字是目录键 organizer.*（与导入名单 What-if 相同的文字直接用 import.* 键）；lib 产生的英文句子经
  * ./use-sample-text 的 lib()（./sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"）。场景标题、说明、措施名称
@@ -35,6 +36,7 @@ import { fmt } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import type { MessageKey, MessageValues } from "@/messages/catalog";
 import StudentBridge from "./student-bridge";
+import { BlindSpotsLink } from "./blind-spots/entry-link";
 import { useImportText } from "./import/use-import-text";
 import type { ImportMessageKey } from "./import/messages.en";
 import { byId } from "./sample-text";
@@ -214,6 +216,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
             {importT("import.entry.demo_link")}
           </Link>
         </p>
+        <BlindSpotsLink />
         <StepBar
           label={importT("import.whatif.steps_label")}
           steps={steps}
