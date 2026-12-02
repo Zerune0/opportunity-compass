@@ -2741,5 +2741,9 @@
   "data.intro.cloud_short": "Tu trabajo se queda en este navegador a menos que decidas sincronizarlo.",
   "data.intro.tip": "Sobre dónde se guardan tus datos",
   "connect.talent.privacy_short": "Tus datos privados nunca se toman de tu perfil.",
-  "connect.talent.privacy_tip": "Qué nunca se comparte"
+  "connect.talent.privacy_tip": "Qué nunca se comparte",
+  "quests.table.formatUnknown": "Modalidad desconocida",
+  "quests.table.time": "Tiempo",
+  "quests.table.unknownNote": "Desconocido: confírmalo con el organizador.",
+  "organizer.barriers.summary.col_what": "Qué se cuenta"
 }

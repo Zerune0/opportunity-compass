@@ -92,10 +92,9 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
     });
 
     it("shows the same format, location, deadline and fee text on cards and rows", () => {
-        for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week; 6 weeks"]) {
-            expect(cardHtml).toContain(text);
-            expect(tableHtml).toContain(text);
-        }
+        for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week; 6 weeks"]) expect(cardHtml).toContain(text);
+        // The table puts weekly hours and duration on two lines of one "Time" cell.
+        for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week<br/>6 weeks"]) expect(tableHtml).toContain(text);
     });
 
     it("keeps the card order as the row order", () => {
@@ -105,10 +104,11 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
     });
 
     it("is an accessible table with a caption and scoped headers", () => {
-        expect(tableHtml).toContain("<caption>Opportunities, in the current order</caption>");
+        expect(tableHtml).toContain("<caption>Opportunities, in the current order<span");
+        expect(tableHtml).toContain("Unknown: confirm with the organizer.</span></caption>");
         expect(tableHtml).toContain('<th scope="col" class="rpg-classic-table__first">Opportunity</th>');
         expect(tableHtml).toContain('<th scope="row">');
-        expect(tableHtml).toContain('data-label="Weekly hours"');
+        expect(tableHtml).toContain('data-label="Time"');
     });
 
     it("has no Eligibility or Reachability columns without a profile", () => {

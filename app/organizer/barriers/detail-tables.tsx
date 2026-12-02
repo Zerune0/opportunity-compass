@@ -110,7 +110,7 @@ export function ParticipationTable({ title, summary }: { title: string; summary:
               <th scope="col" className={TH_COL}>
                 {importT("import.barriers.participation.col_format")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("organizer.barriers.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -177,7 +177,7 @@ function DemandTable({
             <th scope="col" className={TH_COL}>
               {firstColumn}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("organizer.barriers.pairs")}
             </th>
             <th scope="col" className={TH_COL_NUM}>

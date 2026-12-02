@@ -169,7 +169,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
         <p>{plan?.status === "blocked"
           ? t("Your profile does not meet the listed eligibility requirements. Check the official source for the requirements and future rounds.")
           : t("Quests help you prepare. You can apply directly at any time.")}</p>
-        <div className="rpg-row">
+        <div className="rpg-row map-head-actions">
           {!opportunity.is_sample && <a className="rpg-button rpg-button--primary" href={opportunity.official_url}>{plan?.status === "blocked" ? t("View official requirements and application") : t("Go directly to the official application")}</a>}
           <a className="rpg-button rpg-button--secondary" href={passport}>{t("Open Skill Passport")}</a>
           <Link className="rpg-button rpg-button--secondary" href={`/quests/${encodeURIComponent(opportunity.id)}`}>{t("Details and Quest Journal")}</Link>
@@ -356,7 +356,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   ["Dependency", item.dependencies],
                 ];
                 return <>
-                  {classic ? <table className="rpg-classic-table">
+                  {classic ? <table className="rpg-classic-table map-step-table">
                     <caption>{t("Preparation checklist")}</caption>
                     <thead><tr><th scope="col">{t("Step")}</th>{["Why this step", "Time and cost", "Evidence you can record", "Official requirement?", "Dependency"].map((label) => <th key={label} scope="col">{ui(label)}</th>)}</tr></thead>
                     <tbody>{steps.map((item) => <tr key={item.step.id} id={`route-step-${item.step.id}`} tabIndex={-1}>

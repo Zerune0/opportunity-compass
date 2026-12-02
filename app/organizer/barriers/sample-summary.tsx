@@ -52,7 +52,7 @@ function EligibilityTable({ title, summary }: { title: string; summary: BarrierS
               <th scope="col" className={TH_COL}>
                 {importT("import.barriers.eligibility.col_status")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("organizer.barriers.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -64,7 +64,7 @@ function EligibilityTable({ title, summary }: { title: string; summary: BarrierS
               <th scope="col" className={TH_COL_NUM}>
                 {t("organizer.barriers.col_cannot")}
               </th>
-              <th scope="col" className={TH_COL}>
+              <th scope="col" className={`${TH_COL} whitespace-nowrap`}>
                 {importT("import.barriers.eligibility.col_why")}
               </th>
             </tr>
@@ -223,9 +223,9 @@ function SummaryTable({ summary }: { summary: BarrierSummary }) {
       <thead>
         <tr className={HEAD_ROW_CLASS}>
           <th scope="col" className={TH_COL}>
-            {importT("import.barriers.summary.col_count")}
+            {t("organizer.barriers.summary.col_what")}
           </th>
-          <th scope="col" className={TH_COL_NUM}>
+          <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
             {t("organizer.barriers.pairs")}
           </th>
         </tr>
@@ -265,7 +265,7 @@ function MissingInfoTable({ summary }: { summary: BarrierSummary }) {
             <th scope="col" className={TH_COL}>
               {importT("import.barriers.missing.col")}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("organizer.barriers.pairs")}
             </th>
           </tr>

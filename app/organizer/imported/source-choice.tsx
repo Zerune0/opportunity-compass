@@ -10,7 +10,7 @@ import { useImportText } from "../import/use-import-text";
 import type { DataSource } from "./source";
 
 const LINK_CLASS =
-  "inline-flex min-h-11 items-center rounded border px-3 py-1.5 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]";
+  "inline-flex min-h-11 items-center whitespace-nowrap rounded border px-3 py-1.5 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]";
 
 /** path = 这一页的地址（/organizer 或 /organizer/barriers）。当前的来源加粗、边框更粗（不只靠颜色）。 */
 export function SourceChoice({ source, path }: { source: DataSource; path: "/organizer" | "/organizer/barriers" }) {

@@ -94,7 +94,7 @@ function EligibilityTable({ summary }: { summary: ProtectedBarrierSummary }) {
               <th scope="col" className={TH_COL}>
                 {t("import.barriers.eligibility.col_status")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("import.report.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -106,7 +106,7 @@ function EligibilityTable({ summary }: { summary: ProtectedBarrierSummary }) {
               <th scope="col" className={TH_COL_NUM}>
                 {t("import.barriers.eligibility.col_cannot")}
               </th>
-              <th scope="col" className={TH_COL}>
+              <th scope="col" className={`${TH_COL} whitespace-nowrap`}>
                 {t("import.barriers.eligibility.col_why")}
               </th>
             </tr>
@@ -292,7 +292,7 @@ function ParticipationTable({ summary }: { summary: ProtectedBarrierSummary }) {
               <th scope="col" className={TH_COL}>
                 {t("import.barriers.participation.col_format")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("import.report.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -359,7 +359,7 @@ function DemandTable({
             <th scope="col" className={TH_COL}>
               {firstColumn}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("import.report.pairs")}
             </th>
             <th scope="col" className={TH_COL_NUM}>
@@ -433,7 +433,7 @@ function SummaryTable({ summary }: { summary: ProtectedBarrierSummary }) {
           <th scope="col" className={TH_COL}>
             {t("import.barriers.summary.col_count")}
           </th>
-          <th scope="col" className={TH_COL_NUM}>
+          <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
             {t("import.report.pairs")}
           </th>
         </tr>
@@ -466,7 +466,7 @@ function MissingInfoTable({ summary }: { summary: ProtectedBarrierSummary }) {
             <th scope="col" className={TH_COL}>
               {t("import.barriers.missing.col")}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("import.report.pairs")}
             </th>
           </tr>

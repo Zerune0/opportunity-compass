@@ -2741,5 +2741,9 @@
   "data.intro.cloud_short": "除非你选择同步，你的内容只留在此浏览器中。",
   "data.intro.tip": "关于数据保存在哪里",
   "connect.talent.privacy_short": "你的私人信息绝不会从档案中取用。",
-  "connect.talent.privacy_tip": "哪些内容绝不会分享"
+  "connect.talent.privacy_tip": "哪些内容绝不会分享",
+  "quests.table.formatUnknown": "参与方式未知",
+  "quests.table.time": "时间",
+  "quests.table.unknownNote": "未知：请向主办方确认。",
+  "organizer.barriers.summary.col_what": "统计内容"
 }

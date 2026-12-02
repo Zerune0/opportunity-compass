@@ -1406,9 +1406,9 @@ function BaselinesTable({ st, view }: { st: ST; view: WhatIfView }) {
                 <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.baseline_col.claimed")}</th>
                 <th scope="col" className="py-1 pr-3 font-medium">{importT("import.whatif.baseline_col.executable")}</th>
                 <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.verified")}</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.g")}</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.l")}</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.n")}</th>
+                <th scope="col" className="whitespace-nowrap py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.g")}</th>
+                <th scope="col" className="whitespace-nowrap py-1 pr-3 text-right font-medium">{importT("import.whatif.l")}</th>
+                <th scope="col" className="whitespace-nowrap py-1 pr-3 text-right font-medium">{importT("import.whatif.n")}</th>
                 <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.cost")}</th>
                 <th scope="col" className="py-1 pr-3 font-medium">{importT("import.whatif.baseline_col.repaired")}</th>
                 <th scope="col" className="py-1 font-medium">{importT("import.whatif.baseline_col.requirements")}</th>

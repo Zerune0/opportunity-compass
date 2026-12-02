@@ -2741,5 +2741,9 @@
   "data.intro.cloud_short": "Your work stays in this browser unless you choose to sync it.",
   "data.intro.tip": "About where your data is kept",
   "connect.talent.privacy_short": "Private details are never taken from your profile.",
-  "connect.talent.privacy_tip": "What is never shared"
+  "connect.talent.privacy_tip": "What is never shared",
+  "quests.table.formatUnknown": "Format unknown",
+  "quests.table.time": "Time",
+  "quests.table.unknownNote": "Unknown: confirm with the organizer.",
+  "organizer.barriers.summary.col_what": "What is counted"
 }
