@@ -8,7 +8,8 @@
  */
 import type { Opportunity } from "@/lib/types";
 import ImportedWhatIf from "./imported/what-if-imported";
-import { SourceChoice, type DataSource } from "./imported/source";
+import type { DataSource } from "./imported/source";
+import { SourceChoice } from "./imported/source-choice";
 import WhatIf, { type ClientScenarioEntry } from "./what-if";
 
 export default function OrganizerShell({

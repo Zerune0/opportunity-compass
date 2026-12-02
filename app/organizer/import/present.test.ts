@@ -309,7 +309,7 @@ describe('参数正好填满占位符，类型与示例一致', () => {
       '../what-if.tsx',
       // C2：导入名单上的两份报告与数据来源选择。
       '../imported/present.ts',
-      '../imported/source.tsx',
+      '../imported/source-choice.tsx',
       '../imported/ui.tsx',
       '../imported/settings-form.tsx',
       '../imported/what-if-imported.tsx',
