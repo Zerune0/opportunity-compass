@@ -22,3 +22,7 @@ Follow-up: the Passport Reviewed status explanation was moved outside its parent
 ## Keyboard regression check — 2026-12-01
 
 The production-build Chromium test in `e2e/keyboard-navigation.spec.ts` passed. With keyboard keys it loads the sample map, moves from the start node to the first preparation step, opens that step's details and confirms focus reaches its summary, opens Quest Details, and switches to the Fit & gaps tab with ArrowRight. This covers those controls only. The full keyboard-only student flow in the table still needs a hands-on pass.
+
+## Reduced-motion browser check — 2026-12-01
+
+With Chromium's `prefers-reduced-motion: reduce` emulation, the same production-build test confirmed that the Map heading's cursor animation is disabled and an SVG map node has no animation and a transition of at most 0.01 ms. This is browser emulation, not an OS-setting or screen-reader acceptance pass; the manual reduced-motion row remains pending.
