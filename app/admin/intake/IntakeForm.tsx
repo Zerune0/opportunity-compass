@@ -5,6 +5,7 @@ import { RpgButton } from "@/components/rpg/RpgButton";
 import { INTAKE_FIELDS, createDraft, editField, confirmField, changeOfficialUrl, exportDraft, type IntakePath } from "@/lib/intake/draft";
 import "./intake.css";
 import { OPPORTUNITY_CATEGORIES, OPPORTUNITY_FORMATS } from "@/lib/validation";
+import { importAiDraft } from "@/lib/intake/import-draft";
 
 const groups = [...new Set(INTAKE_FIELDS.map(field => field[2]))];
 const dateToday = () => { const date = new Date(); return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-"); };
@@ -12,6 +13,8 @@ export default function IntakeForm({ existingIds }: { existingIds: string[] }) {
   const [draft, setDraft] = useState(createDraft);
   const [raw, setRaw] = useState<Record<string,string>>({});
   const [parseErrors, setParseErrors] = useState<Record<string,string>>({});
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState("");
   const result = useMemo(() => exportDraft(draft, existingIds, dateToday()), [draft, existingIds]);
   const confirmed = Object.values(draft.fields).filter(field => field.state === "confirmed").length;
   const blocked = !result.json || Object.values(parseErrors).some(Boolean);
@@ -34,8 +37,21 @@ export default function IntakeForm({ existingIds }: { existingIds: string[] }) {
     link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
   }
   return <div className="oc-intake-page">
-    <header><p>Local development · Manual intake</p><h1>Opportunity intake</h1>
+    <header><p>Local development · {draft.drafted_by === "ai" ? "AI-assisted draft" : "Manual intake"}</p><h1>Opportunity intake</h1>
       <p>Read the official page, record evidence, then confirm each field. Nothing is published or sent.</p></header>
+    <QuestCard><details><summary>Load an AI-assisted draft</summary>
+      <p>Paste an intake-draft.json object with schema_version: 1 and draft.drafted_by: ai. Loading replaces the current form and resets every confirmation and reviewer field. This runs locally; no AI service is called.</p>
+      <label htmlFor="ai-draft-json">AI-assisted draft JSON</label>
+      <textarea id="ai-draft-json" rows={6} maxLength={100_000} value={importText}
+        onChange={event => { setImportText(event.target.value); setImportError(""); }} />
+      {importError && <p role="alert">{importError}</p>}
+      <RpgButton variant="secondary" disabled={!importText.trim()} onClick={() => {
+        try {
+          const imported = importAiDraft(importText);
+          setDraft(imported); setRaw({}); setParseErrors({}); setImportError(""); setImportText("");
+        } catch (error) { setImportError(error instanceof Error ? error.message : "Unable to load draft."); }
+      }}>Replace form with unverified draft</RpgButton>
+    </details></QuestCard>
     <QuestCard><h2>1. Official source</h2>
       <label htmlFor="official-url">Official page URL</label>
       <input id="official-url" type="url" value={draft.official_url} onChange={event => setDraft(previous => changeOfficialUrl(previous, event.target.value))} />
