@@ -237,14 +237,14 @@
       "stem",
       "laboratory_research"
     ],
-    "summary": "A paid summer internship at a participating DOE laboratory. Review the eligibility page for full requirements and exceptions for recent graduates. Eligibility source: https://science.osti.gov/wdts/suli/Eligibility",
+    "summary": "A paid summer internship at a participating DOE laboratory. Review the eligibility page for full requirements and exceptions for recent graduates.",
     "official_url": "https://science.osti.gov/wdts/suli/How-to-Apply",
     "deadline": "2027-01-06",
     "deadline_note": "5:00 PM Eastern Time",
     "location": {
       "format": "in_person",
       "country": "US",
-      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. Location and dates vary by host laboratory. December 1 source recheck: Summer 2027 application open, January 6 at 17:00 EST deadline. College-credit minimums exclude AP and high-school-earned credits. At least one completed formal college semester, diploma/GED, GPA 3.0, citizenship/permanent residency and recent-graduate exceptions apply; maximum four applications and two appointments.",
+      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. Location and dates vary by host laboratory. December 1 source recheck: Summer 2027 application open, January 6 at 17:00 EST deadline. College-credit minimums exclude AP and high-school-earned credits. At least one completed formal college semester, diploma/GED, GPA 3.0, citizenship/permanent residency and recent-graduate exceptions apply; maximum four applications and two appointments. Eligibility source: https://science.osti.gov/wdts/suli/Eligibility",
       "state": null,
       "city": null
     },
@@ -761,7 +761,7 @@
     "deadline": null,
     "location": {
       "format": "online",
-      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. Online verification is available. Firsthand observations depend on local conditions. December 1 official-source recheck only: distinguish local aurora observation from online verification of other reports. Geographic visibility applies to field observations. A connected phone or computer is needed; camera/tripod are optional. Signed-in verification controls were not reconfirmed. A five-minute report is not weekly hours.",
+      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. Online verification is available. Firsthand observations depend on local conditions. December 1 official-source recheck only: distinguish local aurora observation from online verification of other reports. Geographic visibility applies to field observations. A connected phone or computer is needed; camera/tripod are optional. Signed-in verification controls were not reconfirmed. A five-minute report is not weekly hours. Prior review scope: project activity was confirmed; the signed-in reporting flow was not tested.",
       "country": null,
       "state": null,
       "city": null
@@ -778,7 +778,7 @@
       "citizen_science",
       "heliophysics"
     ],
-    "summary": "Help track auroras by verifying reports online or reporting an observation. Project activity was confirmed; the signed-in reporting flow was not tested.",
+    "summary": "Help track auroras by verifying reports online or reporting an observation.",
     "official_url": "https://science.nasa.gov/citizen-science/aurorasaurus/",
     "deadline_note": "No participation deadline was confirmed.",
     "cost": {
@@ -969,13 +969,13 @@
       "computing",
       "interdisciplinary_study"
     ],
-    "summary": "A fellowship supporting study and original work. The 2027 application form was accessible during review; confirm the full eligibility and participation terms with the organizer.",
+    "summary": "A fellowship supporting study and original work. Review the organizer's current eligibility and participation terms before applying.",
     "official_url": "https://www.herbatschekfellowship.org/apply",
     "deadline": "2027-01-15",
     "deadline_note": "2:00 PM Eastern Time",
     "location": {
       "format": "unknown",
-      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. Participation format is not stated on the official fellowship or application pages. Online application submission does not establish online or hybrid participation. Earlier human verification: Jiale Li, 2026-11-18. Sources: https://www.herbatschekfellowship.org/fellowship ; https://www.herbatschekfellowship.org/apply; December 1 source recheck: January 15 2027 at 14:00 EST deadline. Seven application-content topics are listed; their separate mandatory fields and reference submission method remain unverified. Context statement optional; interview/work session only for shortlisted applicants. Participation format, cost, weekly hours and travel remain unknown.",
+      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. Participation format is not stated on the official fellowship or application pages. Online application submission does not establish online or hybrid participation. Earlier human verification: Jiale Li, 2026-11-18. Sources: https://www.herbatschekfellowship.org/fellowship ; https://www.herbatschekfellowship.org/apply; December 1 source recheck: January 15 2027 at 14:00 EST deadline. Seven application-content topics are listed; their separate mandatory fields and reference submission method remain unverified. Context statement optional; interview/work session only for shortlisted applicants. Participation format, cost, weekly hours and travel remain unknown. Prior review scope: the 2027 application form was accessible during review; confirm the full eligibility and participation terms with the organizer.",
       "country": null,
       "state": null,
       "city": null
@@ -1030,7 +1030,7 @@
       "citizen_science",
       "planetary_science"
     ],
-    "summary": "Classify clouds in Mars spacecraft data. The reviewer confirmed that the classification task could be entered.",
+    "summary": "Classify clouds in Mars spacecraft data through an online citizen-science project.",
     "official_url": "https://science.nasa.gov/citizen-science/cloudspotting/",
     "deadline": null,
     "deadline_note": "No participation deadline was confirmed.",
@@ -1039,7 +1039,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. December 1 official-source recheck only: online cloud-feature analysis; no specialist knowledge, connected mobile device or computer. Historical task visibility was not re-established today. Tutorial length is not weekly hours; current workflow and controls remain unknown. Existing fee evidence is retained, not inferred from NASA description."
+      "note": "Latest human official-page recheck: Jiale Li, 2026-12-01 (America/New_York), personally opened and checked by the reviewer. Earlier review dates refer to prior checks, not this recheck. December 1 official-source recheck only: online cloud-feature analysis; no specialist knowledge, connected mobile device or computer. Historical task visibility was not re-established today. Tutorial length is not weekly hours; current workflow and controls remain unknown. Existing fee evidence is retained, not inferred from NASA description. Historical review scope: the reviewer confirmed that the classification task could be entered. This does not establish current task availability."
     },
     "requirements": [],
     "source_tier": "official",
@@ -1831,7 +1831,7 @@
       "life_sciences",
       "biomedical_research"
     ],
-    "summary": "Design RNA through browser puzzles. Official sources reviewed; the actual research editor and current task controls remain unverified.",
+    "summary": "An online RNA-design game with learning puzzles and research challenges.",
     "official_url": "https://eternagame.org/about/",
     "deadline": null,
     "deadline_note": null,
@@ -1841,7 +1841,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. FAQ: https://wiki.eternagame.org/wiki/Frequently_Asked_Questions . Labs: https://eternagame.org/labs . Accepting-submissions text does not establish that the editor loaded. Age and account conditions remain unknown."
+      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. FAQ: https://wiki.eternagame.org/wiki/Frequently_Asked_Questions . Labs: https://eternagame.org/labs . Accepting-submissions text does not establish that the editor loaded. Age and account conditions remain unknown. Task-interface status: the actual research editor and current task controls remain unverified."
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -1883,7 +1883,7 @@
       "life_sciences",
       "biomedical_research"
     ],
-    "summary": "Contribute to protein research through Science Puzzles. Current executable research tasks have not been tested; Campaign and Education modes are separate.",
+    "summary": "A protein-design research game. Science Puzzles focus on research; Campaign and Education modes support learning.",
     "official_url": "https://dev.fold.it/about_foldit",
     "deadline": null,
     "deadline_note": null,
@@ -1893,7 +1893,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. https://dev.fold.it/help describes an approximately 800 MB installation and Science Puzzles; software was not installed or run in this review. An experimental web client is not treated as verified. No special-device list is asserted; computer alternatives and installation need manual confirmation."
+      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. https://dev.fold.it/help describes an approximately 800 MB installation and Science Puzzles; software was not installed or run in this review. An experimental web client is not treated as verified. No special-device list is asserted; computer alternatives and installation need manual confirmation. Task-interface status: current executable research tasks have not been tested."
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -1935,7 +1935,7 @@
       "environmental_science",
       "ecology"
     ],
-    "summary": "Observe birds at a location you choose and share genuine observations online. The signed-in checklist interface remains unverified.",
+    "summary": "Record genuine bird observations at a place you choose and share a checklist online.",
     "official_url": "https://support.ebird.org/en/support/solutions/articles/48001158707-get-started-with-ebird",
     "deadline": null,
     "deadline_note": null,
@@ -1945,7 +1945,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. Free account, course and app do not establish zero total participation costs. Observation and online upload are separate parts of this route. No fixed city or guaranteed travel support. Each checklist records place, date, observation type, species and counts."
+      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. Free account, course and app do not establish zero total participation costs. Observation and online upload are separate parts of this route. No fixed city or guaranteed travel support. Each checklist records place, date, observation type, species and counts. Task-interface status: the signed-in checklist interface remains unverified."
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -1987,7 +1987,7 @@
       "digital_humanities",
       "history"
     ],
-    "summary": "Tag and transcribe digitized historical records remotely. The logged-in editing interface remains unverified. The program does not certify volunteer hours.",
+    "summary": "Tag and transcribe digitized historical records online. The program does not certify volunteer hours.",
     "official_url": "https://www.archives.gov/citizen-archivist/faqs",
     "deadline": null,
     "deadline_note": null,
@@ -1997,7 +1997,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. No central assignment deadline or minimum workload; numeric weekly hours remain unknown. Safari, Chrome and Edge are recommended. Contribution records are not a signed service-hour certificate."
+      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. No central assignment deadline or minimum workload; numeric weekly hours remain unknown. Safari, Chrome and Edge are recommended. Contribution records are not a signed service-hour certificate. Task-interface status: the logged-in editing interface remains unverified."
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -2249,7 +2249,7 @@
       "life_sciences",
       "stem"
     ],
-    "summary": "Full-time summer laboratory research at NIH campuses, including Bethesda, Maryland. Numeric weekly hours and participation fees have not been established.",
+    "summary": "Full-time summer laboratory research at NIH campuses, including Bethesda, Maryland.",
     "official_url": "https://www.training.nih.gov/research-training/pb/sip/",
     "deadline": "2027-01-26",
     "deadline_note": "Application deadline noon EST (UTC-5); recommendation letters due February 2, 2027, noon EST.",
@@ -2259,7 +2259,7 @@
       "country": "US",
       "state": null,
       "city": null,
-      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. Multi-campus, no single placement guaranteed. Internship must occur May 10–August 31 2027, with dates agreed with the PI. Participants arrange housing. Some campuses may offer commute support; that is not universal reimbursement. Materials: coursework/grades, CV/resume, personal statement and two references who submit letters. Reference deadline February 2 at noon ET."
+      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. Multi-campus, no single placement guaranteed. Internship must occur May 10–August 31 2027, with dates agreed with the PI. Participants arrange housing. Some campuses may offer commute support; that is not universal reimbursement. Materials: coursework/grades, CV/resume, personal statement and two references who submit letters. Reference deadline February 2 at noon ET. Numeric weekly hours and participation fees have not been established."
     },
     "time_commitment": {
       "hours_per_week": null,
@@ -2353,7 +2353,7 @@
       "entrepreneurship",
       "social_innovation"
     ],
-    "summary": "High-school venture competition with online submission, selected pitching formats and an in-person finalist summit. Final participation must not be advertised as entirely remote.",
+    "summary": "A high-school venture competition with online submissions, pitching rounds and an in-person finalist summit.",
     "official_url": "https://diamondchallenge.org/competition/",
     "deadline": "2027-01-14",
     "deadline_note": "Submission deadline 5:00 p.m. EST (UTC-5).",
@@ -2410,7 +2410,7 @@
       "astronomy",
       "citizen_science"
     ],
-    "summary": "Examine galaxy spectra online. Official-source review only: current real spectra and classification controls have not been confirmed visible.",
+    "summary": "Help researchers study distant galaxies by examining astronomical spectra online.",
     "official_url": "https://science.nasa.gov/citizen-science/redshift-wrangler/",
     "deadline": null,
     "deadline_note": null,
@@ -2420,7 +2420,7 @@
       "country": null,
       "state": null,
       "city": null,
-      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. https://www.zooniverse.org/projects/jeyhansk/redshift-wrangler/classify . Sandbox real DEIMOS data can have scientific use, but finding a workflow URL does not prove operability. The 5–15 minute tutorial is not weekly commitment. Workflow availability remains unknown."
+      "note": "Human official-page review: Jiale Li, 2026-12-01 (America/New_York). The reviewer explicitly confirmed personally opening and checking the official sources. This verifies the documented source-review scope, not an untested task/application interface. https://www.zooniverse.org/projects/jeyhansk/redshift-wrangler/classify . Sandbox real DEIMOS data can have scientific use, but finding a workflow URL does not prove operability. The 5–15 minute tutorial is not weekly commitment. Workflow availability remains unknown. Task-interface status: current real spectra and classification controls have not been confirmed visible."
     },
     "time_commitment": {
       "hours_per_week": null,
