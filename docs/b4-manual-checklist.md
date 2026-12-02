@@ -16,3 +16,5 @@ Automated viewport smoke test passed for Passport, Adventure Map and Journal at 
 ## Automated WCAG check — 2026-12-01
 
 Playwright Chromium ran `e2e/accessibility.spec.ts` against the local production build. All 109 scenarios passed the axe-core WCAG 2.0/2.1 A and AA checks for serious and critical violations. The scenarios cover the main routes at desktop and 390 px widths, Adventure and Classic views, Chinese text, Quest Details tabs, the import page, and both imported-list reports with 50 synthetic rows. No serious or critical axe violation was reported. This is automated evidence only; the six hands-on checks above remain pending until performed on the named device or assistive technology.
+
+Follow-up: the Passport Reviewed status explanation was moved outside its parent paragraph in both views so the HTML structure is valid. Passport checks were rerun after this change.
