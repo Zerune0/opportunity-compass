@@ -121,3 +121,34 @@ A: one remaining dependent follow-up, after #125/#128 merge/deploy:
   compatibility in their applicable environments, then repeat the scoped
   Quest/details/mobile regression. The current live pass cannot certify a future
   deployment. No additional independent implementation item is left from this run.
+
+## Post-merge update (supersedes the earlier pending-merge snapshot)
+
+During closeout, the lead merged #125 and #128. Main advanced to `f667264`.
+The lead's #125 head is `50ba8d8f6c4e32b4a86b962b9e335597ee39c04f`;
+the green run cited above was the prior A-authored head, not a claim about that
+subsequent head. The live site was reloaded and now shows 41 listings: 40 real
+plus one clearly marked sample. The new "Program or application fee" label is
+visible. Searching Eterna gives one result; its new Details page shows the
+human verification date, the organizer-confirmation rule and unknown weekly
+hours rather than claiming eligibility or reachability. At measured CSS width
+375 its clientWidth and scrollWidth are both 358. Production `/admin/intake`
+shows Page not found, preserving the development-only boundary. A new phone
+detail screenshot was captured and the viewport restored.
+
+This completes A's catalog/deployment follow-up. It does not establish a new
+timed A1 run or a local browser replay of the translation fix.
+
+Current outstanding counts, rather than the earlier pending-merge list:
+
+- Jiale Li: **1 mandatory operator task**, the reproducibly timed A1 run.
+- A: **0 independent items left from this run; 1 blocked implementation**,
+  authenticated private correction-queue integration after the lead's contract
+  and backend are available. The public unsent GitHub draft path is already tested.
+- Lead: **2 work packages**, the A4 backend/permissions contract and weekly
+  review ownership/process. Reviewing this documentation PR is an additional
+  administrative handoff, not an unimplemented student feature.
+- B: **1 cross-owned item**, the expired Journal badge described above.
+- Foldit remains an unresolved network-access follow-up in the normal weekly
+  review process. It is not recategorized as closed, nor a demand to repeat all
+  of Jiale Li's official-page reviews.
