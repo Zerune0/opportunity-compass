@@ -6,9 +6,14 @@ import {
   createJournalEntry, getJournalEntry, removeJournalEntry, upsertJournalEntry,
 } from "../../../lib/store";
 import type { ISODate, JournalTask, Opportunity, StudentProfile } from "../../../lib/types";
+import { englishT, type Translate } from "../quest-labels";
+import { useQuestT } from "../quest-i18n";
 
-/** One task per preparation item: required items first, suggested ones marked as such. */
-function tasksFromPreparation(opportunity: Opportunity): JournalTask[] {
+/**
+ * One task per preparation item: required items first, suggested ones marked as such. The task title is stored, so the
+ * "(suggested)" marker is written in the language in use when the quest is added; the catalog title stays as written.
+ */
+export function tasksFromPreparation(opportunity: Opportunity, t: Translate = englishT): JournalTask[] {
   const items = Array.isArray(opportunity.preparation) ? opportunity.preparation : [];
   const valid = items.filter((item) => item && typeof item.id === "string" && typeof item.title === "string");
   const ordered = [
@@ -17,7 +22,7 @@ function tasksFromPreparation(opportunity: Opportunity): JournalTask[] {
   ];
   return ordered.map((item) => ({
     id: `task-${item.id}`,
-    title: item.required_for_application === true ? item.title : `${item.title} (suggested)`,
+    title: item.required_for_application === true ? item.title : `${item.title}${t("quests.journal.suggested")}`,
     prep_item_id: item.id,
     done: false,
     done_on: null,
@@ -27,6 +32,7 @@ function tasksFromPreparation(opportunity: Opportunity): JournalTask[] {
 export function JournalButton({ opportunity, profile, today }: {
   opportunity: Opportunity; profile: StudentProfile | null; today: ISODate | null;
 }) {
+  const { t, locale } = useQuestT();
   const profileId = profile?.id ?? null;
   const [inJournal, setInJournal] = useState(false);
 
@@ -50,16 +56,14 @@ export function JournalButton({ opportunity, profile, today }: {
       setInJournal(true);
       return;
     }
-    const entry = { ...createJournalEntry(profileId, opportunity, today), tasks: tasksFromPreparation(opportunity) };
+    const entry = { ...createJournalEntry(profileId, opportunity, today), tasks: tasksFromPreparation(opportunity, t) };
     const list = upsertJournalEntry(entry);
     setInJournal(list.some((item) => item.opportunity_id === opportunity.id));
   }
 
   function remove() {
     if (!profileId) return;
-    const ok = window.confirm(
-      "Remove this opportunity from your Quest Journal? Its status lines, history, tasks and feedback will be deleted. Your materials stay in the Materials list.",
-    );
+    const ok = window.confirm(t("quests.journal.removeConfirm"));
     if (!ok) return;
     const list = removeJournalEntry(profileId, opportunity.id);
     setInJournal(list.some((entry) => entry.opportunity_id === opportunity.id));
@@ -67,25 +71,25 @@ export function JournalButton({ opportunity, profile, today }: {
 
   return (
     <section className="rpg-card" aria-labelledby="journal-heading">
-      <h2 id="journal-heading">Quest Journal</h2>
+      <h2 id="journal-heading">{t("quests.journal.title")}</h2>
       {!profileId ? (
         <>
           <button type="button" className="rpg-button rpg-button--secondary" disabled aria-describedby="journal-needs-profile">
-            Add to my Quest Journal
+            {t("quests.journal.add")}
           </button>
           <p id="journal-needs-profile" className="rpg-muted rpg-small">
-            You need a student profile first. <Link href="/passport">Create one in your Skill Passport</Link>.
+            {t("quests.journal.needsProfile")} <Link href="/passport">{t("quests.journal.createProfile")}</Link>{locale === "zh" ? "。" : "."}
           </p>
         </>
       ) : inJournal ? (
         <p className="rpg-row">
-          <span className="rpg-tag rpg-tag--success">In your Quest Journal</span>
-          <Link href="/journal">Open Quest Journal</Link>
-          <button type="button" className="rpg-button rpg-button--secondary" onClick={remove}>Remove</button>
+          <span className="rpg-tag rpg-tag--success">{t("quests.journal.inJournal")}</span>
+          <Link href="/journal">{t("quests.journal.open")}</Link>
+          <button type="button" className="rpg-button rpg-button--secondary" onClick={remove}>{t("quests.journal.remove")}</button>
         </p>
       ) : (
         <button type="button" className="rpg-button rpg-button--primary" onClick={add} disabled={!today}>
-          Add to my Quest Journal
+          {t("quests.journal.add")}
         </button>
       )}
     </section>

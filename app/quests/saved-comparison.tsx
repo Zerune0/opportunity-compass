@@ -2,67 +2,73 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { analyzeReachability } from "../../lib/reachability";
-import { localRecordTag } from "../../lib/sample-origin";
 import type { BarrierType, OverallEligibility } from "../../lib/types";
+import type { MessageKey } from "../../messages/catalog";
 import type { QuestContext } from "./use-quest-context";
 import { comparisonFacts, savedComparisonOpportunities } from "./saved-comparison-model";
+import { localRecordText } from "./quest-labels";
+import { Data, useQuestT } from "./quest-i18n";
 
-const eligibilityLabels: Record<OverallEligibility, string> = {
-    eligible: "Recorded rules satisfied", not_eligible: "Hard requirement not met", unknown: "Unconfirmed",
+const eligibilityKeys: Record<OverallEligibility, MessageKey> = {
+    eligible: "quests.compare.eligible", not_eligible: "quests.compare.notEligible", unknown: "quests.compare.unconfirmed",
 };
-const barrierLabels: Record<BarrierType, string> = {
-    time: "Time", cost: "Cost", transport: "Transportation", device: "Equipment",
+export const barrierKeys: Record<BarrierType, MessageKey> = {
+    time: "quests.barrier.time", cost: "quests.barrier.cost", transport: "quests.barrier.transport", device: "quests.barrier.device",
 };
 export function SavedComparison({ context, enabled }: {
     context: Pick<QuestContext, "catalog" | "saved" | "profile" | "grants" | "today">;
     enabled: boolean;
 }) {
+    const { t, dataLang } = useQuestT();
     const { catalog, saved, profile, grants, today } = context;
     const selected = useMemo(() => savedComparisonOpportunities(catalog, saved), [catalog, saved]);
     const rows = useMemo(() => {
         if (!enabled || selected.length < 2) return [];
         return selected.map(opportunity => ({
             opportunity,
-            facts: comparisonFacts(opportunity),
             reach: profile ? analyzeReachability(profile, opportunity, grants.filter(grant =>
                 grant.student_id === profile.id && (grant.opportunity_id === null || grant.opportunity_id === opportunity.id),
             ), { today }) : null,
         }));
     }, [enabled, selected, profile, grants, today]);
     if (!enabled || selected.length < 2) return null;
+    const loadProfile = <Link href="/passport">{t("quests.compare.loadProfile")}</Link>;
     return <details className="rpg-card" style={{ minWidth: 0 }}>
-        <summary>Compare saved opportunities ({selected.length})</summary>
-        <p>This comparison does not rank opportunities or estimate admission chances. Reachability does not guarantee admission.</p>
-        <p>Includes all saved catalog entries, including entries hidden by the current filters. Order follows your saved list. Fees exclude travel and accommodation.</p>
-        {profile?.is_sample && <p className="rpg-tag rpg-tag--warning">Sample student profile</p>}
-        <p>On a small screen, scroll the table horizontally to view all columns.</p>
-        <div role="region" aria-label="Saved opportunity comparison table" tabIndex={0} style={{ overflowX: "auto", maxWidth: "100%" }}>
+        <summary>{t("quests.compare.summary", { count: selected.length })}</summary>
+        <p>{t("quests.compare.noRank")}</p>
+        <p>{t("quests.compare.includes")}</p>
+        {profile?.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.sampleStudent")}</p>}
+        <p>{t("quests.compare.scroll")}</p>
+        <div role="region" aria-label={t("quests.compare.region")} tabIndex={0} style={{ overflowX: "auto", maxWidth: "100%" }}>
             <table style={{ width: "100%", minWidth: "60rem" }}>
-                <caption>Saved opportunities comparison</caption>
+                <caption>{t("quests.compare.caption")}</caption>
                 <thead><tr>
-                    <th scope="col">Opportunity</th><th scope="col">Deadline</th><th scope="col">Format</th>
-                    <th scope="col">Location</th><th scope="col">Program or application fee</th><th scope="col">Weekly hours</th>
-                    <th scope="col">Eligibility check</th><th scope="col">Practical reachability</th><th scope="col">Barrier types</th>
+                    <th scope="col">{t("quests.table.opportunity")}</th><th scope="col">{t("quests.label.deadline")}</th><th scope="col">{t("quests.label.format")}</th>
+                    <th scope="col">{t("quests.label.location")}</th><th scope="col">{t("quests.label.fee")}</th><th scope="col">{t("quests.label.weeklyHours")}</th>
+                    <th scope="col">{t("quests.compare.eligibilityCheck")}</th><th scope="col">{t("quests.compare.reachability")}</th><th scope="col">{t("quests.compare.barrierTypes")}</th>
                 </tr></thead>
-                <tbody>{rows.map(({ opportunity, facts, reach }) => <tr key={opportunity.id}>
-                    <th scope="row">{opportunity.source_tier === "user_posted" ? opportunity.title : <Link href={`/quests/${encodeURIComponent(opportunity.id)}`}>{opportunity.title}</Link>}
-                        {opportunity.source_tier === "user_posted" ? <p>{localRecordTag(opportunity, "User-posted · unverified · Sample")}</p> : opportunity.is_sample && <p>Sample opportunity</p>}
+                <tbody>{rows.map(({ opportunity, reach }) => {
+                    const facts = comparisonFacts(opportunity, t);
+                    const localTag = localRecordText(opportunity, t, true);
+                    return <tr key={opportunity.id}>
+                    <th scope="row">{opportunity.source_tier === "user_posted" ? <Data>{opportunity.title}</Data> : <Link href={`/quests/${encodeURIComponent(opportunity.id)}`} lang={dataLang}>{opportunity.title}</Link>}
+                        {localTag ? <p>{localTag}</p> : opportunity.is_sample && <p>{t("quests.tag.sampleOpportunity")}</p>}
                     </th>
-                    <td>{facts.deadline}{opportunity.deadline_note && <p>{opportunity.deadline_note}</p>}</td>
+                    <td>{facts.deadline}{opportunity.deadline_note && <p lang={dataLang}>{opportunity.deadline_note}</p>}</td>
                     <td>{facts.format}</td><td>{facts.location}</td>
-                    <td>{facts.fee}<p>{facts.travel}</p>{opportunity.cost.note && <p>{opportunity.cost.note}</p>}</td>
+                    <td>{facts.fee}<p>{facts.travel}</p>{opportunity.cost.note && <p lang={dataLang}>{opportunity.cost.note}</p>}</td>
                     <td>{facts.hours}</td>
-                    <td>{!reach ? <Link href="/passport">Load a profile to see this</Link> : !opportunity.requirements.length ? "Unconfirmed — no official requirements recorded" : eligibilityLabels[reach.eligibility.overall]}</td>
-                    <td>{!reach ? <Link href="/passport">Load a profile to see this</Link> : reach.reachable === true ? "Practically reachable" : reach.reachable === false ? "Open barriers or unmet eligibility" : "Unconfirmed"}
-                        {reach && reach.missing_info.length > 0 && <p>Some participation details remain unconfirmed.</p>}
-                        {reach && grants.some(grant => grant.is_sample && reach.applied_grant_ids.includes(grant.id)) && <p>Simulated support</p>}
+                    <td>{!reach ? loadProfile : !opportunity.requirements.length ? t("quests.compare.noOfficialRequirements") : t(eligibilityKeys[reach.eligibility.overall])}</td>
+                    <td>{!reach ? loadProfile : reach.reachable === true ? t("quests.compare.reachable") : reach.reachable === false ? t("quests.compare.notReachable") : t("quests.compare.unconfirmed")}
+                        {reach && reach.missing_info.length > 0 && <p>{t("quests.compare.missingInfo")}</p>}
+                        {reach && grants.some(grant => grant.is_sample && reach.applied_grant_ids.includes(grant.id)) && <p>{t("quests.simulatedSupport")}</p>}
                     </td>
-                    <td>{!reach ? "Not assessed" : reach.barriers.length ? <ul>{reach.barriers.map((barrier, index) =>
-                        <li key={`${barrier.type}-${index}`}>{barrierLabels[barrier.type]}: {barrier.resolved ? "support applied" : "open"}</li>,
-                    )}</ul> : "No recorded barriers"}</td>
-                </tr>)}</tbody>
+                    <td>{!reach ? t("quests.compare.notAssessed") : reach.barriers.length ? <ul>{reach.barriers.map((barrier, index) =>
+                        <li key={`${barrier.type}-${index}`}>{t("quests.compare.barrierLine", { barrier: t(barrierKeys[barrier.type]), state: barrier.resolved ? t("quests.compare.supportApplied") : t("quests.compare.open") })}</li>,
+                    )}</ul> : t("quests.compare.noBarriers")}</td>
+                </tr>; })}</tbody>
             </table>
         </div>
-        <p>This table lists facts side by side. It does not rank these opportunities.</p>
+        <p>{t("quests.compare.footer")}</p>
     </details>;
 }
