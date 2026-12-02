@@ -60,3 +60,5 @@
 }
 .quest-pages .quest-table__deadline .rpg-tag { white-space: nowrap; }
 @media (min-width: 55.01rem) { .quest-pages .rpg-classic-table td.quest-table__deadline { min-width: 11rem; } }
+/* The opportunity title column needs room too, or long titles stack into 6+ lines next to one-word cells (fonts on Linux CI are wider). */
+@media (min-width: 55.01rem) { .quest-pages .rpg-classic-table th[scope="row"] { min-width: 17rem; } }
