@@ -25,7 +25,8 @@ export function LegalDocument({ doc, en, zh }: { doc: "terms" | "privacy"; en: V
         <DraftNotice doc={doc} language={language} />
         {locale === "es" && (
           <p role="note" lang="es" className="rpg-small">
-            Esta página todavía no está traducida al español. Se muestra la versión en inglés.
+            Este texto legal solo está disponible en inglés y en chino. Se muestra la versión en inglés, que también es
+            un borrador en revisión y todavía no está en vigor.
           </p>
         )}
       </header>

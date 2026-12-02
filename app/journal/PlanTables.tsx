@@ -43,7 +43,7 @@ export function PlanItemsTable({ items }: { items: CrossPlanItem[] }) {
           {items.map((item) => (
             <tr key={item.opportunity_id}>
               <td data-label={t("Order")}>{item.order}</td>
-              <th scope="row" data-label={t("Opportunity")}>{item.title}</th>
+              <th scope="row" data-label={t("Opportunity")}><span lang="en">{item.title}</span></th>
               <td data-label={t("Deadline")}>{item.deadline ?? t("Unknown")}</td>
               <td data-label={t("Status")}><StatusTag tone={planStatusTones[item.status]}>{ui(planStatusLabels[item.status])}</StatusTag></td>
               <td data-label={t("Route used")}>{ui(item.route_type ? routeLabel(item.route_type) : "None")}</td>
@@ -109,15 +109,15 @@ export function WeeklyLoadTable({ weeks, titleOf }: { weeks: WeeklyLoad[]; title
                     {week.over === null && <span>{t("Unknown, add your weekly hours in your Skill Passport")}</span>}
                   </td>
                   <td data-label={t("Quests")}>
-                    {week.opportunity_ids.length <= 1 ? week.opportunity_ids.map(titleOf).join("; ") : (
+                    {week.opportunity_ids.length <= 1 ? <span lang="en">{week.opportunity_ids.map(titleOf).join("; ")}</span> : (
                       <>
                         <span className="print:hidden">
                           {t("{count} quests", { count: week.opportunity_ids.length })}{" "}
                           <DetailDialog printCopy={false} label={t("See which")} subject={t("week of {date}", { date: week.week_start })} title={t("Quests in the week of {date}", { date: week.week_start })}>
-                            <ul className="rpg-list">{week.opportunity_ids.map((id) => <li key={id}>{titleOf(id)}</li>)}</ul>
+                            <ul className="rpg-list">{week.opportunity_ids.map((id) => <li key={id} lang="en">{titleOf(id)}</li>)}</ul>
                           </DetailDialog>
                         </span>
-                        <span className="hidden print:inline">{week.opportunity_ids.map(titleOf).join("; ")}</span>
+                        <span className="hidden print:inline" lang="en">{week.opportunity_ids.map(titleOf).join("; ")}</span>
                       </>
                     )}
                   </td>

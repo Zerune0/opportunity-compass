@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDocument } from "../LegalLanguage";
+import { DocumentTitle } from "@/components/rpg/site-language";
 
 export const metadata: Metadata = { title: "Privacy Policy (draft) · Opportunity Compass" };
 
@@ -118,5 +119,5 @@ const zh = (
 );
 
 export default function PrivacyPage() {
-  return <LegalDocument doc="privacy" en={{ title: "Privacy Policy", body: en }} zh={{ title: "隐私政策", body: zh }} />;
+  return <><DocumentTitle id="site.title.privacy" /><LegalDocument doc="privacy" en={{ title: "Privacy Policy", body: en }} zh={{ title: "隐私政策", body: zh }} /></>;
 }

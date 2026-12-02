@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "@/components/rpg/translation";
+import { profileDisplayName } from "@/components/rpg/profile-labels";
 
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
@@ -78,7 +79,7 @@ export function JournalPage() {
         {profile?.is_sample && (
           <p className="rpg-row">
             <StatusTag tone="warning">{t("Sample")}</StatusTag>
-            <span>{t("{name} is a sample student profile.", { name: profile.display_name })}</span>
+            <span>{t("{name} is a sample student profile.", { name: profileDisplayName(profile.display_name, t) })}</span>
           </p>
         )}
       </header>

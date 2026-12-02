@@ -7,6 +7,7 @@ import { catalogOpportunities, sampleProfiles } from "@/lib/data";
 import { saveProfile } from "@/lib/store";
 import type { StudentProfile } from "@/lib/types";
 import { sampleStudentName } from "@/components/rpg/sample-name";
+import { profileDisplayName } from "@/components/rpg/profile-labels";
 
 /**
  * The demo pairing: Maya and the fully specified sample opportunity, so every check has a clear answer in the demo
@@ -85,7 +86,7 @@ export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; pro
         <h2 id="map-demo-title">{t("See a sample map")}</h2>
         {hasProfile ? (
           <>
-            <p>{t("Using your current profile{name}.", { name: profileName ? ` (${profileName})` : "" })}</p>
+            <p>{t("Using your current profile{name}.", { name: profileName ? ` (${profileDisplayName(profileName, t)})` : "" })}</p>
             <Link className="rpg-button rpg-button--primary" href={mapHref(demo.id)}>
               {t("Open the map for {title}", { title: demo.title })}
             </Link>
@@ -102,8 +103,8 @@ export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; pro
         <ul className="rpg-list">
           {catalog.map((o) => (
             <li key={o.id}>
-              <Link href={mapHref(o.id)}>{o.title}</Link>
-              <span className="rpg-small rpg-muted"> &middot; {o.organizer}</span>
+              <Link href={mapHref(o.id)} lang="en">{o.title}</Link>
+              <span className="rpg-small rpg-muted"> &middot; <span lang="en">{o.organizer}</span></span>
             </li>
           ))}
         </ul>

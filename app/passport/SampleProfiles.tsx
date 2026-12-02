@@ -10,6 +10,7 @@ import type { StudentProfile } from "@/lib/types";
 import { validateProfile } from "@/lib/validation";
 import type { MessageKey, MessageValues } from "@/messages/catalog";
 import { sampleStudentName } from "@/components/rpg/sample-name";
+import { joinLabels, profileDisplayName, regionLabel } from "@/components/rpg/profile-labels";
 
 type Translate = (key: MessageKey, values?: MessageValues) => string;
 
@@ -55,26 +56,19 @@ const additionalBackgrounds: Record<string, { name: string; paragraphs: string[]
   },
 };
 
-function location(profile: StudentProfile): string | null {
-  const region = profile.region;
-  if (!region) return null;
-  const parts = [region.state ?? region.country, region.locality].filter(Boolean);
-  return parts.length ? parts.join(", ") : null;
-}
-
-function devices(profile: StudentProfile, ui: (text: string) => string): string {
+function devices(profile: StudentProfile, t: Translate, ui: (text: string) => string): string {
   if (profile.devices == null) return ui(notProvided);
   if (profile.devices.length === 0) return ui("none reported");
-  return profile.devices.map((device) => ui(device.replaceAll("_", " "))).join(", ");
+  return joinLabels(profile.devices.map((device) => ui(device.replaceAll("_", " "))), t);
 }
 
 /** One line about a sample student: grade, place, weekly hours, devices and evidence count. Missing facts are left out. */
 export function sampleSummary(profile: StudentProfile, t: Translate, ui: (text: string) => string): string {
   return [
     profile.grade != null ? t("Grade {grade}", { grade: profile.grade }) : null,
-    location(profile),
+    regionLabel(profile.region, t, "short"),
     profile.hours_per_week_available != null ? t("{hours} h a week", { hours: profile.hours_per_week_available }) : null,
-    t("Devices: {devices}", { devices: devices(profile, ui) }),
+    t("Devices: {devices}", { devices: devices(profile, t, ui) }),
     t("Evidence items: {count}", { count: profile.evidence.length }),
   ].filter((part): part is string => Boolean(part)).join(" · ");
 }
@@ -165,7 +159,7 @@ export function SampleProfiles({ profile, onChange }: {
 
   const current = profile
     ? profile.is_sample
-      ? t("a sample profile “{name}”", { name: profile.display_name })
+      ? t("a sample profile “{name}”", { name: profileDisplayName(profile.display_name, t) })
       : t("your own profile")
     : "";
   const originalSample = profile?.is_sample ? sampleProfiles.find(({ profile: sample }) => sample.id === profile.id)?.profile : undefined;
@@ -195,8 +189,8 @@ export function SampleProfiles({ profile, onChange }: {
           <h3 id="sample-confirm-title">
             {pending.kind === "load"
               ? profile
-                ? t("Replace the current profile with {name}?", { name: pending.profile.display_name })
-                : t("Load {name}?", { name: pending.profile.display_name })
+                ? t("Replace the current profile with {name}?", { name: profileDisplayName(pending.profile.display_name, t) })
+                : t("Load {name}?", { name: profileDisplayName(pending.profile.display_name, t) })
               : t("Clear the current profile?")}
           </h3>
           <p id="sample-confirm-text">
@@ -206,7 +200,7 @@ export function SampleProfiles({ profile, onChange }: {
           </p>
           <div className="rpg-row">
             <RpgButton onClick={confirm}>
-              {pending.kind === "load" ? (profile ? t("Replace with {name}", { name: pending.profile.display_name }) : t("Load {name}", { name: pending.profile.display_name })) : t("Clear profile")}
+              {pending.kind === "load" ? (profile ? t("Replace with {name}", { name: profileDisplayName(pending.profile.display_name, t) }) : t("Load {name}", { name: profileDisplayName(pending.profile.display_name, t) })) : t("Clear profile")}
             </RpgButton>
             <RpgButton id="sample-confirm-cancel" variant="secondary" onClick={cancel}>{t("Cancel")}</RpgButton>
           </div>
@@ -282,7 +276,7 @@ export function SampleProfiles({ profile, onChange }: {
           onClick={(event) => request({ kind: "clear" }, event.currentTarget)}
         > {t("Clear profile")} </RpgButton>
       </div>
-      <p role="status" ref={statusRef} tabIndex={-1}>{loadedName !== null ? t("Loaded sample profile: {name}.", { name: loadedName }) : ui(message)}</p>
+      <p role="status" ref={statusRef} tabIndex={-1}>{loadedName !== null ? t("Loaded sample profile: {name}.", { name: profileDisplayName(loadedName, t) }) : ui(message)}</p>
     </section>
   );
 }

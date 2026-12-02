@@ -64,7 +64,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
     onChange();
   }
 
-  const titleText = opportunity ? <Link href={`/quests/${encodeURIComponent(entry.opportunity_id)}`}>{title}</Link> : title;
+  const titleText = opportunity ? <Link href={`/quests/${encodeURIComponent(entry.opportunity_id)}`} lang="en">{title}</Link> : <span lang="en">{title}</span>;
 
   const sampleNote = opportunity?.source_tier === "user_posted" ? (
     <p className="rpg-row"><StatusTag tone="warning">{ui(sampleOrigin(opportunity) === "organizer_demo" ? ORGANIZER_DEMO_TAG : CONNECT_POST_TAG)}</StatusTag></p>
@@ -74,7 +74,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
 
   const deadline = opportunity ? (
     <p> {t("Deadline:")} {opportunity.deadline ?? t("Unknown, check the official page")}
-      {opportunity.deadline_note ? ` (${opportunity.deadline_note})` : ""}
+      {opportunity.deadline_note ? <> (<span lang="en">{opportunity.deadline_note}</span>)</> : ""}
     </p>
   ) : (
     <p><StatusTag tone="warning">{t("Not in catalog")}</StatusTag> {t("This opportunity is no longer in the catalog.")}</p>
@@ -106,7 +106,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
               <li key={task.id}>
                 <label className="rpg-check">
                   <input type="checkbox" checked={task.done} onChange={(event) => toggleTask(task.id, event.target.checked)} />
-                  <span>{task.title}</span>
+                  <TaskTitle title={task.title} />
                   <span className="rpg-muted rpg-small">{task.done ? (task.done_on ? t("Done on {date}", { date: task.done_on }) : t("Done")) : t("Not done")}</span>
                 </label>
               </li>
@@ -153,4 +153,14 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
       {rest}
     </QuestCard>
   );
+}
+
+/** Suffix added when a suggested preparation step becomes a task (app/quests/[id]/journal-button.tsx). */
+const SUGGESTED_SUFFIX = " (suggested)";
+
+/** A task title: catalog step titles stay in English; the "(suggested)" marker is shown in the chosen language. */
+function TaskTitle({ title }: { title: string }) {
+  const { t } = useTranslation();
+  if (!title.endsWith(SUGGESTED_SUFFIX)) return <span lang="en">{title}</span>;
+  return <span><span lang="en">{title.slice(0, -SUGGESTED_SUFFIX.length)}</span> {t("journal.task.suggested")}</span>;
 }
