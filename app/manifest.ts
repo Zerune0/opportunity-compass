@@ -14,6 +14,7 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: "/icons/compass-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/compass-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/compass-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

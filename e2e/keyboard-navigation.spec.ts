@@ -1,0 +1,90 @@
+import { expect, test } from "@playwright/test";
+import { DEMO_OPPORTUNITY_ID } from "./helpers";
+
+test("keyboard navigation opens map steps and switches Quest Details tabs", async ({ page }) => {
+  await page.goto("/map");
+  const sample = page.getByRole("button", { name: "Load Sample student Maya and show the map" });
+  await sample.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
+
+  const map = page.locator(".rpg-route-svg");
+  const start = map.getByRole("listitem", { name: /Start here/ });
+  await start.focus();
+  await page.keyboard.press("ArrowDown");
+  const firstStep = map.getByRole("listitem", { name: /Step 2 of/ });
+  await expect(firstStep).toBeFocused();
+  await page.keyboard.press("Enter");
+  const stepDetails = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Finish an intro Python exercise set" }) }).locator("details.rpg-step-details");
+  await expect(stepDetails).toHaveAttribute("open", "");
+  await expect(stepDetails.locator("summary")).toBeFocused();
+
+  const details = page.getByRole("link", { name: "Details and Quest Journal" });
+  await details.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/quests/${DEMO_OPPORTUNITY_ID}$`));
+
+  const eligibility = page.getByRole("tab", { name: /Eligibility & reach/ });
+  const fit = page.getByRole("tab", { name: /Fit & gaps/ });
+  await eligibility.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(fit).toBeFocused();
+  await expect(fit).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: /Fit & gaps/ })).toBeVisible();
+
+  const journalPanel = page.getByRole("region", { name: "Quest Journal" });
+  const addToJournal = journalPanel.getByRole("button", { name: "Add to my Quest Journal" });
+  await addToJournal.focus();
+  await page.keyboard.press("Enter");
+  await expect(journalPanel.getByText("In your Quest Journal")).toBeVisible();
+  const openJournal = journalPanel.getByRole("link", { name: "Open Quest Journal" });
+  await openJournal.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/journal$/);
+  // Each status line keeps its buttons behind a "Record" disclosure; open the application one with the keyboard first.
+  const recordApplication = page.locator("summary").filter({ hasText: "Your application" }).first();
+  await recordApplication.focus();
+  await page.keyboard.press("Enter");
+  const submitted = page.getByRole("button", { name: "Record: I submitted" });
+  await submitted.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Submitted on/)).toBeVisible();
+
+  const passport = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Passport" });
+  await passport.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/passport$/);
+  const evidence = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Add evidence" }) });
+  const title = evidence.getByLabel("Title");
+  await title.focus();
+  await page.keyboard.type("Keyboard route evidence");
+  const save = evidence.getByRole("button", { name: "Save evidence" });
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Saved evidence" }).getByRole("heading", { name: "Keyboard route evidence" })).toBeVisible();
+});
+
+test("official application link is keyboard-focusable on a real opportunity", async ({ page }) => {
+  await page.goto("/quests/doe-suli-summer-2027");
+  const official = page.getByRole("link", { name: /Apply on the official site|Check official site for future cycles/ });
+  await official.focus();
+  await expect(official).toBeFocused();
+  await expect(official).toHaveAttribute("href", /^https:\/\//);
+});
+
+test("reduced-motion preference removes heading and map motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/map");
+  expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+  expect(await page.locator(".rpg-head h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
+
+  await page.getByRole("button", { name: "Load Sample student Maya and show the map" }).click();
+  const mapNode = page.locator(".rpg-map-node rect").first();
+  await expect(mapNode).toBeVisible();
+  const motion = await mapNode.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { animation: style.animationName, transition: style.transitionDuration };
+  });
+  expect(motion.animation).toBe("none");
+  expect(Number.parseFloat(motion.transition)).toBeLessThanOrEqual(0.00001);
+});
