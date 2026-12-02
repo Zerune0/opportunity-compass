@@ -7,9 +7,15 @@
  * 1. checkRosterFile({ name, size })：读文件之前查扩展名和大小，不合格直接拒绝；
  * 2. importRoster(await file.text())：rejected（整份拒绝，不回显任何单元格内容）/ row_errors（逐行列出全部问题，
  *    整份不导入）/ ok（OrganizerImportRow[] + 每列留空数）；
- * 3. rosterToStudents / rosterToScenario：转成 StudentProfile[] / Scenario，接 lib/joint 的 solveJoint、verifyPlan。
+ * 3. rosterToStudents / rosterToScenario：转成 StudentProfile[] / Scenario（origin: 'imported'、is_sample: false）。
+ * 4.（C2）buildImportedScenario({ rows, evaluation_date, opportunities, measures, budget_usd })：名单 + 主办方第 1 步选的
+ *    机会（目录里的，或 lib/joint/organizer-program 的 buildOrganizerProgram 描述的自己的项目）+ 主办方填的措施
+ *    （OrganizerMeasureInput，validateOrganizerMeasures）+ 预算 → 场景或问题（代码 + 参数）。场景交给 lib/joint 的
+ *    runImportedWhatIf（./whatif-imported）与 summarizeImportedBarriers（./barrier-report-imported），不要交给示例场景用的
+ *    runWhatIf / summarizeBarriers（它们对导入的场景抛错）。
  * 模板下载：templateCsv()、exampleCsv()；页面上的列说明：COLUMNS（只有结构化的部分）。
- * 页面上显示计数（以及以后 C2 的报告格子）一律经 protectCount：少于 MIN_GROUP_SIZE（10）名学生的组不显示数字。
+ * 页面上显示计数一律经 protectCount：少于 MIN_GROUP_SIZE（10）名学生的组不显示数字（规则只有一份，在 lib/joint/small-cells；
+ * C2 的两份报告用同一规则的整表版本 protectTable）。
  *
  * 结果里只有「代码 + 参数」（REJECTION_CODES / ROW_ERROR_CODES / NOTICE_CODES），不含英文句子：
  * 句子由界面层拼（app/organizer/import/ 的 messages.en.ts 与 present.ts），以后接翻译时只换那边。
@@ -66,4 +72,32 @@ export {
 } from './import';
 export { IMPORTED_ID_PREFIX, rosterToScenario, rosterToStudents, type RosterScenarioOptions } from './convert';
 export { MIN_GROUP_SIZE, protectCount, type ProtectedCount } from './protect';
-export { exampleCsv, templateCsv } from './template';
+export { csvLine, exampleCsv, templateCsv } from './template';
+export {
+  MAX_MEASURES,
+  MEASURE_HOURS_MAX,
+  MEASURE_ID_PREFIX,
+  MEASURE_LABEL_MAX_CHARS,
+  MEASURE_PROBLEM_CODES,
+  MEASURE_QUANTITY_MAX,
+  MONEY_MAX_USD,
+  SUPPORT_TYPES,
+  measureId,
+  validateOrganizerMeasures,
+  type MeasureProblem,
+  type MeasureProblemCode,
+  type MeasureProblemParams,
+  type MeasuresResult,
+  type OrganizerMeasureInput,
+} from './measures';
+export {
+  IMPORTED_SCENARIO_ID,
+  SCENARIO_PROBLEM_CODES,
+  buildImportedScenario,
+  invalidSavedRowCount,
+  type ImportedScenarioInput,
+  type ImportedScenarioResult,
+  type ScenarioProblem,
+  type ScenarioProblemCode,
+  type ScenarioProblemParams,
+} from './scenario';

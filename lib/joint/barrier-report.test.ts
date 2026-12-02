@@ -1028,9 +1028,10 @@ describe('summarizeBarriers：新增四部分（资格明细、参与形式、�
 
 // ───────────────────────────── 页面 ─────────────────────────────
 
-describe('app/organizer/barriers/page.tsx', () => {
+describe('app/organizer/barriers/page.tsx', async () => {
   const src = readFileSync(fileURLToPath(new URL('../../app/organizer/barriers/page.tsx', import.meta.url)), 'utf8');
-  const html = renderToStaticMarkup(createElement(BarrierSummaryPage));
+  // 页面是 async 服务端组件（按 ?source= 决定数据来源）：不带参数时渲染示例场景。
+  const html = renderToStaticMarkup(await BarrierSummaryPage({ searchParams: Promise.resolve({}) }));
   const SENTENCE = 'Sample data. Not a measure of real need.';
 
   it('是 server component（没有 "use client"），源码不读学生字段', () => {

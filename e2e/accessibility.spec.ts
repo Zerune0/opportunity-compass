@@ -12,7 +12,7 @@ import { DEMO_OPPORTUNITY_ID, ROUTES, loadSampleStudent, settle, storeKey } from
  *   phone (390px) widths, in the Classic view at desktop width and with the language set to Chinese (translated parts
  *   carry their own lang attribute); plus a few states those routes do not reach:
  *   the Skill Passport before any profile exists, the Quest Board with a filter applied, every Quest Details tab,
- *   /organizer/import and the not-found page. In production mode (`npm run e2e:production-mode`, no sample data):
+ *   /organizer/import, the two imported-list pages (?source=imported) with a 50-row list saved, and the not-found page. In production mode (`npm run e2e:production-mode`, no sample data):
  *   every route plus /organizer/import, with no profile.
  * - Violations with impact "serious" or "critical" fail the test. "moderate" and "minor" ones are reported as
  *   `axe-moderate` / `axe-minor` annotations in the test report and do not fail it.
@@ -75,6 +75,13 @@ const DEMO_SCENARIOS: Scenario[] = [
     },
   })),
   { name: "/organizer/import" },
+  ...["/organizer?source=imported", "/organizer/barriers?source=imported"].map((path) => ({
+    name: `${path} (50-row imported list)`,
+    open: async (page: Page) => {
+      await importList(page, 50);
+      await page.goto(path);
+    },
+  })),
   { name: "/no-such-page-e2e (not found)", path: "/no-such-page-e2e", status: 404 },
 ];
 
@@ -86,6 +93,16 @@ const PRODUCTION_SCENARIOS: Scenario[] = [...ROUTES, "/organizer/import"].map((r
 }));
 
 const SCENARIOS = PRODUCTION_MODE ? PRODUCTION_SCENARIOS : DEMO_SCENARIOS;
+
+/** Imports an n-row anonymous list (made-up values) through /organizer/import, so the imported-list pages have a saved list. */
+async function importList(page: Page, n: number): Promise<void> {
+  const header = "grade,age_band,country,state,hours_per_week,budget_usd,transport,devices,self_reported_status";
+  const rows = Array.from({ length: n }, (_, i) => [9 + (i % 4), "13_17", "US", "CA", 2 + (i % 8), (i % 5) * 10, ["reliable", "limited", "none"][i % 3], ["laptop", "smartphone;home_internet", "none"][i % 3], "high_school_student"].join(","));
+  await page.goto("/organizer/import");
+  await settle(page);
+  await page.getByLabel("CSV file, one row per student", { exact: true }).setInputFiles({ name: "roster.csv", mimeType: "text/csv", buffer: Buffer.from(`${header}\r\n${rows.join("\r\n")}\r\n`) });
+  await expect(page.getByText(`Students in the list: ${n}`, { exact: true })).toBeVisible();
+}
 
 /**
  * Serious or critical axe violations found on 2026-12-01 in files owned by teammates (see CLAUDE.md directory table).

@@ -18,7 +18,9 @@
  * - 只有一个词 student / students（`Student`、`Student #`），或 student 加编号词（`Student No.`、`Student Number`）；
  * - 4 个字母以上的英文 / 西班牙语词和全部中文词还按子串查（`StudentName`、`fullname`、`学生姓名` 都命中），
  *   但 first、last、cell、social、security 只按整词查；
- * - 短词（id、tel、zip、dob、ssn、sid）只按整词查，避免 `valid`、`kid_count` 之类误伤。
+ * - 短词（id、tel、zip、dob、ssn、sid、dni）只按整词查，避免 `valid`、`kid_count` 之类误伤。
+ * - C2 补充的词：dni、cedula / cédula、alumno、alumna、estudiante、学生、學生。与英文的 student 不同，它们按普通词处理
+ *   （4 个字母以上的西语词与中文词也按子串查：`Alumnos`、`学生编号` 都命中）——宁可多拦；模板的 9 个列名都不含这些词。
  * 西班牙语的重音先去掉再比（teléfono 与 telefono 都命中）。中文另收繁体写法。
  * 子串规则会把 `smartphone`、`high_school` 这类列也判成识别列——它们本来就不是模板列，整份照样拒绝，
  * 只是说明文字不同；宁可多拦。
@@ -116,6 +118,9 @@ const IDENTIFYING_WORDS_OTHER = [
   '监护人',
   '監護人',
   '微信',
+  // C2 补充：「学生」本身（中文表头常写「学生」「学生姓名」「学生编号」，整列多半是姓名或编号）。
+  '学生',
+  '學生',
   'nombre',
   'apellido',
   'escuela',
@@ -130,6 +135,13 @@ const IDENTIFYING_WORDS_OTHER = [
   'padre',
   'madre',
   'tutor',
+  // C2 补充：西语的证件号（DNI、cédula）与「学生」（alumno / alumna / estudiante，整列多半是姓名或编号）。
+  'dni',
+  'cedula',
+  'cédula',
+  'alumno',
+  'alumna',
+  'estudiante',
 ];
 
 /** 4 个字母以上但只按整词查的词（按子串会误伤 elastic、excellent 之类）。 */

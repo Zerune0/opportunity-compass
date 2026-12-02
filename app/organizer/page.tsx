@@ -1,44 +1,56 @@
-import { T } from "@/components/rpg/translation";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { SCENARIOS } from "@/lib/joint/scenarios";
 import { findCatalogOpportunity, isDemoMode, sampleProfiles } from "@/lib/data";
-import WhatIf from "./what-if";
 import type { ClientScenarioEntry } from "./what-if";
 import { toClientScenarioEntry } from "./client-entry";
+import { ImportT } from "./import/import-t";
 import { importText } from "./import/text";
+import ImportedWhatIf from "./imported/what-if-imported";
+import { sourceFromParam, type DataSource } from "./imported/source";
+import { importedFlowOpportunities } from "./imported-catalog";
+import OrganizerShell from "./organizer-shell";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
- * 演示模式（默认）与正式模式（NEXT_PUBLIC_DEMO_MODE=0，lib/data 的 isDemoMode，构建时定下）的元数据不同：
- * 正式模式下这一页不显示示例场景，所以描述里不提 sample / simulated。
+ * 这一页的数据来源：正式模式只有导入的名单（不读 searchParams，页面保持静态）；演示模式按 ?source=（缺省示例场景）。
+ * 演示模式读 searchParams，所以演示模式下这一页按请求渲染。
  */
-export const metadata: Metadata = isDemoMode()
-  ? {
-      title: "Organizer What-if (Simulated) · Opportunity Compass",
-      description:
-        "Simulated organizer resource allocation on sample scenarios: newly reachable, lost, net change, cost, fairness floors and baseline comparison. Simulated results. They do not represent real-world impact.",
-    }
-  : {
+async function sourceOf(searchParams: SearchParams | undefined): Promise<DataSource> {
+  if (!isDemoMode()) return "imported";
+  return sourceFromParam((await searchParams)?.source);
+}
+
+/**
+ * 元数据：示例场景（演示模式缺省）提 sample / simulated；导入的名单（正式模式，或演示模式的 ?source=imported）
+ * 用导入名单的说法，不叫 Sample。
+ */
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  if ((await sourceOf(searchParams)) === "imported") {
+    return {
       title: importText("import.entry.organizer.meta_title"),
       description: importText("import.entry.organizer.meta_description"),
     };
+  }
+  return {
+    title: "Organizer What-if (Simulated) · Opportunity Compass",
+    description:
+      "Simulated organizer resource allocation on sample scenarios: newly reachable, lost, net change, cost, fairness floors and baseline comparison. Simulated results. They do not represent real-world impact.",
+  };
+}
 
 /**
  * 正式模式的 /organizer（契约：正式模式下 Organizer 只显示导入的数据，不显示示例场景）：
- * 说明这一区是做什么的、去导入页的链接、一句「导入名单上的报告还不可用」。
- * 不渲染 WhatIf，也不计算任何场景，所以没有示例场景进入页面或交给浏览器。
+ * 说明这一区是做什么的，下面是导入名单上的 What-if（客户端组件；没有保存的名单时只有说明和去导入页的链接）。
+ * 不计算、不传任何示例场景，所以没有示例场景进入页面或交给浏览器；交给浏览器的只有目录里的真实机会。
+ * 直接返回元素树（不另包一层组件），测试据此检查交给客户端组件的 props。
  */
-function ProductionStart() {
+function productionStart() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold"><T id="import.entry.organizer.heading" /></h1>
-      <p><T id="import.entry.organizer.intro" /></p>
-      <p>
-        <Link href="/organizer/import" className="inline-flex min-h-11 items-center font-semibold underline">
-          <T id="import.entry.import_link" />
-        </Link>
-      </p>
-      <p className="text-sm text-gray-700"><T id="import.entry.organizer.not_available" /></p>
+      <h1 className="text-2xl font-bold"><ImportT id="import.entry.organizer.heading" /></h1>
+      <p><ImportT id="import.entry.organizer.intro" /></p>
+      <ImportedWhatIf demo={false} catalog={importedFlowOpportunities()} />
     </div>
   );
 }
@@ -56,11 +68,16 @@ function ProductionStart() {
  * device-loan 场景里的示例机会 placeholder-inperson-event（页面照常标 Placeholder，不显示「真实机会」说明），
  * 演示学生在 roster 里；模板支持以后把 ref 换成已核实目录里的真实机会，那时页面才显示
  * 「真实机会 + 示例学生 + 模拟支持方」的说明。
+ * 演示模式下页面顶部还有数据来源选择（./organizer-shell）：示例场景（缺省，与以前相同）或导入的名单
+ * （?source=imported，./imported/what-if-imported；这时不整理、不传示例场景）。
  * lib/data 与 lib/joint/scenarios 只在这里（服务器端）import，客户端组件不要 import 它们。
- * 正式模式下不走这条路（见 ProductionStart）。
+ * 正式模式下不走这条路（见 productionStart）。
  */
-export default function OrganizerPage() {
-  if (!isDemoMode()) return <ProductionStart />;
+export default async function OrganizerPage({ searchParams }: { searchParams: SearchParams }) {
+  if (!isDemoMode()) return productionStart();
+  const source = await sourceOf(searchParams);
+  const catalog = importedFlowOpportunities();
+  if (source === "imported") return <OrganizerShell source="imported" entries={[]} catalog={catalog} />;
   const loadableProfileIds = sampleProfiles().map((p) => p.id);
   const entries: ClientScenarioEntry[] = SCENARIOS.map((e) =>
     toClientScenarioEntry(e, {
@@ -68,5 +85,5 @@ export default function OrganizerPage() {
       catalogOpportunityIds: e.scenario.opportunities.filter((o) => findCatalogOpportunity(o.id) !== null).map((o) => o.id),
     }),
   );
-  return <WhatIf entries={entries} />;
+  return <OrganizerShell source="sample" entries={entries} catalog={catalog} />;
 }

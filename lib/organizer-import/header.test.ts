@@ -178,6 +178,36 @@ describe('isIdentifyingHeader', () => {
     }
   });
 
+  it('C2 补充的词：DNI、cédula、alumno / alumna、estudiante、学生、學生（含常见变体）', () => {
+    for (const h of [
+      'DNI',
+      'dni',
+      'Nro DNI',
+      'DNI_alumno',
+      'Cédula',
+      'cedula',
+      'Número de cédula',
+      'Alumno',
+      'alumna',
+      'Alumnos',
+      'Nombre del alumno',
+      'Estudiante',
+      'estudiantes',
+      'ID estudiante',
+      '学生',
+      '學生',
+      '学生编号',
+      '學生編號',
+      `${ZWSP}学生`,
+    ]) {
+      expect(isIdentifyingHeader(h), h).toBe(true);
+    }
+  });
+
+  it('dni 是短词，只按整词查：含这三个字母的普通词不算', () => {
+    for (const h of ['hidden_fee', 'midnight_hours', 'kidnie']) expect(isIdentifyingHeader(h), h).toBe(false);
+  });
+
   it('student 只在单独成列或带编号时算；first / last / cell 只按整词查', () => {
     for (const h of ['student_status', 'number', 'number_of_siblings', 'elastic', 'excellent', 'cellar', 'blasted']) {
       expect(isIdentifyingHeader(h), h).toBe(false);

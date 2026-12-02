@@ -14,7 +14,8 @@ function csvField(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-function csvLine(values: readonly string[]): string {
+/** 一行 CSV（字段按需加引号，CRLF 结尾）。./scenario 用它把保存的名单拼回 CSV，交给 importRoster 重新校验。 */
+export function csvLine(values: readonly string[]): string {
   return values.map(csvField).join(',') + EOL;
 }
 

@@ -44,6 +44,9 @@ import type { ScenarioTemplate } from './scenario-template';
 /**
  * 最小的运行时形状校验：只查顶层字段与数组，详细校验由 solveJoint 的 UNSUPPORTED_INPUT 负责。
  * 另外检查措施 id / 标题不含任何学生的 id、显示名、学校名（姓名 / 学校名短于 3 个字符时不查）。
+ * **只给仓库自带的示例场景文件（data/scenarios/*.json）用**：要求 is_sample === true、origin 缺省或 'sample'。
+ * 主办方导入的名单（origin: 'imported'，is_sample: false）一律不经过这里——它们由
+ * lib/organizer-import 的 buildImportedScenario 拼出并自己校验；交给这里会抛错。
  */
 export function assertScenarioShape(value: unknown, label = 'scenario'): Scenario {
   const v = value as Partial<Scenario> | null;
@@ -53,6 +56,7 @@ export function assertScenarioShape(value: unknown, label = 'scenario'): Scenari
     if (typeof v.id !== 'string') problems.push('id is not a string');
     if (typeof v.title !== 'string') problems.push('title is not a string');
     if (v.is_sample !== true) problems.push('is_sample must be true');
+    if (v.origin !== undefined && v.origin !== 'sample') problems.push('origin must be "sample" or left out (imported lists are not checked here)');
     if (typeof v.evaluation_date !== 'string') problems.push('evaluation_date is not a string');
     if (typeof v.budget_usd !== 'number') problems.push('budget_usd is not a number');
     for (const key of ['students', 'opportunities', 'interventions'] as const) {
