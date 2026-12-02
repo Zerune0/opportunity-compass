@@ -1,5 +1,6 @@
 "use client";
 
+import { profileDisplayName } from "@/components/rpg/profile-labels";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { useTranslation } from "@/components/rpg/translation";
@@ -43,7 +44,7 @@ const ROWS: Row[] = [
 
 function profileLabel(summary: BackupSummary, t: (key: MessageKey, values?: Record<string, string | number>) => string): string {
   if (!summary.has_profile) return t("data.none");
-  return summary.profile_name ? t("data.yes_name", { name: summary.profile_name }) : t("data.yes");
+  return summary.profile_name ? t("data.yes_name", { name: profileDisplayName(summary.profile_name, t) }) : t("data.yes");
 }
 
 function SampleTag() {

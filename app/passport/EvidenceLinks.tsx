@@ -3,6 +3,7 @@
 import { translateEngineText } from "@/messages/engine";
 
 import { useTranslation } from "@/components/rpg/translation";
+import { evidenceTitle } from "@/components/rpg/profile-labels";
 
 import { useId, useState } from "react";
 import { RpgButton } from "@/components/rpg";
@@ -47,7 +48,7 @@ export function EvidenceLinks({ item, ctx, onChange }: Props) {
           {links.map((link, index) => <li key={`${link.key}-${index}`} className="rpg-row">
             <span>{link.opp && link.prep ? `${link.opp.title} → ${link.prep.title}` : t("This step is no longer in the catalog.")}</span>
             <RpgButton type="button" variant="secondary" onClick={() => remove(link)}
-              aria-label={t("Unlink {title} from {step}", { title: item.title, step: link.prep?.title ?? t("a step that is no longer in the catalog") })}>{t("Unlink")}</RpgButton>
+              aria-label={t("Unlink {title} from {step}", { title: evidenceTitle(item, t), step: link.prep?.title ?? t("a step that is no longer in the catalog") })}>{t("Unlink")}</RpgButton>
           </li>)}
         </ul>
       </div>}

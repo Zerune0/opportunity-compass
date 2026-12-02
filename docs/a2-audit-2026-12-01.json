@@ -1,0 +1,310 @@
+{
+  "today": "2026-12-01",
+  "closing_within_30_days": [
+    {
+      "id": "nasa-texas-aerospace-scholars-senior-2026",
+      "title": "NASA Texas Aerospace Scholars · Senior Experience",
+      "deadline": "2026-12-04",
+      "verified_on": "2026-12-01",
+      "official_url": "https://www.nasa.gov/learning-resources/texas-aerospace-scholars/tas-senior-experience/"
+    },
+    {
+      "id": "smart-scholarship-2027",
+      "title": "SMART Scholarship-for-Service — 2027 Funding",
+      "deadline": "2026-12-04",
+      "verified_on": "2026-12-01",
+      "official_url": "https://www.smartscholarship.org/smart/en?id=smart_eligibility"
+    },
+    {
+      "id": "cooke-transfer-scholarship-2027",
+      "title": "Cooke Undergraduate Transfer Scholarship",
+      "deadline": "2026-12-09",
+      "verified_on": "2026-12-01",
+      "official_url": "https://www.jkcf.org/our-scholarships/undergraduate-transfer-scholarship/"
+    }
+  ],
+  "verification_review": [],
+  "official_links_to_review": [
+    {
+      "id": "mlh-open-source-week-2026",
+      "title": "Global Hack Week: Open Source Week",
+      "official_url": "https://events.mlh.com/events/15199-global-hack-week-open-source-week",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "rutgers-newark-summer-research-2027",
+      "title": "Rutgers Newark Undergraduate Summer Research Program",
+      "official_url": "https://njms.rutgers.edu/sgs/prospective_students/info/summer_undergrad_research.php",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "doe-suli-summer-2027",
+      "title": "DOE Science Undergraduate Laboratory Internships · Summer 2027",
+      "official_url": "https://science.osti.gov/wdts/suli/How-to-Apply",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "cooke-transfer-scholarship-2027",
+      "title": "Cooke Undergraduate Transfer Scholarship",
+      "official_url": "https://www.jkcf.org/our-scholarships/undergraduate-transfer-scholarship/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "noaa-hollings-scholarship-2027",
+      "title": "Ernest F. Hollings Undergraduate Scholarship",
+      "official_url": "https://www.noaa.gov/office-education/undergraduate-scholarships",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "doe-cci-summer-2027",
+      "title": "DOE Community College Internships · Summer 2027",
+      "official_url": "https://science.osti.gov/wdts/cci",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "planet-hunters-tess",
+      "title": "Planet Hunters TESS",
+      "official_url": "https://www.zooniverse.org/projects/nora-dot-eisner/planet-hunters-tess",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "nasa-exoplanet-watch",
+      "title": "NASA Exoplanet Watch",
+      "official_url": "https://science.nasa.gov/citizen-science/exoplanet-watch/how-to-contribute/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "nasa-aurorasaurus",
+      "title": "Aurorasaurus",
+      "official_url": "https://science.nasa.gov/citizen-science/aurorasaurus/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "nasa-texas-aerospace-scholars-senior-2026",
+      "title": "NASA Texas Aerospace Scholars · Senior Experience",
+      "official_url": "https://www.nasa.gov/learning-resources/texas-aerospace-scholars/tas-senior-experience/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "dan-herbatschek-fellowship-2027",
+      "title": "Dan Herbatschek Fellowship · 2027 cohort",
+      "official_url": "https://www.herbatschekfellowship.org/apply",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "nasa-cloudspotting-mars",
+      "title": "Cloudspotting on Mars",
+      "official_url": "https://science.nasa.gov/citizen-science/cloudspotting/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "hackrare-2027",
+      "title": "HackRare 2027",
+      "official_url": "https://www.hackrare.org/the-hackathon",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "stall-catchers",
+      "title": "Stall Catchers",
+      "official_url": "https://stallcatchers.com/techfaq",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "inaturalist-identify",
+      "title": "iNaturalist Identify",
+      "official_url": "https://help.inaturalist.org/en/support/solutions/articles/151000171681-how-to-use-the-identify-page",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "snapshot-wisconsin-online",
+      "title": "Snapshot Wisconsin - Online Classification",
+      "official_url": "https://science.nasa.gov/citizen-science/snapshot-wisconsin/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "smithsonian-transcription-center",
+      "title": "Smithsonian Transcription Center",
+      "official_url": "https://transcription.si.edu/instructions/begin",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "library-of-congress-by-the-people",
+      "title": "Library of Congress - By the People",
+      "official_url": "https://ask.loc.gov/crowd/faq/401448",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "galaxy-zoo",
+      "title": "Galaxy Zoo",
+      "official_url": "https://science.nasa.gov/citizen-science/galaxy-zoo/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "backyard-worlds-planet-9",
+      "title": "Backyard Worlds: Planet 9",
+      "official_url": "https://science.nasa.gov/citizen-science/backyard-worlds-planet-9/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "disk-detective",
+      "title": "Disk Detective",
+      "official_url": "https://science.nasa.gov/citizen-science/disk-detective/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "burst-chaser",
+      "title": "Burst Chaser",
+      "official_url": "https://science.nasa.gov/citizen-science/burst-chaser/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "daily-minor-planet",
+      "title": "Daily Minor Planet",
+      "official_url": "https://science.nasa.gov/citizen-science/daily-minor-planet/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "sungrazer-project",
+      "title": "The Sungrazer Project",
+      "official_url": "https://science.nasa.gov/citizen-science/the-sungrazer-project/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "active-asteroids",
+      "title": "Active Asteroids",
+      "official_url": "https://science.nasa.gov/citizen-science/active-asteroids/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "gravity-spy",
+      "title": "Gravity Spy",
+      "official_url": "https://www.zooniverse.org/projects/zooniverse/gravity-spy/about/faq",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "dark-energy-explorers",
+      "title": "Dark Energy Explorers",
+      "official_url": "https://science.nasa.gov/citizen-science/dark-energy-explorers/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "eterna",
+      "title": "Eterna",
+      "official_url": "https://eternagame.org/about/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "foldit",
+      "title": "Foldit — Science Puzzles",
+      "official_url": "https://dev.fold.it/about_foldit",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "ebird",
+      "title": "eBird — Observation Checklists",
+      "official_url": "https://support.ebird.org/en/support/solutions/articles/48001158707-get-started-with-ebird",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "nara-citizen-archivist",
+      "title": "National Archives — Citizen Archivist",
+      "official_url": "https://www.archives.gov/citizen-archivist/faqs",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "goldwater-scholarship-2027",
+      "title": "Barry Goldwater Scholarship — 2027",
+      "official_url": "https://goldwaterscholarship.gov/students/overview/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "udall-undergraduate-scholarship-2027",
+      "title": "Udall Undergraduate Scholarship — 2027",
+      "official_url": "https://www.udall.gov/OurPrograms/Scholarship/Apply",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "smart-scholarship-2027",
+      "title": "SMART Scholarship-for-Service — 2027 Funding",
+      "official_url": "https://www.smartscholarship.org/smart/en?id=smart_eligibility",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "gilman-scholarship-spring-2027",
+      "title": "Benjamin A. Gilman Scholarship — Spring 2027 Application",
+      "official_url": "https://www.gilmanscholarship.org/applicants/eligibility/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "nih-sip-2027",
+      "title": "NIH Summer Internship Program — 2027",
+      "official_url": "https://www.training.nih.gov/research-training/pb/sip/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "caltech-surf-2027",
+      "title": "Caltech SURF — Campus Program 2027",
+      "official_url": "https://sfp.caltech.edu/undergraduate-research/programs/surf/eligibility_requirements",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "diamond-challenge-2027",
+      "title": "Diamond Challenge — 2027",
+      "official_url": "https://diamondchallenge.org/competition/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "redshift-wrangler",
+      "title": "Redshift Wrangler",
+      "official_url": "https://science.nasa.gov/citizen-science/redshift-wrangler/",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    },
+    {
+      "id": "globe-observer",
+      "title": "GLOBE Observer",
+      "official_url": "https://observer.globe.gov/do-globe-observer",
+      "status": "not_checked",
+      "reason": "Run --check-links or open the official page manually"
+    }
+  ],
+  "note": "Automated review signals only. HTTP success does not verify real tasks or open applications; failures do not prove a project ended. No catalog data changed."
+}

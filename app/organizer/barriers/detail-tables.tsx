@@ -1,10 +1,13 @@
 import type { BarrierSummary } from "@/lib/joint/barrier-report";
+import { useImportText } from "../import/use-import-text";
+import { useSampleText } from "../use-sample-text";
 
 /**
  * 「障碍汇总」页面（./page.tsx）共用的表格样式，以及资格明细、参与形式、组队要求与材料负担四张表。
  * 单独放一个文件，是为了测试能用小型 fixture 的 summarizeBarriers 结果直接渲染这些表（page.tsx 只能渲染 SCENARIOS）。
  * 只接收 BarrierSummary（人数与固定英文文字），不读任何学生或场景对象。
- * 不是客户端组件（不加 use client 指令）；不要在这里 import lib/joint/scenarios、lib/data 或 data/*.json。
+ * 本身不加 use client 指令，由客户端组件 ./sample-summary 渲染（文字经 ../use-sample-text 跟随站点语言）；
+ * 不要在这里 import lib/joint/scenarios、lib/data 或 data/*.json。
  * 口径见 lib/joint/barrier-report.ts 的文件头；全部是示例 / 模拟数据。
  */
 
@@ -13,8 +16,9 @@ import type { BarrierSummary } from "@/lib/joint/barrier-report";
  * `relative`：表格里读屏用的 sr-only 文字是绝对定位，没有定位祖先时会跑出滚动框、把整页撑宽（L5 版面测试发现）。
  */
 export function ScrollTable({ label, children }: { label: string; children: React.ReactNode }) {
+  const { t } = useSampleText();
   return (
-    <div className="relative max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={`${label} (scrolls horizontally)`}>
+    <div className="relative max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("organizer.ui.scrolls", { label })}>
       {children}
     </div>
   );
@@ -30,15 +34,17 @@ export const HEAD_ROW_CLASS = "border-b border-gray-400 text-left";
 
 /** 资格明细：不符合 / 未知的对按要求类型计数（三列，不加滚动外层）。 */
 export function EligibilityDetailTable({ summary }: { summary: BarrierSummary }) {
-  const heading = "Eligibility detail by requirement type (pairs)";
+  const { t, lib } = useSampleText();
+  const importT = useImportText();
+  const heading = importT("import.barriers.detail.caption");
   const pairsOf = (status: string) => summary.eligibility.find((e) => e.status === status)?.pairs ?? 0;
   const notEligible = pairsOf("not_eligible");
   const unknown = pairsOf("unknown");
   if (notEligible + unknown === 0) {
     return (
       <p className="text-sm">
-        <span className="font-semibold">{heading}: </span>
-        {summary.pair_count === 0 ? "No pairs in this scenario." : "Every pair in this scenario is eligible."}
+        <span className="font-semibold">{t("organizer.barriers.heading_colon", { heading })}</span>
+        {summary.pair_count === 0 ? t("organizer.barriers.no_pairs") : t("organizer.barriers.all_eligible")}
       </p>
     );
   }
@@ -49,13 +55,13 @@ export function EligibilityDetailTable({ summary }: { summary: BarrierSummary })
         <thead>
           <tr className={HEAD_ROW_CLASS}>
             <th scope="col" className={TH_COL}>
-              Requirement type
+              {importT("import.barriers.detail.col_type")}
             </th>
             <th scope="col" className={TH_COL_NUM}>
-              Not eligible pairs that fail it (of {notEligible})
+              {t("organizer.barriers.detail_not_eligible", { count: notEligible })}
             </th>
             <th scope="col" className={TH_COL_NUM}>
-              Unknown pairs that cannot confirm it (of {unknown})
+              {t("organizer.barriers.detail_unknown", { count: unknown })}
             </th>
           </tr>
         </thead>
@@ -63,7 +69,7 @@ export function EligibilityDetailTable({ summary }: { summary: BarrierSummary })
           {summary.eligibility_detail.map((d) => (
             <tr key={d.requirement_type} className={ROW_CLASS}>
               <th scope="row" className={TH_ROW}>
-                {d.label}
+                {lib(d.label)}
               </th>
               <td className={TD_NUM}>{d.not_eligible_pairs}</td>
               <td className={TD_NUM}>{d.unknown_pairs}</td>
@@ -71,49 +77,52 @@ export function EligibilityDetailTable({ summary }: { summary: BarrierSummary })
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{summary.eligibility_detail_note}</p>
+      <p className="text-sm text-gray-700">{lib(summary.eligibility_detail_note)}</p>
     </div>
   );
 }
 
 /** 不适用的格子：屏幕上显示「—」，读屏软件读「not applicable」。 */
 function NotApplicable() {
+  const importT = useImportText();
   return (
     <>
       <span aria-hidden="true">—</span>
-      <span className="sr-only">not applicable</span>
+      <span className="sr-only">{importT("import.barriers.not_applicable")}</span>
     </>
   );
 }
 
 /** 参与形式：每种形式的对数，以及该形式适用的学生档案条件（不适用的格子显示「—」）。 */
 export function ParticipationTable({ title, summary }: { title: string; summary: BarrierSummary }) {
+  const { t, lib } = useSampleText();
+  const importT = useImportText();
   const p = summary.participation;
   const cell = (v: number | undefined) => (v === undefined ? <NotApplicable /> : v);
   return (
     <div className="space-y-1">
-      <ScrollTable label={`Participation format table for ${title}`}>
+      <ScrollTable label={t("organizer.barriers.participation_region", { title })}>
         <table className="min-w-[44rem] border-collapse text-sm">
-          <caption className={CAPTION_CLASS}>Participation format (pairs)</caption>
+          <caption className={CAPTION_CLASS}>{importT("import.barriers.participation.caption")}</caption>
           <thead>
             <tr className={HEAD_ROW_CLASS}>
               <th scope="col" className={TH_COL}>
-                Format
+                {importT("import.barriers.participation.col_format")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
-                Pairs
+                {t("organizer.barriers.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
-                Student transport limited or none
+                {importT("import.barriers.participation.col_transport_limited")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
-                Student transport not recorded or unreadable
+                {t("organizer.barriers.col_transport_missing")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
-                Home internet not listed in the profile
+                {importT("import.barriers.participation.col_internet")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
-                Student devices not recorded or unreadable
+                {t("organizer.barriers.col_devices_missing")}
               </th>
             </tr>
           </thead>
@@ -121,7 +130,7 @@ export function ParticipationTable({ title, summary }: { title: string; summary:
             {p.rows.map((r) => (
               <tr key={r.format} className={ROW_CLASS}>
                 <th scope="row" className={TH_ROW}>
-                  {r.label}
+                  {lib(r.label)}
                 </th>
                 <td className={TD_NUM}>{r.pairs}</td>
                 <td className={TD_NUM}>{cell(r.transport_limited_or_none)}</td>
@@ -134,9 +143,9 @@ export function ParticipationTable({ title, summary }: { title: string; summary:
         </table>
       </ScrollTable>
       <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
-        <li>{p.note} A dash (—) means the column does not apply to that format.</li>
-        <li>{p.transport_note}</li>
-        <li>{p.internet_note}</li>
+        <li>{lib(p.note)} {importT("import.barriers.participation.dash")}</li>
+        <li>{lib(p.transport_note)}</li>
+        <li>{lib(p.internet_note)}</li>
       </ul>
     </div>
   );
@@ -154,6 +163,8 @@ function DemandTable({
   rows: { key: string; label: string; pairs: number; eligible_pairs: number }[];
   note: string;
 }) {
+  const { t, lib } = useSampleText();
+  const importT = useImportText();
   return (
     <div className="space-y-1">
       <table className="w-full border-collapse text-sm">
@@ -164,10 +175,10 @@ function DemandTable({
               {firstColumn}
             </th>
             <th scope="col" className={TH_COL_NUM}>
-              Pairs
+              {t("organizer.barriers.pairs")}
             </th>
             <th scope="col" className={TH_COL_NUM}>
-              Of which eligible
+              {importT("import.barriers.col_of_which_eligible")}
             </th>
           </tr>
         </thead>
@@ -175,7 +186,7 @@ function DemandTable({
           {rows.map((r) => (
             <tr key={r.key} className={ROW_CLASS}>
               <th scope="row" className={TH_ROW}>
-                {r.label}
+                {lib(r.label)}
               </th>
               <td className={TD_NUM}>{r.pairs}</td>
               <td className={TD_NUM}>{r.eligible_pairs}</td>
@@ -183,29 +194,31 @@ function DemandTable({
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{note}</p>
+      <p className="text-sm text-gray-700">{lib(note)}</p>
     </div>
   );
 }
 
 /** 障碍以外、措施去不掉的要求：组队与材料。 */
 export function OtherDemands({ summary }: { summary: BarrierSummary }) {
+  const { lib } = useSampleText();
+  const importT = useImportText();
   const d = summary.other_demands;
   return (
     <div className="space-y-3">
       <div>
-        <h3 className="font-semibold">Other demands on students</h3>
-        <p className="text-sm text-gray-700">{d.note}</p>
+        <h3 className="font-semibold">{importT("import.barriers.other.heading")}</h3>
+        <p className="text-sm text-gray-700">{lib(d.note)}</p>
       </div>
       <DemandTable
-        caption="Team requirement (pairs)"
-        firstColumn="Team requirement"
+        caption={importT("import.barriers.team.caption")}
+        firstColumn={importT("import.barriers.team.col")}
         rows={d.team_requirement.map((r) => ({ key: r.status, label: r.label, pairs: r.pairs, eligible_pairs: r.eligible_pairs }))}
         note={d.team_requirement_note}
       />
       <DemandTable
-        caption="Required application materials still to prepare (pairs)"
-        firstColumn="Required items to prepare"
+        caption={importT("import.barriers.materials.caption")}
+        firstColumn={importT("import.barriers.materials.col")}
         rows={d.materials.map((r) => ({ key: r.band, label: r.label, pairs: r.pairs, eligible_pairs: r.eligible_pairs }))}
         note={d.materials_note}
       />

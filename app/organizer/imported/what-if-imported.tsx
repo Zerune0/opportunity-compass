@@ -32,7 +32,9 @@ import type { Opportunity, OrganizerImportRecord, Scenario } from "@/lib/types";
 import { BlindSpotsLink } from "../blind-spots/entry-link";
 import { renderLine } from "../import/present";
 import { useImportText } from "../import/use-import-text";
-import { useOrganizerStep, type OrganizerStep } from "../steps";
+import { importText } from "../import/text";
+import { StepBar } from "../step-bar";
+import { guardStep, useOrganizerStep, type OrganizerStep } from "../steps";
 import { measureNames, needsReimport, problemCountLine, problemsByField, settingsProblems, settingsSummaryLine } from "./present";
 import { numberOrNull, resolveSettings, updateSettings, useImportedSettings } from "./settings";
 import { SettingsForm, fieldDomId } from "./settings-form";
@@ -83,23 +85,30 @@ const STEPS: { step: OrganizerStep; key: "import.whatif.step.settings" | "import
   { step: 3, key: "import.whatif.step.compare" },
 ];
 
-function StepNav({ step, onGo }: { step: OrganizerStep; onGo: (s: OrganizerStep) => void }) {
+function StepNav({
+  step,
+  reached,
+  canAdvance,
+  onGo,
+}: {
+  step: OrganizerStep;
+  reached: OrganizerStep;
+  canAdvance: boolean;
+  onGo: (s: OrganizerStep) => void;
+}) {
   const t = useImportText();
+  // document.title 与元数据一样用英文（importText）；步骤条上的文字跟随站点语言。
+  const steps = useMemo(() => STEPS.map((s) => ({ step: s.step, label: t(s.key), titleLabel: importText(s.key) })), [t]);
   return (
-    <nav aria-label={t("import.whatif.steps_label")} className="org-steps">
-      <ol>
-        {STEPS.map((s) => (
-          <li key={s.step}>
-            <button type="button" aria-current={step === s.step ? "step" : undefined} onClick={() => onGo(s.step)}>
-              <span className="org-steps__num" aria-hidden="true">
-                {s.step}
-              </span>
-              <span>{t(s.key)}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <StepBar
+      label={t("import.whatif.steps_label")}
+      steps={steps}
+      current={step}
+      reached={reached}
+      canAdvance={canAdvance}
+      onGo={onGo}
+      stateText={{ completed: t("import.whatif.step_state.completed"), upcoming: t("import.whatif.step_state.upcoming") }}
+    />
   );
 }
 
@@ -116,7 +125,7 @@ function ImportedFlow({
 }) {
   const t = useImportText();
   const settings = useImportedSettings();
-  const [step, goTo] = useOrganizerStep();
+  const { step, reached, goTo, replaceStep } = useOrganizerStep();
   const baseId = useId();
   /** 点「See results」但设置有问题时，要把焦点移到的控件（n 每次加一，effect 按它触发）。 */
   const [focusRequest, setFocusRequest] = useState<{ field: string; n: number } | null>(null);
@@ -171,6 +180,14 @@ function ImportedFlow({
     document.getElementById(fieldDomId(baseId, focusRequest.field))?.focus();
   }, [focusRequest, baseId]);
 
+  // 设置不合格却在第 2、3 步（直接打开的网址、浏览器的「前进」）：回到第 1 步，并显示问题（与点「See results」一样）。
+  const canAdvance = scenario !== null;
+  useEffect(() => {
+    if (step === guardStep(step, canAdvance)) return;
+    updateSettings((s) => (s.attempted ? s : { ...s, attempted: true }));
+    replaceStep(guardStep(step, canAdvance));
+  }, [step, canAdvance, replaceStep]);
+
   const seeResults = () => {
     if (scenario === null) {
       updateSettings((s) => ({ ...s, attempted: true }));
@@ -208,7 +225,7 @@ function ImportedFlow({
           {t("import.whatif.barriers_link")}
         </Link>
       </p>
-      <StepNav step={step} onGo={goTo} />
+      <StepNav step={step} reached={reached} canAdvance={canAdvance} onGo={goTo} />
 
       {step === 1 && (
         <section aria-labelledby="organizer-step-heading" className="space-y-6">

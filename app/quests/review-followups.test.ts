@@ -37,7 +37,7 @@ describe("Quest Details review follow-ups", () => {
             const opportunity = { ...fixture, cost: { ...fixture.cost, fee_usd: fee } };
             vi.mocked(useQuestContext).mockReturnValue(contextFor(opportunity, null) as ReturnType<typeof useQuestContext>);
             const page = renderToStaticMarkup(React.createElement(QuestDetails, { id: opportunity.id }));
-            expect(page).toContain("<dt>Program fee</dt><dd>" + expected + "</dd>");
+            expect(page).toContain("<dt>Program or application fee</dt><dd>" + expected + "</dd>");
         },
     );
     it.each([null, profile])("keeps missing official requirements unconfirmed with profile %s", student => {

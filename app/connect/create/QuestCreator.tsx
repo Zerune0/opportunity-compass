@@ -17,16 +17,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import {
-  CATEGORY_LABELS,
-  DEVICE_LABELS,
-  FORMAT_LABELS,
-  GRADE_CHOICES,
-  PUBLISHER_KIND_LABELS,
-  SKILL_LEVEL_LABELS,
-  gradeLabel,
-  labelOf,
-} from "@/lib/connect/labels";
+import { useTranslation } from "@/components/rpg/translation";
+import { CATEGORY_LABELS, FORMAT_LABELS, GRADE_CHOICES } from "@/lib/connect/labels";
 import {
   DEVICE_CHOICES,
   QUEST_DATE_FIELDS,
@@ -40,9 +32,23 @@ import {
   uniqueUserPostedId,
 } from "@/lib/connect/quest-form";
 import type { QuestForm, QuestFormField, QuestProblem } from "@/lib/connect/quest-form";
-import { plural } from "@/lib/format";
 import { addUserPostedOpportunity, loadUserPostedOpportunities, removeUserPostedOpportunity } from "@/lib/store";
 import type { DeviceType, Opportunity, OpportunityCategory, SamplePublisher } from "@/lib/types";
+import {
+  CATEGORY_KEYS,
+  DEVICE_KEYS,
+  FIELD_KEYS,
+  FORMAT_KEYS,
+  PUBLISHER_KIND_KEYS,
+  SKILL_LEVEL_KEYS,
+  gradeText,
+  labelText,
+  msg,
+  publisherDescriptionKey,
+  say,
+  sentenceText,
+  type Msg,
+} from "../text";
 import { localToday } from "../today";
 
 /**
@@ -63,44 +69,11 @@ const TAG_CLASS = "rounded border border-amber-700 px-1.5 text-xs text-amber-900
 const INPUT_CLASS = "w-full rounded border px-2 py-1";
 const CHOICE_CLASS = "flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-gray-50";
 
-const CHECKING_TEXT = "Checking this browser's local data…";
-const SAVE_FAILED = "Could not save to this browser's storage. Nothing was posted.";
-const WITHDRAW_FAILED = "Could not update this browser's storage. The quest is still posted.";
-const WHERE_LABELLED = "On the Quest Board and Quest Details it is labelled Sample and User-posted.";
-/** 别的页面存在本地的示例机会（例如主办方页面的本地演示）不是这里发布的，不列出、也不在这里撤回。 */
-const OTHER_LOCAL_NOTE =
-  "Sample opportunities saved in this browser by other pages, such as the organizer demo, are not listed here.";
-const WITHDRAW_EFFECT =
-  "Removed from the Quest Board and Quest Details in this browser. Quest Journal entries that refer to it are kept.";
-
-/** 错误摘要里显示的字段名。 */
-const FIELD_NAMES: Record<QuestFormField, string> = {
-  publisher_id: "Posting as",
-  title: "Title",
-  activity: "What the participant will do",
-  category: "Category",
-  topics: "Topic tags",
-  grade_min: "Lowest grade",
-  grade_max: "Highest grade",
-  region_country: "Country",
-  region_states: "States or provinces",
-  required_devices: "Required devices",
-  skill: "Required skill",
-  skill_level: "Minimum skill level",
-  format: "Format",
-  city: "City",
-  state: "State or province",
-  country: "Country of the venue",
-  hours_per_week: "Hours per week",
-  total_weeks: "Number of weeks",
-  start_date: "Start date",
-  end_date: "End date",
-  fee_usd: "Fee",
-  pay_usd: "Pay or stipend",
-  travel_expense: "Travel costs",
-  outcome: "What participants concretely get",
-  deadline: "Application deadline",
-};
+/*
+ * 界面文字全部来自词典（connect.* 键，见 ../text.ts）。状态消息存键（Msg），渲染时才翻译，切换语言时跟着变；
+ * lib 返回的英文问题句子在渲染时按原句映射到键（sentenceText），对不上的原样显示。
+ * 别的页面存在本地的示例机会（例如主办方页面的本地演示）不是这里发布的，不列出、也不在这里撤回（connect.create.other_local_note）。
+ */
 
 /** 页面上只有一个表单，字段 id 用固定前缀（错误摘要用 #id 链接过去）。 */
 const fieldId = (field: QuestFormField) => `quest-field-${field}`;
@@ -112,14 +85,15 @@ const maxLengthOf = (field: QuestFormField): number | undefined =>
 type FocusTarget = "errors" | "status" | "list";
 
 export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) {
+  const { t, locale } = useTranslation();
   const [form, setForm] = useState<QuestForm>(() => emptyQuestForm(publishers.length === 1 ? publishers[0].id : ""));
   /** 刚发布成功后清空出来的那份表单；用户一编辑就设回 null。 */
   const [clearedAfterPost, setClearedAfterPost] = useState<QuestForm | null>(null);
   /** 发布成功或清空时加 1，让所有输入框重新挂载（顺带清掉日期框里没填完的内容）。 */
   const [formKey, setFormKey] = useState(0);
   const [problems, setProblems] = useState<QuestProblem[]>([]);
-  const [message, setMessage] = useState("");
-  const [listMessage, setListMessage] = useState("");
+  const [message, setMessage] = useState<Msg | null>(null);
+  const [listMessage, setListMessage] = useState<Msg | null>(null);
   /** null = 还没读（服务器渲染与首次客户端渲染都是 null）。 */
   const [posted, setPosted] = useState<Opportunity[] | null>(null);
   /** 挂载后才知道今天（只用于日期输入框的 min）。 */
@@ -162,8 +136,8 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
 
   /** 开始编辑下一条：清掉上一次的成功 / 撤回消息，不再把提交当作重复提交。 */
   const startEditing = () => {
-    setMessage("");
-    setListMessage("");
+    setMessage(null);
+    setListMessage(null);
     setClearedAfterPost(null);
   };
   const set = <K extends QuestFormField>(field: K, value: QuestForm[K]) => {
@@ -203,7 +177,7 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
     const result = prepareQuestPost(form, publishers, { today: day, id, incompleteDates });
     if (!result.ok) {
       setProblems(result.problems);
-      setMessage("");
+      setMessage(null);
       requestFocus("errors");
       return;
     }
@@ -214,7 +188,7 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
     setProblems([]);
     const saved = returned.some((o) => o.id === id) ? stored.find((o) => o.id === id) : undefined;
     if (!saved) {
-      setMessage(SAVE_FAILED);
+      setMessage(msg("connect.create.save_failed"));
       requestFocus("status");
       return;
     }
@@ -222,11 +196,8 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
     setForm(cleared);
     setClearedAfterPost(cleared);
     setFormKey((k) => k + 1);
-    setListMessage("");
-    setMessage(
-      `Posted "${saved.title}" in this browser as ${publisherName(saved.posted_by, saved.organizer)}. ${WHERE_LABELLED} ` +
-        "The form is cleared for another quest.",
-    );
+    setListMessage(null);
+    setMessage(msg("connect.create.posted", { title: saved.title, publisher: publisherName(saved.posted_by, saved.organizer) }));
     requestFocus("status");
   };
 
@@ -235,42 +206,41 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
     setClearedAfterPost(null);
     setFormKey((k) => k + 1);
     setProblems([]);
-    setListMessage("");
-    setMessage("The form was cleared. Nothing was posted.");
+    setListMessage(null);
+    setMessage(msg("connect.create.cleared"));
   };
 
   const onWithdraw = (opp: Opportunity) => {
-    const question =
-      `Withdraw "${opp.title}"? It will be removed from the Quest Board and Quest Details in this browser. ` +
-      "Quest Journal entries that refer to it are kept.";
-    if (!window.confirm(question)) return;
+    if (!window.confirm(t("connect.create.withdraw_confirm", { title: opp.title }))) return;
     removeUserPostedOpportunity(opp.id);
     const after = loadUserPostedOpportunities();
     setPosted(after);
-    setMessage("");
-    setListMessage(after.some((o) => o.id === opp.id) ? WITHDRAW_FAILED : `Withdrew "${opp.title}". ${WITHDRAW_EFFECT}`);
+    setMessage(null);
+    setListMessage(
+      after.some((o) => o.id === opp.id)
+        ? msg("connect.create.withdraw_failed")
+        : msg("connect.create.withdrew", { title: opp.title }),
+    );
     requestFocus("list");
   };
 
-  const errs = (field: QuestFormField) => problemsFor(problems, field);
+  const errs = (field: QuestFormField) => problemsFor(problems, field).map((m) => sentenceText(t, m));
   const selected = publishers.find((p) => p.id === form.publisher_id) ?? null;
   const showLocation = form.format === "in_person" || form.format === "hybrid";
 
   return (
-    <div className="space-y-8">
+    <div lang={locale} className="space-y-8">
       <header className="space-y-2">
-        <h1 className="text-2xl font-bold">Quest Creator</h1>
-        <p className="text-gray-700">
-          Post a quest as one of the fictional sample publishers. It is saved only in this browser. {WHERE_LABELLED}
-        </p>
+        <h1 className="text-2xl font-bold">{t("connect.name.quest_creator")}</h1>
+        <p className="text-gray-700">{t("connect.create.intro")}</p>
       </header>
 
       {publishers.length === 0 ? (
-        <p className="rounded border border-gray-300 p-3">No sample publishers are available, so nothing can be posted.</p>
+        <p className="rounded border border-gray-300 p-3">{t("connect.create.no_publishers")}</p>
       ) : (
         <form noValidate onSubmit={onSubmit} aria-labelledby="quest-form-heading" className="min-w-0 space-y-6">
           <h2 id="quest-form-heading" className="text-lg font-semibold">
-            Post a quest
+            {t("connect.create.form_heading")}
           </h2>
 
           {problems.length > 0 && (
@@ -281,17 +251,19 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
               className="space-y-2 rounded border border-red-700 bg-red-50 p-3 text-red-900"
             >
               <p id="quest-errors-heading" className="font-semibold">
-                Nothing was posted. Fix {plural(problems.length, "problem")}:
+                {t(problems.length === 1 ? "connect.create.errors_heading_one" : "connect.create.errors_heading_other", {
+                  count: problems.length,
+                })}
               </p>
               <ul className="list-disc space-y-1 pl-5 text-sm">
                 {problems.map((p, i) => (
                   <li key={`${p.field ?? "general"}-${i}`}>
                     {p.field ? (
                       <a href={`#${fieldId(p.field)}`}>
-                        {FIELD_NAMES[p.field]}: {p.message}
+                        {t("connect.create.error_item", { field: t(FIELD_KEYS[p.field]), message: sentenceText(t, p.message) })}
                       </a>
                     ) : (
-                      p.message
+                      sentenceText(t, p.message)
                     )}
                   </li>
                 ))}
@@ -303,26 +275,37 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
           <div key={formKey} className="space-y-6">
             <SelectField
               field="publisher_id"
-              label="Posting as (required)"
+              label={t("connect.create.label.publisher_id")}
               required
               hint={
-                selected
-                  ? `${selected.name} · ${labelOf(PUBLISHER_KIND_LABELS, selected.kind)} · Sample. ${selected.description ?? ""}`.trim()
-                  : "Only fictional sample publishers can post here."
+                selected ? (
+                  <>
+                    {t("connect.create.publisher_hint", {
+                      name: selected.name,
+                      kind: labelText(t, PUBLISHER_KIND_KEYS, selected.kind),
+                    })}
+                    <PublisherDescription publisher={selected} />
+                  </>
+                ) : (
+                  t("connect.create.publisher_hint_none")
+                )
               }
               value={form.publisher_id}
               onChange={(v) => set("publisher_id", v)}
               errors={errs("publisher_id")}
               options={[
-                { value: "", label: "Choose a sample publisher…" },
-                ...publishers.map((p) => ({ value: p.id, label: `${p.name} (${labelOf(PUBLISHER_KIND_LABELS, p.kind)})` })),
+                { value: "", label: t("connect.create.choose_publisher") },
+                ...publishers.map((p) => ({
+                  value: p.id,
+                  label: t("connect.create.publisher_option", { name: p.name, kind: labelText(t, PUBLISHER_KIND_KEYS, p.kind) }),
+                })),
               ]}
             />
 
-            <Group legend="1. Goal">
+            <Group legend={t("connect.create.group.goal")}>
               <TextField
                 field="title"
-                label="Title (required)"
+                label={t("connect.create.label.title")}
                 required
                 value={form.title}
                 onChange={(v) => set("title", v)}
@@ -330,29 +313,29 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
               />
               <TextArea
                 field="activity"
-                label="What the participant will do (required)"
+                label={t("connect.create.label.activity")}
                 required
-                hint="One or two sentences, for example: build and test a small air-quality sensor with the club."
+                hint={t("connect.create.hint.activity")}
                 value={form.activity}
                 onChange={(v) => set("activity", v)}
                 errors={errs("activity")}
               />
               <SelectField
                 field="category"
-                label="Category (required)"
+                label={t("connect.create.label.category")}
                 required
                 value={form.category}
                 onChange={(v) => set("category", v)}
                 errors={errs("category")}
                 options={[
-                  { value: "", label: "Choose a category…" },
-                  ...(Object.keys(CATEGORY_LABELS) as OpportunityCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
+                  { value: "", label: t("connect.create.choose_category") },
+                  ...(Object.keys(CATEGORY_LABELS) as OpportunityCategory[]).map((c) => ({ value: c, label: t(CATEGORY_KEYS[c]) })),
                 ]}
               />
               <TextField
                 field="topics"
-                label="Topic tags (optional)"
-                hint="Separated by commas, such as climate, data science. Students with matching interests can find the quest."
+                label={t("connect.create.label.topics")}
+                hint={t("connect.create.hint.topics")}
                 value={form.topics}
                 onChange={(v) => set("topics", v)}
                 errors={errs("topics")}
@@ -360,32 +343,38 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
             </Group>
 
             <Group
-              legend="2. Required eligibility"
-              description="Only requirements the eligibility check can test automatically. Leave a part blank if it does not apply."
+              legend={t("connect.create.group.eligibility")}
+              description={t("connect.create.group.eligibility_desc")}
             >
               <div className="grid gap-4 sm:grid-cols-2">
                 <SelectField
                   field="grade_min"
-                  label="Lowest grade (optional)"
+                  label={t("connect.create.label.grade_min")}
                   value={form.grade_min}
                   onChange={(v) => set("grade_min", v)}
                   errors={errs("grade_min")}
-                  options={[{ value: "", label: "No minimum" }, ...GRADE_CHOICES.map((g) => ({ value: String(g), label: gradeLabel(g) }))]}
+                  options={[
+                    { value: "", label: t("connect.create.no_minimum") },
+                    ...GRADE_CHOICES.map((g) => ({ value: String(g), label: gradeText(t, g) })),
+                  ]}
                 />
                 <SelectField
                   field="grade_max"
-                  label="Highest grade (optional)"
+                  label={t("connect.create.label.grade_max")}
                   value={form.grade_max}
                   onChange={(v) => set("grade_max", v)}
                   errors={errs("grade_max")}
-                  options={[{ value: "", label: "No maximum" }, ...GRADE_CHOICES.map((g) => ({ value: String(g), label: gradeLabel(g) }))]}
+                  options={[
+                    { value: "", label: t("connect.create.no_maximum") },
+                    ...GRADE_CHOICES.map((g) => ({ value: String(g), label: gradeText(t, g) })),
+                  ]}
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   field="region_country"
-                  label="Participants must live in country (optional)"
-                  hint="Two-letter code, such as US. Leave blank if anyone can join."
+                  label={t("connect.create.label.region_country")}
+                  hint={t("connect.create.hint.region_country")}
                   value={form.region_country}
                   onChange={(v) => set("region_country", v)}
                   errors={errs("region_country")}
@@ -393,15 +382,15 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 />
                 <TextField
                   field="region_states"
-                  label="Only these states or provinces (optional)"
-                  hint="Codes separated by commas, such as CA, OR. Leave blank for the whole country."
+                  label={t("connect.create.label.region_states")}
+                  hint={t("connect.create.hint.region_states")}
                   value={form.region_states}
                   onChange={(v) => set("region_states", v)}
                   errors={errs("region_states")}
                   autoComplete="off"
                 />
               </div>
-              <ChoiceGroup kind="checkbox" legend="Required devices (optional)" field="required_devices" errors={errs("required_devices")}>
+              <ChoiceGroup kind="checkbox" legend={t("connect.create.label.required_devices")} field="required_devices" errors={errs("required_devices")}>
                 {DEVICE_CHOICES.map((d, i) => (
                   <label key={d} className={CHOICE_CLASS}>
                     <input
@@ -411,15 +400,15 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                       onChange={(e) => toggleDevice(d, e.target.checked)}
                       aria-invalid={errs("required_devices").length > 0 ? true : undefined}
                     />
-                    <span>{DEVICE_LABELS[d]}</span>
+                    <span>{t(DEVICE_KEYS[d])}</span>
                   </label>
                 ))}
               </ChoiceGroup>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   field="skill"
-                  label="Required skill (optional)"
-                  hint="One skill participants must already have, such as python."
+                  label={t("connect.create.label.skill")}
+                  hint={t("connect.create.hint.skill")}
                   value={form.skill}
                   onChange={(v) => set("skill", v)}
                   errors={errs("skill")}
@@ -427,18 +416,21 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 />
                 <SelectField
                   field="skill_level"
-                  label="Minimum skill level"
-                  hint="Used only when a required skill is given."
+                  label={t("connect.create.label.skill_level")}
+                  hint={t("connect.create.hint.skill_level")}
                   value={form.skill_level}
                   onChange={(v) => set("skill_level", v)}
                   errors={errs("skill_level")}
-                  options={SKILL_LEVEL_CHOICES.map((l) => ({ value: l, label: `${SKILL_LEVEL_LABELS[l]} or above` }))}
+                  options={SKILL_LEVEL_CHOICES.map((l) => ({
+                    value: l,
+                    label: t("connect.create.level_or_above", { level: t(SKILL_LEVEL_KEYS[l]) }),
+                  }))}
                 />
               </div>
             </Group>
 
-            <Group legend="3. Time and place">
-              <ChoiceGroup kind="radio" required legend="Format (required)" field="format" errors={errs("format")}>
+            <Group legend={t("connect.create.group.time_place")}>
+              <ChoiceGroup kind="radio" required legend={t("connect.create.label.format")} field="format" errors={errs("format")}>
                 {(Object.keys(FORMAT_LABELS) as (keyof typeof FORMAT_LABELS)[]).map((f, i) => (
                   <label key={f} className={CHOICE_CLASS}>
                     <input
@@ -449,25 +441,31 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                       checked={form.format === f}
                       onChange={() => set("format", f)}
                     />
-                    <span>{FORMAT_LABELS[f]}</span>
+                    <span>{t(FORMAT_KEYS[f])}</span>
                   </label>
                 ))}
               </ChoiceGroup>
               {showLocation && (
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <TextField field="city" label="City (optional)" value={form.city} onChange={(v) => set("city", v)} errors={errs("city")} />
+                  <TextField
+                    field="city"
+                    label={t("connect.create.label.city")}
+                    value={form.city}
+                    onChange={(v) => set("city", v)}
+                    errors={errs("city")}
+                  />
                   <TextField
                     field="state"
-                    label="State or province (optional)"
-                    hint="Code, such as CA."
+                    label={t("connect.create.label.state")}
+                    hint={t("connect.create.hint.state")}
                     value={form.state}
                     onChange={(v) => set("state", v)}
                     errors={errs("state")}
                   />
                   <TextField
                     field="country"
-                    label="Country (optional)"
-                    hint="Two-letter code, such as US."
+                    label={t("connect.create.label.country")}
+                    hint={t("connect.create.hint.country")}
                     value={form.country}
                     onChange={(v) => set("country", v)}
                     errors={errs("country")}
@@ -477,8 +475,8 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   field="hours_per_week"
-                  label="Hours per week (optional)"
-                  hint="A number such as 3 or 1.5. Leave blank if it varies."
+                  label={t("connect.create.label.hours_per_week")}
+                  hint={t("connect.create.hint.hours_per_week")}
                   value={form.hours_per_week}
                   onChange={(v) => set("hours_per_week", v)}
                   errors={errs("hours_per_week")}
@@ -486,7 +484,7 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 />
                 <TextField
                   field="total_weeks"
-                  label="Number of weeks (optional)"
+                  label={t("connect.create.label.total_weeks")}
                   value={form.total_weeks}
                   onChange={(v) => set("total_weeks", v)}
                   errors={errs("total_weeks")}
@@ -494,7 +492,7 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 />
                 <TextField
                   field="start_date"
-                  label="Start date (optional)"
+                  label={t("connect.create.label.start_date")}
                   type="date"
                   value={form.start_date}
                   onChange={(v) => set("start_date", v)}
@@ -502,7 +500,7 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 />
                 <TextField
                   field="end_date"
-                  label="End date (optional)"
+                  label={t("connect.create.label.end_date")}
                   type="date"
                   value={form.end_date}
                   onChange={(v) => set("end_date", v)}
@@ -512,12 +510,12 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
               </div>
             </Group>
 
-            <Group legend="4. Pay and cost">
+            <Group legend={t("connect.create.group.pay_cost")}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   field="fee_usd"
-                  label="Fee to take part, in US dollars (optional)"
-                  hint="Enter 0 if it is free. Leave blank if it is not decided."
+                  label={t("connect.create.label.fee_usd")}
+                  hint={t("connect.create.hint.fee_usd")}
                   value={form.fee_usd}
                   onChange={(v) => set("fee_usd", v)}
                   errors={errs("fee_usd")}
@@ -525,8 +523,8 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 />
                 <TextField
                   field="pay_usd"
-                  label="Pay or stipend, total in US dollars (optional)"
-                  hint="Enter 0 if it is unpaid. Leave blank if it is not decided."
+                  label={t("connect.create.label.pay_usd")}
+                  hint={t("connect.create.hint.pay_usd")}
                   value={form.pay_usd}
                   onChange={(v) => set("pay_usd", v)}
                   errors={errs("pay_usd")}
@@ -536,13 +534,13 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
               <ChoiceGroup
                 kind="radio"
                 required
-                legend="Do participants pay for their own travel? (required)"
+                legend={t("connect.create.label.travel_expense")}
                 field="travel_expense"
                 errors={errs("travel_expense")}
               >
                 {[
-                  { value: "no", label: "No" },
-                  { value: "yes", label: "Yes" },
+                  { value: "no", label: t("connect.create.no") },
+                  { value: "yes", label: t("connect.create.yes") },
                 ].map((o, i) => (
                   <label key={o.value} className={CHOICE_CLASS}>
                     <input
@@ -559,23 +557,23 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
               </ChoiceGroup>
             </Group>
 
-            <Group legend="5. What participants concretely get">
+            <Group legend={t("connect.create.group.outcome")}>
               <TextArea
                 field="outcome"
-                label="What the participant concretely gets (required)"
+                label={t("connect.create.label.outcome")}
                 required
-                hint="For example: a finished project, a reference letter, a certificate, or time with a mentor."
+                hint={t("connect.create.hint.outcome")}
                 value={form.outcome}
                 onChange={(v) => set("outcome", v)}
                 errors={errs("outcome")}
               />
             </Group>
 
-            <Group legend="6. Deadline">
+            <Group legend={t("connect.create.group.deadline")}>
               <TextField
                 field="deadline"
-                label="Application deadline (optional)"
-                hint="Leave blank for rolling applications."
+                label={t("connect.create.label.deadline")}
+                hint={t("connect.create.hint.deadline")}
                 type="date"
                 value={form.deadline}
                 onChange={(v) => set("deadline", v)}
@@ -587,30 +585,27 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
 
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className={PRIMARY_BUTTON_CLASS}>
-              Post quest in this browser
+              {t("connect.create.submit")}
             </button>
             <button type="button" onClick={onClear} className={BUTTON_CLASS}>
-              Clear form
+              {t("connect.create.clear")}
             </button>
           </div>
           <p ref={statusRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm font-medium">
-            {message}
+            {say(t, message)}
           </p>
         </form>
       )}
 
       <section aria-labelledby="posted-heading" className="min-w-0 space-y-3">
         <h2 id="posted-heading" className="text-lg font-semibold">
-          Posted in this browser
+          {t("connect.create.posted_heading")}
         </h2>
-        <p className="text-sm text-gray-700">
-          Withdrawing a quest removes it from the Quest Board and Quest Details in this browser. Quest Journal entries
-          that refer to it are kept.
-        </p>
+        <p className="text-sm text-gray-700">{t("connect.create.posted_intro")}</p>
         {listed === null ? (
-          <p className="text-sm text-gray-700">{CHECKING_TEXT}</p>
+          <p className="text-sm text-gray-700">{t("connect.common.checking")}</p>
         ) : listed.length === 0 ? (
-          <p className="text-sm text-gray-700">Nothing has been posted in this browser.</p>
+          <p className="text-sm text-gray-700">{t("connect.create.posted_empty")}</p>
         ) : (
           <ul className="space-y-3">
             {listed.map((o) => (
@@ -618,25 +613,27 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="min-w-0 break-words font-semibold">{o.title}</h3>
                   <span className="flex shrink-0 flex-wrap gap-1">
-                    <span className={TAG_CLASS}>Sample</span>
-                    <span className={TAG_CLASS}>User-posted</span>
+                    <span className={TAG_CLASS}>{t("connect.common.sample")}</span>
+                    <span className={TAG_CLASS}>{t("connect.common.user_posted")}</span>
                   </span>
                 </div>
                 <dl className="text-sm">
-                  <dt>Posted by</dt>
-                  <dd>{publisherName(o.posted_by, o.organizer)} (sample publisher)</dd>
-                  <dt>Posted on</dt>
+                  <dt>{t("connect.create.posted_by")}</dt>
+                  <dd>{t("connect.common.sample_publisher_name", { name: publisherName(o.posted_by, o.organizer) })}</dd>
+                  <dt>{t("connect.create.posted_on")}</dt>
                   <dd>{o.verified_on}</dd>
-                  <dt>Deadline</dt>
-                  <dd>{o.deadline ?? "Rolling (no deadline set)"}</dd>
+                  <dt>{t("connect.create.deadline")}</dt>
+                  <dd>{o.deadline ?? t("connect.create.rolling")}</dd>
                 </dl>
-                <p className="text-sm text-gray-700">Not verified against an official site.</p>
+                <p className="text-sm text-gray-700">{t("connect.create.not_verified")}</p>
                 <div className="flex flex-wrap items-center gap-3">
                   <Link href={`/quests/${encodeURIComponent(o.id)}`} className="inline-flex min-h-11 items-center">
-                    Open Quest Details<span className="sr-only">: {o.title}</span>
+                    {t("connect.create.open_details")}
+                    <span className="sr-only">: {o.title}</span>
                   </Link>
                   <button type="button" onClick={() => onWithdraw(o)} className={BUTTON_CLASS}>
-                    Withdraw<span className="sr-only">: {o.title}</span>
+                    {t("connect.create.withdraw")}
+                    <span className="sr-only">: {o.title}</span>
                   </button>
                 </div>
               </li>
@@ -644,10 +641,10 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
           </ul>
         )}
         {posted !== null && listed !== null && posted.length > listed.length && (
-          <p className="text-sm text-gray-700">{OTHER_LOCAL_NOTE}</p>
+          <p className="text-sm text-gray-700">{t("connect.create.other_local_note")}</p>
         )}
         <p ref={listStatusRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm font-medium">
-          {listMessage}
+          {say(t, listMessage)}
         </p>
       </section>
     </div>
@@ -655,6 +652,15 @@ export function QuestCreator({ publishers }: { publishers: SamplePublisher[] }) 
 }
 
 // ───────────────────────────── 表单小部件 ─────────────────────────────
+
+/** 示例发布者的说明：固定示例数据按 id 翻译；不认识的发布者原样显示英文原文（标 lang="en"）。 */
+function PublisherDescription({ publisher }: { publisher: SamplePublisher }) {
+  const { t } = useTranslation();
+  const description = typeof publisher.description === "string" ? publisher.description.trim() : "";
+  if (description === "") return null;
+  const key = publisherDescriptionKey(publisher.id);
+  return <> {key ? t(key) : <span lang="en">{description}</span>}</>;
+}
 
 function describedBy(field: QuestFormField, hasHint: boolean, hasErrors: boolean): string | undefined {
   const ids = [hasErrors ? errorId(field) : null, hasHint ? hintId(field) : null].filter((x): x is string => x !== null);
@@ -670,7 +676,7 @@ function FieldErrors({ field, errors }: { field: QuestFormField; errors: string[
   );
 }
 
-function Hint({ field, text }: { field: QuestFormField; text?: string }) {
+function Hint({ field, text }: { field: QuestFormField; text?: ReactNode }) {
   if (!text) return null;
   return (
     <p id={hintId(field)} className="text-xs text-gray-600">
@@ -739,7 +745,7 @@ function TextField({
 }: {
   field: QuestFormField;
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   value: string;
   onChange: (v: string) => void;
   errors: string[];
@@ -787,7 +793,7 @@ function TextArea({
 }: {
   field: QuestFormField;
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   value: string;
   onChange: (v: string) => void;
   errors: string[];
@@ -829,7 +835,7 @@ function SelectField({
 }: {
   field: QuestFormField;
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   value: string;
   onChange: (v: string) => void;
   errors: string[];

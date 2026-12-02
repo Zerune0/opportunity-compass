@@ -1,4 +1,5 @@
 import { dictionaries, translate, translateLabel, type Locale, type MessageKey } from "./catalog";
+import { translateSiteEngineText } from "./site-engine";
 
 /** Presentation-only matching of complete, known engine sentences. Never call on official excerpts or user text. */
 const templates: { pattern: RegExp; key: MessageKey; fields: string[] }[] = [
@@ -35,8 +36,9 @@ export function translateEngineText(locale: Locale, text: string): string {
       return `${translate(locale, key)} ${translateEngineText(locale, text.slice(key.length + 1))}`;
     }
   }
+  // Blocked-route reasons, alternatives and Journal plan warnings (messages/site-engine.ts).
   // Unknown or historical wording stays intact: never infer a requirement from unfamiliar text.
-  return text;
+  return translateSiteEngineText(locale, text) ?? text;
 }
 
 /** Only planner-authored note sentences are parsed; captured opportunity names stay literal. */

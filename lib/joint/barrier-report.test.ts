@@ -1031,8 +1031,33 @@ describe('summarizeBarriers：新增四部分（资格明细、参与形式、�
 describe('app/organizer/barriers/page.tsx', async () => {
   const src = readFileSync(fileURLToPath(new URL('../../app/organizer/barriers/page.tsx', import.meta.url)), 'utf8');
   // 页面是 async 服务端组件（按 ?source= 决定数据来源）：不带参数时渲染示例场景。
-  const html = renderToStaticMarkup(await BarrierSummaryPage({ searchParams: Promise.resolve({}) }));
+  // 一次只显示一个场景（?scenario=，缺省第一个）：下面按场景逐个渲染，再连起来检查每个场景的内容。
+  const renderPage = async (params: Record<string, string | string[]>) =>
+    renderToStaticMarkup(await BarrierSummaryPage({ searchParams: Promise.resolve(params) }));
+  const first = await renderPage({});
+  const perScenario = await Promise.all(SCENARIOS.map((e) => renderPage({ scenario: e.id })));
+  const html = perScenario.join('');
   const SENTENCE = 'Sample data. Not a measure of real need.';
+
+  it('一次只显示一个场景：缺省第一个；?scenario= 选别的；认不出的值回到第一个', async () => {
+    const sectionIds = (h: string) => [...h.matchAll(/<section aria-labelledby="(barriers-[^"]+)"/g)].map((m) => m[1]);
+    expect(sectionIds(first)).toEqual([`barriers-${SCENARIOS[0].id}`]);
+    SCENARIOS.forEach((e, i) => expect(sectionIds(perScenario[i])).toEqual([`barriers-${e.id}`]));
+    expect(sectionIds(await renderPage({ scenario: 'nope' }))).toEqual([`barriers-${SCENARIOS[0].id}`]);
+    expect(sectionIds(await renderPage({ scenario: [SCENARIOS[1].id, SCENARIOS[2].id] }))).toEqual([`barriers-${SCENARIOS[0].id}`]);
+  });
+
+  it('选场景的表单：GET 到本页，select name="scenario"，选项与 What-if 的场景列表相同，当前场景被选中', () => {
+    expect(first).toMatch(/<form class="[^"]*" action="\/organizer\/barriers" method="get">/);
+    expect(first).toContain('<label for="barriers-scenario" class="block font-medium">Demo scenario (Sample)</label>');
+    const options = [...first.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
+    expect(options).toEqual(SCENARIOS.map((e) => [e.id, e.title.replace(/&/g, '&amp;')]));
+    SCENARIOS.forEach((e, i) => {
+      expect(perScenario[i]).toMatch(new RegExp(`<option value="${e.id}" selected="">`));
+      expect(perScenario[i]).toContain(`Showing scenario ${i + 1} of ${SCENARIOS.length}.`);
+    });
+    expect(first).toMatch(/<button type="submit"[^>]*>Show scenario<\/button>/);
+  });
 
   it('是 server component（没有 "use client"），源码不读学生字段', () => {
     expect(src).not.toMatch(/['"]use client['"]/);

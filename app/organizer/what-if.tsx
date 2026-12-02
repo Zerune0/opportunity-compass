@@ -12,10 +12,14 @@
  * （runWhatIfWithPlan 的 plan，不再求解一次），只渲染关于载入档案的一句话，不渲染方案明细里的任何学生信息。
  * 页头另有去导入页（/organizer/import）与机会盲点报告（/organizer/blind-spots，./blind-spots/entry-link）的链接，
  * 文字经 ./import/text 取（只 import 文字表，不带示例数据）。
+ *
+ * 多语言：界面文字是目录键 organizer.*（与导入名单 What-if 相同的文字直接用 import.* 键）；lib 产生的英文句子经
+ * ./use-sample-text 的 lib()（./sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"）。场景标题、说明、措施名称
+ * 与底线标签按 id 查目录；机会标题不翻译（标 lang="en"）。document.title 与元数据一样用英文。英文页面的标记与以前相同。
  */
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -27,12 +31,17 @@ import {
 } from "@/lib/joint/whatif";
 import type { WhatIfBaselineRow, WhatIfFairnessRow, WhatIfView } from "@/lib/joint/whatif";
 import type { ClientBridgeInfo } from "@/lib/joint/bridge";
-import { plural, pluralNoun } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
+import type { MessageKey, MessageValues } from "@/messages/catalog";
 import StudentBridge from "./student-bridge";
 import { BlindSpotsLink } from "./blind-spots/entry-link";
 import { useImportText } from "./import/use-import-text";
-import { stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
+import type { ImportMessageKey } from "./import/messages.en";
+import { byId } from "./sample-text";
+import { StepBar } from "./step-bar";
+import { guardStep, stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
+import { useSampleText } from "./use-sample-text";
 
 /** 交给客户端的一个演示场景（已匿名化；底线为示例）。 */
 export interface ClientScenarioEntry {
@@ -51,13 +60,15 @@ export interface ClientScenarioEntry {
 }
 
 type Mode = "protect" | "tradeoff";
+type T = ReturnType<typeof useSampleText>["t"];
+type ST = ReturnType<typeof useSampleText>;
 
-const TYPE_ZH: Record<SupportType, string> = {
-  device: "Device loan",
-  transport_subsidy: "Transport stipend",
-  fee_waiver: "Fee waiver",
-  time_support: "Time support",
-  alternative_access: "Alternative way to take part",
+const TYPE_KEY: Record<SupportType, ImportMessageKey> = {
+  device: "import.measure.type.device",
+  transport_subsidy: "import.measure.type.transport_subsidy",
+  fee_waiver: "import.measure.type.fee_waiver",
+  time_support: "import.measure.type.time_support",
+  alternative_access: "import.measure.type.alternative_access",
 };
 
 /** null / 非有限数 → 「—」（没有评估出来的数字不显示 $0）。 */
@@ -66,6 +77,11 @@ const usd = (x: number | null | undefined) =>
 const signed = (x: number | null | undefined) =>
   typeof x === "number" && Number.isFinite(x) ? (x > 0 ? `+${x}` : `${x}`) : "—";
 const num = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) ? String(x) : "—");
+
+/** 单复数：n 显示为 1 时用 `<base>.one`，否则 `<base>.many`（英文与 lib/format 的 plural 一致）。 */
+function pl(t: T, base: string, n: number, values: MessageValues = {}): string {
+  return t(`${base}.${fmt(n) === "1" ? "one" : "many"}` as MessageKey, { count: fmt(n), ...values });
+}
 
 function titleOf(scenario: Scenario, id: string): string {
   return scenario.interventions.find((iv) => iv.id === id)?.title ?? id;
@@ -80,52 +96,61 @@ function exclusiveWith(scenario: Scenario, iv: Intervention): string[] {
   return scenario.interventions.filter((o) => set.has(o.id)).map((o) => o.id);
 }
 
-function relationText(scenario: Scenario, iv: Intervention): string {
-  const parts: string[] = [];
-  if (iv.requires && iv.requires.length > 0) {
-    parts.push(`Requires ${iv.requires.map((r) => `"${titleOf(scenario, r)}"`).join(", ")}`);
-  }
-  const ex = exclusiveWith(scenario, iv);
-  if (ex.length > 0) parts.push(`Mutually exclusive with ${ex.map((r) => `"${titleOf(scenario, r)}"`).join(", ")}; cannot be enabled together`);
-  return parts.length > 0 ? parts.join("; ") + "." : "No prerequisites or mutual exclusions.";
+/** 措施名称列表：英文 `"A", "B"`；中文 “A”、“B”。 */
+function quotedTitles(st: ST, scenario: Scenario, ids: readonly string[]): string {
+  return ids.map((r) => st.t("organizer.ui.quoted", { name: st.measure(titleOf(scenario, r)) })).join(st.t("organizer.ui.list_separator"));
 }
 
+function relationText(st: ST, scenario: Scenario, iv: Intervention): string {
+  const parts: string[] = [];
+  if (iv.requires && iv.requires.length > 0) {
+    parts.push(st.t("organizer.ui.relation.requires", { names: quotedTitles(st, scenario, iv.requires) }));
+  }
+  const ex = exclusiveWith(scenario, iv);
+  if (ex.length > 0) parts.push(st.t("organizer.ui.relation.exclusive", { names: quotedTitles(st, scenario, ex) }));
+  return parts.length > 0 ? parts.join(st.t("organizer.ui.relation.join")) + st.t("organizer.ui.relation.end") : st.t("organizer.ui.relation.none");
+}
+
+type Parsed = { value: number | null; error: MessageKey | null };
+/** 设置里的一个问题：键，以及（公平下限比例的问题）是哪条下限。 */
+type InputProblem = { key: MessageKey; floor?: string };
+
 /** 预算输入：空 → 提示填写；不是有限非负数 → 提示；否则返回数值。 */
-function parseBudget(text: string): { value: number | null; error: string | null } {
+function parseBudget(text: string): Parsed {
   const t = text.trim();
-  if (t === "") return { value: null, error: "Please enter a budget (US dollars, 0 or more)." };
+  if (t === "") return { value: null, error: "organizer.ui.error.budget_missing" };
   const x = Number(t);
-  if (!Number.isFinite(x) || x < 0) return { value: null, error: "The budget must be a valid number, 0 or more." };
+  if (!Number.isFinite(x) || x < 0) return { value: null, error: "organizer.ui.error.budget_invalid" };
   return { value: x, error: null };
 }
 
 /** 最低新增目标：空 = 不设目标；为负或不是整数 → 提示。 */
-function parseMinGain(text: string): { value: number | null; error: string | null } {
+function parseMinGain(text: string): Parsed {
   const t = text.trim();
   if (t === "") return { value: null, error: null };
   const x = Number(t);
   if (!Number.isFinite(x) || x < 0 || !Number.isInteger(x)) {
-    return { value: null, error: "The minimum new coverage target must be a whole number, 0 or more; leave it blank for no target." };
+    return { value: null, error: "organizer.ui.error.min_gain_invalid" };
   }
   return { value: x, error: null };
 }
 
 /** 损失上限：权衡模式下必填，0 或以上的整数。 */
-function parseLossCap(mode: Mode, text: string): { value: number | null; error: string | null } {
+function parseLossCap(mode: Mode, text: string): Parsed {
   if (mode !== "tradeoff") return { value: null, error: null };
   const t = text.trim();
-  if (t === "") return { value: null, error: "Trade-off mode needs a loss cap (a whole number, 0 or more); nothing is computed until it is filled in." };
+  if (t === "") return { value: null, error: "organizer.ui.error.loss_cap_missing" };
   const x = Number(t);
-  if (!Number.isFinite(x) || x < 0 || !Number.isInteger(x)) return { value: null, error: "The loss cap must be a whole number, 0 or more." };
+  if (!Number.isFinite(x) || x < 0 || !Number.isInteger(x)) return { value: null, error: "organizer.ui.error.loss_cap_invalid" };
   return { value: x, error: null };
 }
 
 /** 底线比例（百分比文本）：0–100 的数字 → 0–1。 */
-function parsePercent(text: string): { value: number | null; error: string | null } {
+function parsePercent(text: string): Parsed {
   const t = text.trim();
-  if (t === "") return { value: null, error: "Please enter a minimum ratio (0 to 100)." };
+  if (t === "") return { value: null, error: "organizer.ui.error.percent_missing" };
   const x = Number(t);
-  if (!Number.isFinite(x) || x < 0 || x > 100) return { value: null, error: "The minimum ratio must be a number from 0 to 100." };
+  if (!Number.isFinite(x) || x < 0 || x > 100) return { value: null, error: "organizer.ui.error.percent_invalid" };
   return { value: x / 100, error: null };
 }
 
@@ -140,49 +165,46 @@ const STATUS_STYLE: Record<JointStatus, string> = {
 
 // 步骤（?step=）的读写搬到了 ./steps（导入名单的 What-if 共用）；这里转导出，原来的引用不变。
 export { stepFromSearch, type OrganizerStep };
-export const ORGANIZER_STEPS: { step: OrganizerStep; label: string }[] = [
-  { step: 1, label: "Settings" },
-  { step: 2, label: "Results" },
-  { step: 3, label: "Compare and apply" },
+/** 英文名（document.title 用，与元数据一样是英文）与步骤条上跟随语言的文字的键。 */
+export const ORGANIZER_STEPS: { step: OrganizerStep; label: string; key: MessageKey | ImportMessageKey }[] = [
+  { step: 1, label: "Settings", key: "import.whatif.step.settings" },
+  { step: 2, label: "Results", key: "import.whatif.step.results" },
+  { step: 3, label: "Compare and apply", key: "organizer.ui.step.compare_apply" },
 ];
-
-function StepNav({ step, onGo }: { step: OrganizerStep; onGo: (s: OrganizerStep) => void }) {
-  return (
-    <nav aria-label="What-if steps" className="org-steps">
-      <ol>
-        {ORGANIZER_STEPS.map((s) => (
-          <li key={s.step}>
-            <button type="button" aria-current={step === s.step ? "step" : undefined} onClick={() => onGo(s.step)}>
-              <span className="org-steps__num" aria-hidden="true">{s.step}</span>
-              <span>{s.label}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
 
 export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) {
   const [scenarioId, setScenarioId] = useState<string>(entries[0]?.id ?? "");
   const selectId = useId();
   const descId = useId();
   const entry = entries.find((e) => e.id === scenarioId) ?? entries[0];
-  const [step, goTo] = useOrganizerStep();
+  const { step, reached, goTo, replaceStep, resetReached } = useOrganizerStep();
+  /** 当前设置能不能算出结果（由 ScenarioWhatIf 报上来）；不能时步骤条上第 2、3 步不能点。 */
+  const [canAdvance, setCanAdvance] = useState(true);
   const importT = useImportText();
-  if (!entry) return <p>No sample scenarios available.</p>;
+  const { t, locale, lib } = useSampleText();
+  const steps = useMemo(
+    () =>
+      ORGANIZER_STEPS.map((s) => ({
+        step: s.step,
+        label: s.key.startsWith("import.") ? importT(s.key as ImportMessageKey) : t(s.key as MessageKey),
+        titleLabel: s.label,
+      })),
+    [importT, t],
+  );
+  if (!entry) return <p>{t("organizer.ui.no_scenarios")}</p>;
+  const scenarioTitle = (e: ClientScenarioEntry) => byId(locale, `organizer.scenario.${e.id}.title`, e.title).text;
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" lang={locale === "en" ? undefined : locale}>
       <header className="space-y-3">
-        <h1 className="text-2xl font-bold">Organizer What-if</h1>
+        <h1 className="text-2xl font-bold">{t("organizer.ui.heading")}</h1>
         <div role="note" className="space-y-1 rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
-          <p className="font-semibold">Note: {WHATIF_LABELS.simulation}</p>
-          <p className="font-semibold">{WHATIF_LABELS.sample}</p>
-          <p className="text-sm">{WHATIF_LABELS.reachable_not_admission}. This page shows only aggregate counts, never any student&apos;s personal information.</p>
+          <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
+          <p className="font-semibold">{lib(WHATIF_LABELS.sample)}</p>
+          <p className="text-sm">{lib(WHATIF_LABELS.reachable_not_admission)}{t("organizer.ui.aggregate_only")}</p>
         </div>
         <p className="text-sm">
-          <Link href="/organizer/barriers" className="inline-flex min-h-11 items-center">
-            Barrier summary (Sample): counts by barrier type and eligibility
+          <Link href={`/organizer/barriers?scenario=${encodeURIComponent(entry.id)}`} className="inline-flex min-h-11 items-center">
+            {t("organizer.ui.barriers_link")}
           </Link>
         </p>
         <p className="text-sm">
@@ -191,58 +213,87 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           </Link>
         </p>
         <BlindSpotsLink />
-        <StepNav step={step} onGo={goTo} />
+        <StepBar
+          label={importT("import.whatif.steps_label")}
+          steps={steps}
+          current={step}
+          reached={reached}
+          canAdvance={canAdvance}
+          onGo={goTo}
+          stateText={{ completed: importT("import.whatif.step_state.completed"), upcoming: importT("import.whatif.step_state.upcoming") }}
+          simulated
+        />
         {step === 1 && <div className="space-y-1">
           <label htmlFor={selectId} className="block font-medium">
-            Demo scenario (Sample)
+            {t("organizer.ui.scenario_select")}
           </label>
           <select
             id={selectId}
             value={entry.id}
-            onChange={(e) => setScenarioId(e.target.value)}
+            onChange={(e) => {
+              setScenarioId(e.target.value);
+              // 换了场景：设置回到默认值，之前看过的结果不再算「做过」。
+              resetReached();
+            }}
             aria-describedby={descId}
             className="w-full max-w-full rounded border border-gray-400 bg-white px-2 py-1.5"
           >
             {entries.map((e) => (
               <option key={e.id} value={e.id}>
-                {e.title}
+                {scenarioTitle(e)}
               </option>
             ))}
           </select>
           <p id={descId} className="text-sm text-gray-700">
-            {entry.description} Switching scenarios resets the settings below to that scenario&apos;s defaults.
+            {byId(locale, [`organizer.scenario.${entry.id}.description`, `organizer.scenario.${entry.id}.description_real`], entry.description).text}{t("organizer.ui.scenario_reset")}
           </p>
         </div>}
       </header>
       {/* key：切换场景时重新挂载，所有控件回到该场景的默认值。 */}
       <ScenarioWhatIf
         key={entry.id}
+        entryId={entry.id}
         scenario={entry.scenario}
         floors={entry.floors}
         bridge={entry.bridge}
         realOpportunityNote={entry.realOpportunityNote}
         step={step}
         onGo={goTo}
+        onReplaceStep={replaceStep}
+        onValidity={setCanAdvance}
       />
     </div>
   );
 }
 
 function ScenarioWhatIf({
+  entryId,
   scenario,
   floors,
   bridge,
   realOpportunityNote,
   step,
   onGo,
+  onReplaceStep,
+  onValidity,
 }: {
+  entryId: string;
   scenario: Scenario;
   floors: FairnessFloor[];
   bridge: ClientBridgeInfo;
   realOpportunityNote: string | null;
   step: OrganizerStep;
   onGo: (s: OrganizerStep) => void;
+  onReplaceStep: (s: OrganizerStep) => void;
+  onValidity: (valid: boolean) => void;
 }) {
+  const names = useMemo(
+    () => ({ id: entryId, measures: scenario.interventions, floors }),
+    [entryId, scenario.interventions, floors],
+  );
+  const st = useSampleText(names);
+  const { t, lib } = st;
+  const importT = useImportText();
   const defaults = useMemo(() => defaultWhatIfInput(scenario), [scenario]);
   const [enabled, setEnabled] = useState<string[]>(defaults.enabledIds);
   const [required, setRequired] = useState<string[]>(defaults.requiredIds);
@@ -257,14 +308,18 @@ function ScenarioWhatIf({
   );
   const [percentText, setPercentText] = useState<Record<string, string>>(defaultPercents);
 
-  const budget = parseBudget(budgetText);
-  const minGain = parseMinGain(minGainText);
-  const lossCap = parseLossCap(mode, lossCapText);
+  const { value: budgetValue, error: budgetError } = parseBudget(budgetText);
+  const { value: minGainValue, error: minGainError } = parseMinGain(minGainText);
+  const { value: lossCapValue, error: lossCapError } = parseLossCap(mode, lossCapText);
   const percents = Object.fromEntries(floors.map((f) => [f.id, parsePercent(percentText[f.id] ?? "")]));
-  const percentErrors = floors
-    .filter((f) => floorOn.includes(f.id) && percents[f.id].error !== null)
-    .map((f) => `"${f.label}": ${percents[f.id].error}`);
-  const inputError = budget.error ?? minGain.error ?? lossCap.error ?? (percentErrors.length > 0 ? percentErrors.join(" ") : null);
+  const percentErrorKeys = floors.filter((f) => floorOn.includes(f.id) && percents[f.id].error !== null);
+  const errorKey = budgetError ?? minGainError ?? lossCapError;
+  const hasInputError = errorKey !== null || percentErrorKeys.length > 0;
+  // 问题只存键（与语言无关），文字由显示它的组件按当前语言取。
+  const inputErrors: InputProblem[] =
+    errorKey !== null
+      ? [{ key: errorKey }]
+      : percentErrorKeys.map((f) => ({ key: percents[f.id].error!, floor: f.label }));
 
   // 只为勾选的底线传比例覆盖；用 JSON 字符串作依赖，避免每次渲染都重新计算。
   const overridesKey = JSON.stringify(
@@ -280,26 +335,34 @@ function ScenarioWhatIf({
   // 视图与桥用同一次计算（runWhatIfWithPlan），不为了桥再求解一次。
   const computed = useMemo(
     () =>
-      inputError !== null || budget.value === null
+      hasInputError || budgetValue === null
         ? null
         : runWhatIfWithPlan(
             scenario,
             {
               enabledIds: enabled,
               requiredIds: required,
-              budget: budget.value,
-              minGain: minGain.value,
+              budget: budgetValue,
+              minGain: minGainValue,
               mode,
-              lossCap: lossCap.value,
+              lossCap: lossCapValue,
               fairnessFloorIds: floorOn,
               minRatioOverrides: JSON.parse(overridesKey) as Record<string, number>,
             },
             floors,
           ),
-    [scenario, floors, enabled, required, budget.value, minGain.value, mode, lossCap.value, floorOn, overridesKey, inputError],
+    [scenario, floors, enabled, required, budgetValue, minGainValue, mode, lossCapValue, floorOn, overridesKey, hasInputError],
   );
   const view = computed ? computed.view : null;
   const plan = computed ? computed.plan : null;
+  const valid = view !== null;
+
+  // 步骤条跟「See results」同一条规则：设置不合格时不能去第 2、3 步。
+  useEffect(() => onValidity(valid), [valid, onValidity]);
+  // 设置不合格却在第 2、3 步（直接打开的网址、浏览器的「前进」）：回到第 1 步，那里显示问题。
+  useEffect(() => {
+    if (step !== guardStep(step, valid)) onReplaceStep(guardStep(step, valid));
+  }, [step, valid, onReplaceStep]);
 
   const order = (ids: Iterable<string>) => {
     const set = new Set(ids);
@@ -334,31 +397,32 @@ function ScenarioWhatIf({
   };
 
   const summary = [
-    `${enabled.length} of ${scenario.interventions.length} support measures`,
-    budget.value != null ? `budget $${budget.value}` : "budget not set",
-    MODE_LABELS[mode],
-    floorOn.length ? `${floorOn.length} fairness floor${floorOn.length === 1 ? "" : "s"}` : null,
+    t("organizer.ui.summary.measures", { count: enabled.length, total: scenario.interventions.length }),
+    budgetValue != null ? t("organizer.ui.summary.budget", { budget: `$${budgetValue}` }) : t("organizer.ui.summary.budget_not_set"),
+    st.libString(MODE_LABELS[mode]),
+    floorOn.length ? pl(t, "organizer.ui.summary.floors", floorOn.length) : null,
   ].filter(Boolean).join(" · ");
+  const title = byId(st.locale, `organizer.scenario.${entryId}.title`, scenario.title).text;
 
   return (
     <div className="space-y-6">
       {step === 1 && (
         <section aria-labelledby="organizer-step-heading" className="space-y-6">
-          <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">Step 1 · Settings</h2>
+          <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step1_heading")}</h2>
           <dl className="grid gap-1 text-sm text-gray-700 sm:grid-cols-[auto_1fr] sm:gap-x-3">
-            <dt className="font-medium">Scenario</dt>
+            <dt className="font-medium">{t("organizer.ui.scenario")}</dt>
             <dd className="break-words">
-              {scenario.title} ({scenario.students.length} sample students, evaluation date {scenario.evaluation_date})
+              {t("organizer.ui.scenario_line", { title, count: scenario.students.length, date: scenario.evaluation_date })}
             </dd>
-            <dt className="font-medium">Opportunities</dt>
+            <dt className="font-medium">{t("organizer.ui.opportunities")}</dt>
             <dd className="break-words">
               {scenario.opportunities.map((o) => (
                 <span key={o.id} className="block">
-                  {o.title}
+                  {st.locale === "en" ? o.title : <span lang="en">{o.title}</span>}
                   {/* 与视图的 is_placeholder、假设说明用同一个判定；场景模板拒绝被它判为占位的目录机会。 */}
                   {isPlaceholderOpportunity(o) && (
                     <span className="ml-2 inline-block rounded border border-gray-500 px-1.5 text-xs text-gray-800">
-                      {WHATIF_LABELS.placeholder_opportunity}
+                      {lib(WHATIF_LABELS.placeholder_opportunity)}
                     </span>
                   )}
                 </span>
@@ -366,13 +430,14 @@ function ScenarioWhatIf({
               {/* 真实机会 + 示例学生 + 模拟支持方：说明原样显示，不暗示真实主办方提供任何支持。 */}
               {realOpportunityNote && (
                 <p role="note" className="mt-1 rounded border border-blue-700 bg-blue-50 p-2 text-blue-950">
-                  {realOpportunityNote}
+                  {lib(realOpportunityNote)}
                 </p>
               )}
             </dd>
           </dl>
           <div className="org-settings">
             <Controls
+              st={st}
               scenario={scenario}
               floors={floors}
               view={view}
@@ -380,12 +445,12 @@ function ScenarioWhatIf({
               required={required}
               budgetText={budgetText}
               minGainText={minGainText}
-              budget={budget.value}
-              budgetError={budget.error}
-              minGainError={minGain.error}
+              budget={budgetValue}
+              budgetError={budgetError}
+              minGainError={minGainError}
               mode={mode}
               lossCapText={lossCapText}
-              lossCapError={lossCap.error}
+              lossCapError={lossCapError}
               floorOn={floorOn}
               percentText={percentText}
               percentErrors={Object.fromEntries(floors.map((f) => [f.id, percents[f.id].error]))}
@@ -402,9 +467,9 @@ function ScenarioWhatIf({
             />
           </div>
           <div className="org-step-actions">
-            {!view && <InvalidInput message={inputError} />}
+            {!view && <InvalidInput st={st} problems={inputErrors} />}
             <button type="button" className="rpg-button rpg-button--primary" disabled={!view} onClick={() => onGo(2)}>
-              See results <span aria-hidden="true">→</span>
+              {importT("import.whatif.see_results")} <span aria-hidden="true">→</span>
             </button>
           </div>
         </section>
@@ -412,16 +477,16 @@ function ScenarioWhatIf({
 
       {step === 2 && (
         <section aria-labelledby="organizer-step-heading" className="space-y-6">
-          <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">Step 2 · Results</h2>
+          <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step2_heading")}</h2>
           <div className="org-settings-summary">
-            <p><span className="font-medium">{scenario.title}</span> · {summary}</p>
-            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(1)}>Edit settings</button>
+            <p><span className="font-medium">{title}</span> · {summary}</p>
+            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(1)}>{importT("import.whatif.edit_settings")}</button>
           </div>
-          {view ? <Results view={view} /> : <InvalidInput message={inputError} />}
+          {view ? <Results st={st} view={view} /> : <InvalidInput st={st} problems={inputErrors} />}
           <div className="org-step-actions">
-            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(1)}><span aria-hidden="true">←</span> Settings</button>
+            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(1)}><span aria-hidden="true">←</span> {importT("import.whatif.step.settings")}</button>
             <button type="button" className="rpg-button rpg-button--primary" onClick={() => onGo(3)}>
-              Compare and apply <span aria-hidden="true">→</span>
+              {t("organizer.ui.step.compare_apply")} <span aria-hidden="true">→</span>
             </button>
           </div>
         </section>
@@ -429,16 +494,16 @@ function ScenarioWhatIf({
 
       {step === 3 && (
         <section aria-labelledby="organizer-step-heading" className="space-y-6">
-          <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">Step 3 · Compare and apply</h2>
+          <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{t("organizer.ui.step3_heading")}</h2>
           <div className="org-settings-summary">
-            <p><span className="font-medium">{scenario.title}</span> · {summary}</p>
-            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(1)}>Edit settings</button>
+            <p><span className="font-medium">{title}</span> · {summary}</p>
+            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(1)}>{importT("import.whatif.edit_settings")}</button>
           </div>
-          {view ? <ResultsReference view={view} /> : <InvalidInput message={inputError} />}
+          {view ? <ResultsReference st={st} view={view} /> : <InvalidInput st={st} problems={inputErrors} />}
           {/* 输入无效时也显示（此时 plan 为 null，仍可撤回之前写入的）。 */}
           <StudentBridge scenario={scenario} bridge={bridge} plan={plan} />
           <div className="org-step-actions">
-            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(2)}><span aria-hidden="true">←</span> Results</button>
+            <button type="button" className="rpg-button rpg-button--secondary" onClick={() => onGo(2)}><span aria-hidden="true">←</span> {importT("import.whatif.step.results")}</button>
           </div>
         </section>
       )}
@@ -449,6 +514,7 @@ function ScenarioWhatIf({
 // ───────────────────────────── 左侧：控件 ─────────────────────────────
 
 function Controls(props: {
+  st: ST;
   scenario: Scenario;
   floors: FairnessFloor[];
   view: WhatIfView | null;
@@ -457,14 +523,14 @@ function Controls(props: {
   budgetText: string;
   minGainText: string;
   budget: number | null;
-  budgetError: string | null;
-  minGainError: string | null;
+  budgetError: MessageKey | null;
+  minGainError: MessageKey | null;
   mode: Mode;
   lossCapText: string;
-  lossCapError: string | null;
+  lossCapError: MessageKey | null;
   floorOn: string[];
   percentText: Record<string, string>;
-  percentErrors: Record<string, string | null>;
+  percentErrors: Record<string, MessageKey | null>;
   onMode: (m: Mode) => void;
   onLossCap: (v: string) => void;
   onToggleFloor: (id: string, on: boolean) => void;
@@ -476,7 +542,9 @@ function Controls(props: {
   onMinGain: (v: string) => void;
   onReset: () => void;
 }) {
-  const { scenario, view, enabled, required } = props;
+  const { st, scenario, view, enabled, required } = props;
+  const { t, lib, libString, measure } = st;
+  const importT = useImportText();
   const budgetId = useId();
   const budgetErrId = useId();
   const sliderId = useId();
@@ -497,11 +565,11 @@ function Controls(props: {
   return (
     <section aria-labelledby="controls-heading" className="min-w-0 space-y-5">
       <h2 id="controls-heading" className="text-lg font-semibold">
-        Plan settings
+        {t("organizer.ui.plan_settings")}
       </h2>
 
       <fieldset className="space-y-3">
-        <legend className="mb-2 font-medium">Support measures (Sample)</legend>
+        <legend className="mb-2 font-medium">{t("organizer.ui.measures_legend")}</legend>
         <ul className="space-y-3">
           {scenario.interventions.map((iv) => {
             const isOn = enabled.includes(iv.id);
@@ -512,13 +580,15 @@ function Controls(props: {
             const excluded = view?.excluded.find((e) => e.id === iv.id);
             const runningCount = existingCount(iv.id);
             const runningView = view?.running.find((r) => r.id === iv.id);
+            const name = measure(iv.title);
+            const includeLabel = runningCount > 0 ? t("organizer.ui.accept_new") : t("organizer.ui.include");
             return (
               <li key={iv.id} className="rounded border border-gray-200 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <span className="min-w-0 break-words font-medium">{iv.title}</span>
+                  <span className="min-w-0 break-words font-medium">{name}</span>
                   <span className="flex shrink-0 flex-wrap gap-1">
                     {runningCount > 0 && (
-                      <span className="rounded border border-blue-800 px-1.5 text-xs text-blue-900">Running</span>
+                      <span className="rounded border border-blue-800 px-1.5 text-xs text-blue-900">{t("organizer.ui.running")}</span>
                     )}
                     <span
                       className={
@@ -526,46 +596,46 @@ function Controls(props: {
                         (pending ? "border-amber-700 text-amber-900" : "border-green-700 text-green-900")
                       }
                     >
-                      {pending ? "Pending approval" : "Approved"}
+                      {pending ? t("organizer.ui.pending") : t("organizer.ui.approved")}
                     </span>
                   </span>
                 </div>
                 <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm text-gray-700">
-                  <dt>Type</dt>
-                  <dd>{TYPE_ZH[iv.type] ?? iv.type}</dd>
-                  <dt>Fixed cost</dt>
+                  <dt>{t("organizer.ui.type")}</dt>
+                  <dd>{TYPE_KEY[iv.type] ? importT(TYPE_KEY[iv.type]) : iv.type}</dd>
+                  <dt>{t("organizer.ui.fixed_cost")}</dt>
                   <dd>{usd(iv.fixed_cost_usd ?? 0)}</dd>
-                  <dt>Cost per student</dt>
-                  <dd>{usd(iv.unit_cost_usd)} / student</dd>
-                  <dt>Capacity</dt>
+                  <dt>{t("organizer.ui.unit_cost")}</dt>
+                  <dd>{t("organizer.ui.per_student", { amount: usd(iv.unit_cost_usd) })}</dd>
+                  <dt>{t("organizer.ui.capacity")}</dt>
                   <dd>
                     {iv.capacity == null
-                      ? "Unlimited"
-                      : `${plural(iv.capacity, "student")}${iv.capacity_scope === "per_time_slot" ? " (per time slot)" : ""}`}
+                      ? t("organizer.ui.unlimited")
+                      : `${pl(t, "organizer.ui.students", iv.capacity)}${iv.capacity_scope === "per_time_slot" ? t("organizer.ui.per_slot") : ""}`}
                   </dd>
                 </dl>
-                <p className="mt-1 text-sm text-gray-600">{relationText(scenario, iv)}</p>
+                <p className="mt-1 text-sm text-gray-600">{relationText(st, scenario, iv)}</p>
                 {runningCount > 0 && (
                   <p className="mt-1 text-sm text-gray-700">
                     {runningView
-                      ? runningView.note
-                      : `${plural(runningCount, "resource")} already in use; cannot be removed from the plan. Unchecking only stops new allocations.`}
-                    {" "}Only trade-off mode can revoke existing resources from students in the scenario.
+                      ? lib(runningView.note)
+                      : pl(t, "organizer.ui.running_resources", runningCount)}
+                    {t("organizer.ui.tradeoff_only_revokes")}
                   </p>
                 )}
                 {pending && (
-                  <p className="mt-1 text-sm text-amber-900">Pending approval: not counted in the current result; only appears in the &quot;if approved&quot; conditional result.</p>
+                  <p className="mt-1 text-sm text-amber-900">{t("organizer.ui.pending_note")}</p>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
                     <input
                       type="checkbox"
                       className="h-4 w-4"
-                      aria-label={`${runningCount > 0 ? "Accept new allocations" : "Include in plan"}: ${iv.title}`}
+                      aria-label={t("organizer.ui.labelled", { label: includeLabel, name })}
                       checked={isOn}
                       onChange={(e) => props.onToggleEnabled(iv.id, e.target.checked)}
                     />
-                    <span aria-hidden="true">{runningCount > 0 ? "Accept new allocations" : "Include in plan"}</span>
+                    <span aria-hidden="true">{includeLabel}</span>
                   </label>
                   <label
                     className={
@@ -577,21 +647,21 @@ function Controls(props: {
                       type="checkbox"
                       role="switch"
                       className="h-4 w-4"
-                      aria-label={`Required: ${iv.title}`}
+                      aria-label={t("organizer.ui.labelled", { label: t("organizer.ui.required"), name })}
                       checked={isReq}
                       disabled={!isOn}
                       onChange={(e) => props.onToggleRequired(iv.id, e.target.checked)}
                     />
                     <span aria-hidden="true" className={isOn ? "" : "text-gray-600"}>
-                      Required
+                      {t("organizer.ui.required")}
                     </span>
                   </label>
                 </div>
                 {isOn && missing.length > 0 && (
                   <div role="alert" className="mt-2 rounded border border-red-700 bg-red-50 p-2 text-sm text-red-900">
                     <p>
-                      Requires {missing.map((m) => `"${titleOf(scenario, m)}"`).join(", ")}.
-                      {excluded ? " Until it is included, this support measure is left out of the solve." : ""}
+                      {t("organizer.ui.missing_requires", { names: quotedTitles(st, scenario, missing) })}
+                      {excluded ? t("organizer.ui.left_out_until") : ""}
                     </p>
                     {toAdd.length > 0 && (
                       <button
@@ -599,7 +669,7 @@ function Controls(props: {
                         onClick={() => props.onAddRequires(iv)}
                         className="mt-1 rounded border border-red-800 px-2 py-0.5 hover:bg-red-100"
                       >
-                        Include {toAdd.map((m) => `"${titleOf(scenario, m)}"`).join(", ")}
+                        {t("organizer.ui.include_names", { names: quotedTitles(st, scenario, toAdd) })}
                       </button>
                     )}
                   </div>
@@ -612,7 +682,7 @@ function Controls(props: {
 
       <div className="space-y-2">
         <label htmlFor={budgetId} className="block font-medium">
-          Budget (USD, Sample)
+          {t("organizer.ui.budget_label")}
         </label>
         <input
           id={budgetId}
@@ -630,11 +700,11 @@ function Controls(props: {
         />
         {props.budgetError && (
           <p id={budgetErrId} className="text-sm text-red-800">
-            {props.budgetError}
+            {t(props.budgetError)}
           </p>
         )}
         <label htmlFor={sliderId} className="sr-only">
-          Budget slider
+          {t("organizer.ui.budget_slider")}
         </label>
         <input
           id={sliderId}
@@ -646,19 +716,19 @@ function Controls(props: {
           onChange={(e) => props.onBudget(e.target.value)}
           aria-invalid={props.budgetError ? true : undefined}
           aria-describedby={props.budgetError ? budgetErrId : undefined}
-          aria-valuetext={props.budget !== null ? usd(props.budget) : "missing or invalid"}
+          aria-valuetext={props.budget !== null ? usd(props.budget) : t("organizer.ui.budget_invalid_value")}
           className="w-full"
         />
         <p className="flex justify-between text-xs text-gray-600">
           <span>$0</span>
-          <span>Scenario budget {usd(scenario.budget_usd)}</span>
+          <span>{t("organizer.ui.scenario_budget", { amount: usd(scenario.budget_usd) })}</span>
           <span>{usd(budgetMax)}</span>
         </p>
       </div>
 
       <div className="space-y-1">
         <label htmlFor={minGainId} className="block font-medium">
-          Minimum new coverage target (optional)
+          {t("organizer.ui.min_gain_label")}
         </label>
         <input
           id={minGainId}
@@ -666,7 +736,7 @@ function Controls(props: {
           inputMode="numeric"
           min={0}
           step={1}
-          placeholder="None"
+          placeholder={t("organizer.ui.none")}
           value={props.minGainText}
           onChange={(e) => props.onMinGain(e.target.value)}
           aria-invalid={props.minGainError ? true : undefined}
@@ -677,16 +747,16 @@ function Controls(props: {
         />
         {props.minGainError && (
           <p id={minGainErrId} className="text-sm text-red-800">
-            {props.minGainError}
+            {t(props.minGainError)}
           </p>
         )}
         <p id={minGainHintId} className="text-xs text-gray-600">
-          The plan must make at least this many (student, opportunity) pairs newly reachable; leave blank for no target. If it cannot, you will see &quot;Not achievable&quot; and an alternative.
+          {t("organizer.ui.min_gain_hint")}
         </p>
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="mb-1 font-medium">Solver mode</legend>
+        <legend className="mb-1 font-medium">{t("organizer.ui.mode_legend")}</legend>
         {(["protect", "tradeoff"] as const).map((m) => (
           <label key={m} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
             <input
@@ -697,15 +767,15 @@ function Controls(props: {
               onChange={() => props.onMode(m)}
             />
             <span className="min-w-0">
-              <span className="font-medium">{MODE_LABELS[m]}</span>
-              <span className="block text-sm text-gray-700">{MODE_EXPLANATIONS[m]}</span>
+              <span className="font-medium">{lib(MODE_LABELS[m])}</span>
+              <span className="block text-sm text-gray-700">{lib(MODE_EXPLANATIONS[m])}</span>
             </span>
           </label>
         ))}
         {props.mode === "tradeoff" && (
           <div className="space-y-1 pl-2">
             <label htmlFor={lossCapId} className="block font-medium">
-              Loss cap (required)
+              {t("organizer.ui.loss_cap_label")}
             </label>
             <input
               id={lossCapId}
@@ -715,7 +785,7 @@ function Controls(props: {
               step={1}
               required
               aria-required="true"
-              placeholder="e.g. 3"
+              placeholder={t("organizer.ui.loss_cap_placeholder")}
               value={props.lossCapText}
               onChange={(e) => props.onLossCap(e.target.value)}
               aria-invalid={props.lossCapError ? true : undefined}
@@ -726,14 +796,17 @@ function Controls(props: {
             />
             {props.lossCapError && (
               <p id={lossCapErrId} className="text-sm text-red-800">
-                {props.lossCapError}
+                {t(props.lossCapError)}
               </p>
             )}
             <p id={lossCapHintId} className="text-xs text-gray-600">
-              Counted in (student, opportunity) pairs: the most previously reachable pairs allowed to become unreachable under the new plan (a whole number, 0 or more). One student losing two opportunities counts as 2.
-              A cap of 0 is still not the same as protected mode: it still allows revoking pending-approval commitments (not counted as losses) and revocations that cause no loss.
+              {t("organizer.ui.loss_cap_hint")}
               {view?.loss && view.mode === "tradeoff"
-                ? ` The current result loses ${plural(view.loss.lost_pairs, "pair")}, involving ${plural(view.loss.affected_students, "student")} (${view.loss.affected_students_still_reachable} of them still ${pluralNoun(view.loss.affected_students_still_reachable, "has", "have")} another reachable opportunity after the plan).`
+                ? t("organizer.ui.loss_cap_current", {
+                    pairs: pl(t, "organizer.ui.pairs", view.loss.lost_pairs),
+                    students: pl(t, "organizer.ui.students", view.loss.affected_students),
+                    still: pl(t, "organizer.ui.still_has_other", view.loss.affected_students_still_reachable),
+                  })
                 : ""}
             </p>
           </div>
@@ -742,9 +815,9 @@ function Controls(props: {
 
       {props.floors.length > 0 && (
         <fieldset className="space-y-3">
-          <legend className="mb-1 font-medium">Fairness floors (Sample, optional)</legend>
+          <legend className="mb-1 font-medium">{t("organizer.ui.floors_legend")}</legend>
           <p className="text-xs text-gray-600">
-            Groups use only status labels students report themselves; the denominator counts only group members officially eligible for at least one opportunity, counted per student.
+            {t("organizer.ui.floors_hint")}
           </p>
           <ul className="space-y-3">
             {props.floors.map((f, k) => {
@@ -753,6 +826,7 @@ function Controls(props: {
               const inputId = `${floorBaseId}-p${k}`;
               const errId = `${floorBaseId}-e${k}`;
               const basisId = `${floorBaseId}-b${k}`;
+              const label = libString(f.label);
               return (
                 <li key={f.id} className="rounded border border-gray-200 p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -760,23 +834,23 @@ function Controls(props: {
                       <input
                         type="checkbox"
                         className="h-4 w-4"
-                        aria-label={`Set fairness floor: ${f.label}`}
+                        aria-label={t("organizer.ui.set_floor", { floor: label })}
                         aria-describedby={basisId}
                         checked={on}
                         onChange={(e) => props.onToggleFloor(f.id, e.target.checked)}
                       />
                       <span aria-hidden="true" className="font-medium">
-                        {f.label}
+                        {label}
                       </span>
                     </label>
-                    <span className="shrink-0 rounded border border-gray-500 px-1.5 text-xs text-gray-800">Sample</span>
+                    <span className="shrink-0 rounded border border-gray-500 px-1.5 text-xs text-gray-800">{t("organizer.ui.sample")}</span>
                   </div>
                   <p id={basisId} className="mt-1 text-sm text-gray-700">
-                    Basis: {f.basis}
+                    {t("organizer.ui.basis")}{lib(f.basis)}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <label htmlFor={inputId} className="text-sm">
-                      Minimum coverage ratio (%)
+                      {t("organizer.ui.min_ratio_label")}
                     </label>
                     <input
                       id={inputId}
@@ -786,7 +860,7 @@ function Controls(props: {
                       max={100}
                       step={5}
                       disabled={!on}
-                      aria-label={`Minimum coverage ratio (%): ${f.label}`}
+                      aria-label={t("organizer.ui.labelled", { label: t("organizer.ui.min_ratio_label"), name: label })}
                       value={props.percentText[f.id] ?? ""}
                       onChange={(e) => props.onPercent(f.id, e.target.value)}
                       aria-invalid={err ? true : undefined}
@@ -798,7 +872,7 @@ function Controls(props: {
                   </div>
                   {err && (
                     <p id={errId} className="mt-1 text-sm text-red-800">
-                      {err}
+                      {t(err)}
                     </p>
                   )}
                 </li>
@@ -813,7 +887,7 @@ function Controls(props: {
         onClick={props.onReset}
         className="rounded border border-gray-400 px-3 py-1.5 hover:border-gray-700"
       >
-        Reset to defaults
+        {t("organizer.ui.reset")}
       </button>
     </section>
   );
@@ -832,46 +906,56 @@ function BigNumber({ label, value, hint }: { label: string; value: string; hint:
 }
 
 function ResultsHeading() {
+  const importT = useImportText();
   return (
     <h2 id="results-heading" className="text-lg font-semibold">
-      Simulated results <span className="inline-block text-sm font-normal text-gray-600">(they do not represent real-world impact)</span>
+      {importT("import.whatif.results_heading")} <span className="inline-block text-sm font-normal text-gray-600">{importT("import.whatif.results_heading_note")}</span>
     </h2>
   );
 }
 
-function InvalidInput({ message }: { message: string | null }) {
+function InvalidInput({ st, problems }: { st: ST; problems: InputProblem[] }) {
+  const message =
+    problems.length === 0
+      ? null
+      : problems
+          .map((p) => (p.floor === undefined ? st.t(p.key) : st.t("organizer.ui.floor_error", { floor: st.libString(p.floor), error: st.t(p.key) })))
+          .join(" ");
   return (
     <section aria-labelledby="results-heading" className="min-w-0 space-y-5">
       <ResultsHeading />
       <div aria-live="polite" className="rounded border-2 border-gray-700 bg-gray-100 p-3 text-gray-900">
-        <p className="font-semibold">Settings are incomplete or invalid, so nothing is computed yet. Fix the settings on the left as prompted to see simulated results.</p>
+        <p className="font-semibold">{st.t("organizer.ui.invalid")}</p>
         {message && <p className="mt-1 text-sm">{message}</p>}
       </div>
     </section>
   );
 }
 
-function Results({ view }: { view: WhatIfView }) {
+function Results({ st, view }: { st: ST; view: WhatIfView }) {
+  const { t, lib, libString } = st;
+  const importT = useImportText();
+  const statusLabel = libString(view.status_label);
   return (
     <section aria-labelledby="results-heading" className="min-w-0 space-y-5">
       <ResultsHeading />
 
       {/* 读屏播报只放「求解状态 + 三个数」这一小段，不包住整个结果区。 */}
       <p aria-live="polite" aria-atomic="true" className="sr-only">
-        Solver status: {view.status_label}. Newly reachable G {num(view.G)}, lost L {num(view.L)}, net change N {signed(view.N)}.
+        {t("organizer.ui.live", { status: statusLabel, g: num(view.G), l: num(view.L), n: signed(view.N) })}
       </p>
 
       <div className={"rounded border-2 p-3 " + STATUS_STYLE[view.status]}>
         <p className="font-semibold">
-          Solver status: {view.status_label}
+          {t("organizer.ui.status")}{lib(view.status_label)}
           <span className="ml-2 text-xs font-normal">({view.status})</span>
         </p>
-        <p className="mt-1 text-sm">{view.status_explanation}</p>
+        <p className="mt-1 text-sm">{lib(view.status_explanation)}</p>
         {view.status === "UNSUPPORTED_INPUT" && (
           <ul className="mt-1 list-disc pl-5 text-sm">
             {view.solver_notes.slice(1).map((n) => (
               <li key={n} className="break-words">
-                {n}
+                {lib(n)}
               </li>
             ))}
           </ul>
@@ -879,76 +963,85 @@ function Results({ view }: { view: WhatIfView }) {
       </div>
 
       <p className="text-sm text-gray-700">
-        Current mode: <span className="font-medium">{view.mode_label}</span>
-        {view.mode === "tradeoff" && view.loss_cap !== null ? ` (loss cap ${view.loss_cap})` : ""}. {view.mode_explanation}
+        {t("organizer.ui.current_mode")}<span className="font-medium">{lib(view.mode_label)}</span>
+        {view.mode === "tradeoff" && view.loss_cap !== null ? t("organizer.ui.loss_cap_paren", { cap: view.loss_cap }) : ""}{t("organizer.ui.sentence_end")}{lib(view.mode_explanation)}
       </p>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <BigNumber label="Newly reachable G" value={num(view.G)} hint="(student, opportunity) pairs that become reachable after the plan" />
-        <BigNumber label="Lost L" value={num(view.L)} hint="Pairs reachable before but not after the plan" />
-        <BigNumber label="Net change N" value={signed(view.N)} hint="N = G − L" />
+        <BigNumber label={importT("import.whatif.g")} value={num(view.G)} hint={t("organizer.ui.g_hint")} />
+        <BigNumber label={importT("import.whatif.l")} value={num(view.L)} hint={importT("import.whatif.l_hint")} />
+        <BigNumber label={importT("import.whatif.n")} value={signed(view.N)} hint="N = G − L" />
       </div>
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="text-gray-700">Reachable before</dt>
-        <dd>{view.R0_count !== null ? `${view.R0_count} (student, opportunity) ${pluralNoun(view.R0_count, "pair")}` : "—"}</dd>
-        <dt className="text-gray-700">Reachable after the plan</dt>
-        <dd>{view.R1_count !== null ? `${view.R1_count} (student, opportunity) ${pluralNoun(view.R1_count, "pair")}` : "—"}</dd>
-        <dt className="text-gray-700">Total cost</dt>
+        <dt className="text-gray-700">{t("organizer.ui.r0")}</dt>
+        <dd>{view.R0_count !== null ? pl(t, "organizer.ui.pair_count", view.R0_count) : "—"}</dd>
+        <dt className="text-gray-700">{t("organizer.ui.r1")}</dt>
+        <dd>{view.R1_count !== null ? pl(t, "organizer.ui.pair_count", view.R1_count) : "—"}</dd>
+        <dt className="text-gray-700">{importT("import.whatif.total_cost")}</dt>
         <dd>
           {view.cost.total_usd !== null
-            ? `${usd(view.cost.total_usd)} (fixed ${usd(view.cost.fixed_usd)} + per student ${usd(view.cost.per_student_usd)})`
-            : "— (not evaluated)"}
+            ? importT("import.whatif.cost_value", { total: usd(view.cost.total_usd), fixed: usd(view.cost.fixed_usd), per_student: usd(view.cost.per_student_usd) })
+            : importT("import.whatif.not_evaluated")}
         </dd>
-        <dt className="text-gray-700">Budget</dt>
+        <dt className="text-gray-700">{importT("import.whatif.budget")}</dt>
         <dd>
-          {usd(view.cost.budget_usd)}, remaining {view.cost.remaining_usd !== null ? usd(view.cost.remaining_usd) : "—"}
+          {importT("import.whatif.budget_value", { budget: usd(view.cost.budget_usd), remaining: view.cost.remaining_usd !== null ? usd(view.cost.remaining_usd) : "—" })}
         </dd>
       </dl>
 
-      {view.loss && <LossBlock view={view} />}
+      {view.loss && <LossBlock st={st} view={view} />}
 
-      {view.fairness.length > 0 && <FairnessTable rows={view.fairness} caption="Fairness floor results (current result, Simulated)" />}
+      {view.fairness.length > 0 && <FairnessTable st={st} rows={view.fairness} caption={t("organizer.ui.fairness_caption")} />}
 
       {view.alternative && (
         <div className="rounded border-2 border-red-700 p-3">
-          <h3 className="font-semibold">Original requirements not achievable · Alternative (not the current result)</h3>
+          <h3 className="font-semibold">{t("organizer.ui.alt_heading")}</h3>
           <p className="mt-1 text-sm">
-            Relaxed: <strong>{view.alternative.relaxed.join(", ")}</strong>. Hard constraints (approval, mutual exclusion, prerequisites, capacity, budget, lost pairs within the allowed limit) are not relaxed.
+            {t("organizer.ui.alt_relaxed")}<strong>{view.alternative.relaxed.map((r) => libString(r)).join(t("organizer.ui.list_separator"))}</strong>{t("organizer.ui.alt_hard")}
           </p>
           <p className="mt-1 text-sm">
-            Alternative: newly reachable {view.alternative.G}, lost {view.alternative.L}, net change {signed(view.alternative.N)}; total cost{" "}
-            {usd(view.alternative.cost.total_usd)} (fixed {usd(view.alternative.cost.fixed_usd)} + per student{" "}
-            {usd(view.alternative.cost.per_student_usd)}).{" "}
+            {t("organizer.ui.alt_values", {
+              g: view.alternative.G,
+              l: view.alternative.L,
+              n: signed(view.alternative.N),
+              total: usd(view.alternative.cost.total_usd),
+              fixed: usd(view.alternative.cost.fixed_usd),
+              per_student: usd(view.alternative.cost.per_student_usd),
+            })}{" "}
             {view.alternative.selected.length > 0
-              ? `Enables: ${view.alternative.selected.map((s) => s.title).join(", ")}.`
-              : "No support measures enabled."}
+              ? t("organizer.ui.alt_enables", { names: view.alternative.selected.map((s) => st.measure(s.title)).join(t("organizer.ui.list_separator")) })
+              : t("organizer.ui.alt_none")}
           </p>
-          {view.alternative.loss_text && <p className="mt-1 text-sm font-medium">{view.alternative.loss_text}</p>}
+          {view.alternative.loss_text && <p className="mt-1 text-sm font-medium">{lib(view.alternative.loss_text)}</p>}
           {view.alternative.fairness.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-sm">
               {view.alternative.fairness.map((f) => (
                 <li key={f.floor_id}>
-                  {f.text}
-                  {f.bound_text ? ` ${f.bound_text}` : ""}
+                  {lib(f.text)}
+                  {f.bound_text ? <> {lib(f.bound_text)}</> : ""}
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-1 text-sm text-gray-700">{view.alternative.note}</p>
+          <p className="mt-1 text-sm text-gray-700">{lib(view.alternative.note)}</p>
         </div>
       )}
 
       <div>
-        <h3 className="font-semibold">Selected support measures and capacity use</h3>
+        <h3 className="font-semibold">{importT("import.whatif.selected_heading")}</h3>
         {view.selected.length === 0 ? (
-          <p className="text-sm text-gray-700">The current result enables no support measures.</p>
+          <p className="text-sm text-gray-700">{t("organizer.ui.selected_none")}</p>
         ) : (
           <ul className="mt-1 space-y-1 text-sm">
             {view.selected.map((s) => (
               <li key={s.id} className="break-words">
-                <span className="font-medium">{s.title}</span>: serves {plural(s.students_served, "student")}, subtotal {usd(s.subtotal_usd)} (fixed{" "}
-                {usd(s.fixed_usd)} + per student {usd(s.per_student_usd)})
+                <span className="font-medium">{st.measure(s.title)}</span>{t("organizer.ui.selected_item", {
+                  students: pl(t, "organizer.ui.students", s.students_served),
+                  subtotal: usd(s.subtotal_usd),
+                  fixed: usd(s.fixed_usd),
+                  per_student: usd(s.per_student_usd),
+                })}
               </li>
             ))}
           </ul>
@@ -957,16 +1050,22 @@ function Results({ view }: { view: WhatIfView }) {
           <ul className="mt-2 space-y-0.5 text-sm text-gray-700">
             {view.capacity_usage.map((c) => (
               <li key={c.id} className="break-words">
-                {c.title}
-                {c.status_note ? ` ${c.status_note}` : ""}
+                {st.measure(c.title)}
+                {c.status_note ? <>{st.locale === "zh" ? "" : " "}{lib(c.status_note)}</> : ""}
                 {c.deactivated
                   ? ""
-                  : `: ${
+                  : `${t("organizer.ui.colon")}${
                       c.unlimited
-                        ? "Unlimited capacity"
+                        ? t("organizer.ui.capacity_unlimited")
                         : c.slots
-                            .map((sl) => `${sl.scope_label} used ${sl.used} / ${sl.capacity}${sl.full ? " (full)" : ""}`)
-                            .join("; ")
+                            .map((sl) =>
+                              t(sl.full ? "organizer.ui.slot_used_full" : "organizer.ui.slot_used", {
+                                scope: libString(sl.scope_label),
+                                used: sl.used,
+                                capacity: String(sl.capacity),
+                              }),
+                            )
+                            .join(t("organizer.ui.relation.join"))
                     }`}
               </li>
             ))}
@@ -976,19 +1075,19 @@ function Results({ view }: { view: WhatIfView }) {
 
       <div className="rounded border border-gray-300 p-3">
         <h3 className="font-semibold">
-          Independent verification: {view.verification.passed ? "Passed" : "Failed"}
+          {view.verification.passed ? importT("import.whatif.verification_passed") : importT("import.whatif.verification_failed")}
         </h3>
-        <p className="text-sm text-gray-700">A separate verifier recomputes and checks the current result without relying on the solver&apos;s own judgment.</p>
-        {view.verification.note && <p className="mt-1 text-sm text-gray-700">{view.verification.note}</p>}
+        <p className="text-sm text-gray-700">{t("organizer.ui.verification_intro")}</p>
+        {view.verification.note && <p className="mt-1 text-sm text-gray-700">{lib(view.verification.note)}</p>}
         <details className="mt-2">
-          <summary className="cursor-pointer text-sm">Check by check ({view.verification.checks.length} checks)</summary>
+          <summary className="cursor-pointer text-sm">{t("organizer.ui.checks_summary", { count: view.verification.checks.length })}</summary>
           <ul className="mt-2 space-y-1 text-sm">
             {view.verification.checks.map((c) => (
               <li key={c.name} className="break-words">
                 <span className="font-medium">
-                  {c.passed ? "Passed" : "Failed"} · {c.label}
+                  {importT(c.passed ? "import.whatif.check_passed" : "import.whatif.check_failed", { label: libString(c.label) })}
                 </span>
-                <span className="block text-gray-600">{c.detail}</span>
+                <span className="block text-gray-600">{lib(c.detail)}</span>
               </li>
             ))}
           </ul>
@@ -997,55 +1096,62 @@ function Results({ view }: { view: WhatIfView }) {
 
       {view.conditional && (
         <div className="rounded border-2 border-dashed border-amber-700 p-3">
-          <h3 className="font-semibold">Conditional result: if the pending-approval measures are approved (not in effect yet)</h3>
+          <h3 className="font-semibold">{t("organizer.ui.cond_heading")}</h3>
           <p className="mt-1 text-sm">
-            Assumed approved: {view.conditional.assumed_approved.join(", ")}. Solver status: {view.conditional.status_label}.
+            {t("organizer.ui.cond_assumed", {
+              names: view.conditional.assumed_approved.map((a) => st.measure(a)).join(t("organizer.ui.list_separator")),
+              status: libString(view.conditional.status_label),
+            })}
           </p>
           <p className="mt-1 text-sm">
-            Then newly reachable {view.conditional.G}, lost {view.conditional.L}, net change {signed(view.conditional.N)}; total cost{" "}
-            {usd(view.conditional.cost.total_usd)}. Compared with the current result: net change {signed(view.conditional.delta.N)}, cost{" "}
-            {view.conditional.delta.total_usd >= 0 ? "+" : "−"}
-            {usd(Math.abs(view.conditional.delta.total_usd))}.{" "}
-            {view.conditional.selected.length > 0 && `Would enable: ${view.conditional.selected.map((s) => s.title).join(", ")}.`}
+            {t("organizer.ui.cond_values", {
+              g: view.conditional.G,
+              l: view.conditional.L,
+              n: signed(view.conditional.N),
+              total: usd(view.conditional.cost.total_usd),
+              delta_n: signed(view.conditional.delta.N),
+              delta_cost: `${view.conditional.delta.total_usd >= 0 ? "+" : "−"}${usd(Math.abs(view.conditional.delta.total_usd))}`,
+            })}{" "}
+            {view.conditional.selected.length > 0 && t("organizer.ui.cond_enables", { names: view.conditional.selected.map((s) => st.measure(s.title)).join(t("organizer.ui.list_separator")) })}
           </p>
-          {view.conditional.loss_text && <p className="mt-1 text-sm font-medium">{view.conditional.loss_text}</p>}
+          {view.conditional.loss_text && <p className="mt-1 text-sm font-medium">{lib(view.conditional.loss_text)}</p>}
           {view.conditional.fairness.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-sm">
               {view.conditional.fairness.map((f) => (
-                <li key={f.floor_id}>{f.text}</li>
+                <li key={f.floor_id}>{lib(f.text)}</li>
               ))}
             </ul>
           )}
           <p className="mt-1 text-sm text-gray-700">
-            Independent verification of this conditional plan: {view.conditional.verification_passed ? "Passed" : "Failed"}. {view.conditional.note}
+            {t(view.conditional.verification_passed ? "organizer.ui.cond_verification_passed" : "organizer.ui.cond_verification_failed")}{lib(view.conditional.note)}
           </p>
         </div>
       )}
 
       {view.uncovered && (
         <div>
-          <h3 className="font-semibold">Still not covered</h3>
-          <p className="text-sm">{view.uncovered.summary}</p>
+          <h3 className="font-semibold">{importT("import.whatif.uncovered_heading")}</h3>
+          <p className="text-sm">{lib(view.uncovered.summary)}</p>
           {view.uncovered.reasons.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-sm">
               {view.uncovered.reasons.map((r) => (
-                <li key={r.kind}>{r.text}</li>
+                <li key={r.kind}>{lib(r.text)}</li>
               ))}
             </ul>
           )}
-          <p className="mt-1 text-xs text-gray-600">Counted in (student, opportunity) pairs; student counts are de-duplicated and only supplementary. A pair can lack several conditions and a student can have several pairs, so the items can add up to more than the total. Reasons are explained by support measure type, for reference only.</p>
+          <p className="mt-1 text-xs text-gray-600">{t("organizer.ui.uncovered_note")}</p>
         </div>
       )}
 
       {(view.excluded.length > 0 || view.ignored_required.length > 0) && (
         <div className="rounded border border-red-700 p-3 text-sm text-red-900">
-          <h3 className="font-semibold">Settings left out of the solve</h3>
+          <h3 className="font-semibold">{t("organizer.ui.left_out_heading")}</h3>
           <ul className="mt-1 list-disc pl-5">
             {view.excluded.map((e) => (
-              <li key={e.id}>{e.reason}</li>
+              <li key={e.id}>{lib(e.reason)}</li>
             ))}
             {view.ignored_required.map((r) => (
-              <li key={"req-" + r.id}>{r.reason}</li>
+              <li key={"req-" + r.id}>{lib(r.reason)}</li>
             ))}
           </ul>
         </div>
@@ -1058,25 +1164,27 @@ function Results({ view }: { view: WhatIfView }) {
 // ───────────────────────────── 第 3 层：失去、公平底线、基线 ─────────────────────────────
 
 /** Reference material for the current result, full width below the settings and results so neither column is left empty. */
-function ResultsReference({ view }: { view: WhatIfView }) {
+function ResultsReference({ st, view }: { st: ST; view: WhatIfView }) {
+  const { t, lib } = st;
+  const importT = useImportText();
   return (
     <section aria-labelledby="reference-heading" className="min-w-0 space-y-5">
-      <h2 id="reference-heading" className="max-w-none text-lg font-semibold">Comparison and assumptions (Simulated)</h2>
-      {view.baselines && <BaselinesTable view={view} />}
+      <h2 id="reference-heading" className="max-w-none text-lg font-semibold">{t("organizer.ui.reference_heading")}</h2>
+      {view.baselines && <BaselinesTable st={st} view={view} />}
       <div className="rounded border border-gray-300 p-3">
-        <h3 className="font-semibold">Assumptions and uncertainty</h3>
+        <h3 className="font-semibold">{importT("import.whatif.assumptions_heading")}</h3>
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-gray-700">
           {view.assumptions.map((a) => (
-            <li key={a}>{a}</li>
+            <li key={a}>{lib(a)}</li>
           ))}
         </ul>
         {view.status !== "UNSUPPORTED_INPUT" && (
           <details className="mt-2">
-            <summary className="cursor-pointer text-sm">Solver notes</summary>
+            <summary className="cursor-pointer text-sm">{importT("import.whatif.solver_notes")}</summary>
             <ul className="mt-1 list-disc pl-5 text-sm text-gray-600">
               {view.solver_notes.map((n) => (
                 <li key={n} className="break-words">
-                  {n}
+                  {lib(n)}
                 </li>
               ))}
             </ul>
@@ -1087,14 +1195,16 @@ function ResultsReference({ view }: { view: WhatIfView }) {
   );
 }
 
-function LossBlock({ view }: { view: WhatIfView }) {
+function LossBlock({ st, view }: { st: ST; view: WhatIfView }) {
+  const { t, lib } = st;
+  const importT = useImportText();
   const loss = view.loss!;
   const rev = view.revocations;
   if (view.mode === "protect") {
     return (
       <div className="rounded border border-gray-300 p-3 text-sm">
-        <h3 className="font-semibold">Lost L</h3>
-        <p className="mt-1">{loss.protect_note}</p>
+        <h3 className="font-semibold">{importT("import.whatif.l")}</h3>
+        <p className="mt-1">{loss.protect_note ? lib(loss.protect_note) : loss.protect_note}</p>
       </div>
     );
   }
@@ -1102,43 +1212,44 @@ function LossBlock({ view }: { view: WhatIfView }) {
   return (
     <div className={"rounded p-3 text-sm " + (hasLoss ? "border-2 border-red-700 bg-red-50 text-red-950" : "border border-gray-300")}>
       <h3 className="font-semibold">
-        Lost L: {hasLoss ? `${plural(loss.lost_pairs, "pair")} lost` : "nothing lost"}
+        {hasLoss ? pl(t, "organizer.ui.loss_heading", loss.lost_pairs) : t("organizer.ui.loss_heading_none")}
       </h3>
-      {loss.headline && <p className="mt-1 font-semibold">{loss.headline}</p>}
+      {loss.headline && <p className="mt-1 font-semibold">{lib(loss.headline)}</p>}
       {hasLoss && loss.summary && (
         <p className="mt-1">
-          {loss.summary} (Counts only; no individual students are listed.)
+          {lib(loss.summary)}{t("organizer.ui.counts_only")}
         </p>
       )}
       {loss.groups.length > 0 && (
         <ul className="mt-1 list-disc space-y-0.5 pl-5">
           {loss.groups.map((g) => (
-            <li key={g.revoked_title + (g.forced_by_title ?? "")}>{g.text}</li>
+            <li key={g.revoked_title + (g.forced_by_title ?? "")}>{lib(g.text)}</li>
           ))}
         </ul>
       )}
       {rev && rev.total > 0 ? (
         <div className="mt-2">
           <p className="font-medium">
-            Existing resources revoked: {rev.total} in total ({rev.forced} forced by mutual exclusion, {rev.voluntary} voluntary)
+            {t("organizer.ui.revoked_total", { total: rev.total, forced: rev.forced, voluntary: rev.voluntary })}
           </p>
-          {rev.pending > 0 && <p className="mt-0.5">Of these, {rev.pending} were pending-approval commitments (not counted as losses; they only free capacity).</p>}
+          {rev.pending > 0 && <p className="mt-0.5">{t("organizer.ui.revoked_pending", { count: rev.pending })}</p>}
           <ul className="mt-1 list-disc pl-5">
             {rev.items.map((it) => (
               <li key={it.title + it.reason}>
-                &quot;{it.title}&quot; ({it.count}): {it.reason}
+                {t("organizer.ui.revoked_item", { name: st.measure(it.title), count: it.count })}{lib(it.reason)}
               </li>
             ))}
           </ul>
         </div>
       ) : (
-        <p className="mt-1">This plan revokes no existing resources.</p>
+        <p className="mt-1">{t("organizer.ui.revoked_none")}</p>
       )}
     </div>
   );
 }
 
-function FairnessTable({ rows, caption }: { rows: WhatIfFairnessRow[]; caption: string }) {
+function FairnessTable({ st, rows, caption }: { st: ST; rows: WhatIfFairnessRow[]; caption: string }) {
+  const { t, lib, libString } = st;
   return (
     <div>
       <h3 className="font-semibold">{caption}</h3>
@@ -1146,36 +1257,36 @@ function FairnessTable({ rows, caption }: { rows: WhatIfFairnessRow[]; caption: 
         className="mt-1 max-w-full overflow-x-auto"
         tabIndex={0}
         role="region"
-        aria-label={`${caption} (scrolls horizontally)`}
+        aria-label={t("organizer.ui.scrolls", { label: caption })}
       >
         <table className="min-w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-gray-400 text-left">
-              <th scope="col" className="py-1 pr-3 font-medium">Group (Sample)</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Eligible (denominator)</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Covered (numerator)</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Ratio</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Required at least</th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">Max coverable with current measures</th>
-              <th scope="col" className="py-1 font-medium">Result</th>
+              <th scope="col" className="py-1 pr-3 font-medium">{t("organizer.ui.fair_col.group")}</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.fair_col.eligible")}</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.fair_col.covered")}</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.fair_col.ratio")}</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.fair_col.required")}</th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.fair_col.max")}</th>
+              <th scope="col" className="py-1 font-medium">{t("organizer.ui.fair_col.result")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.floor_id} className="border-b border-gray-200 align-top">
                 <th scope="row" className="py-1 pr-3 text-left font-normal">
-                  <span className="font-medium">{r.label}</span>
-                  <span className="block text-xs text-gray-600">Basis: {r.basis}</span>
+                  <span className="font-medium">{libString(r.label)}</span>
+                  <span className="block text-xs text-gray-600">{t("organizer.ui.basis")}{lib(r.basis)}</span>
                 </th>
-                <td className="py-1 pr-3 text-right tabular-nums">{plural(r.eligible_members, "student")}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{plural(r.covered_members, "student")}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{pl(t, "organizer.ui.students", r.eligible_members)}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{pl(t, "organizer.ui.students", r.covered_members)}</td>
                 <td className="py-1 pr-3 text-right tabular-nums">{r.ratio_percent === null ? "—" : `${r.ratio_percent}%`}</td>
                 <td className="py-1 pr-3 text-right tabular-nums">{r.min_ratio_percent}%</td>
                 <td className="py-1 pr-3 text-right tabular-nums">
                   {r.max_coverable === null ? "—" : `${r.max_coverable} / ${r.eligible_members}`}
                 </td>
                 <td className="py-1 font-medium">
-                  {r.not_applicable ? "Not applicable (denominator is 0)" : r.satisfied ? "Met" : "Not met"}
+                  {r.not_applicable ? t("organizer.ui.fair_na") : r.satisfied ? t("organizer.ui.met") : t("organizer.ui.not_met")}
                 </td>
               </tr>
             ))}
@@ -1188,13 +1299,13 @@ function FairnessTable({ rows, caption }: { rows: WhatIfFairnessRow[]; caption: 
             .filter((r) => r.bound_text)
             .map((r) => (
               <li key={r.floor_id}>
-                {r.label}: {r.bound_text}
+                {libString(r.label)}: {lib(r.bound_text!)}
               </li>
             ))}
         </ul>
       )}
       <p className="mt-1 text-xs text-gray-600">
-        Counted per student: a student is covered with at least one reachable opportunity; a student in several groups counts once in each group. &quot;Max coverable&quot; is an upper bound that ignores capacity and budget.
+        {t("organizer.ui.fair_note")}
       </p>
     </div>
   );
@@ -1211,17 +1322,20 @@ function metricCells(m: { G: number; L: number; N: number; total_usd: number }) 
   );
 }
 
-function BaselineRowView({ r }: { r: WhatIfBaselineRow }) {
+function BaselineRowView({ st, r }: { st: ST; r: WhatIfBaselineRow }) {
+  const { t, libString } = st;
+  const importT = useImportText();
+  const label = libString(r.label);
   return (
     <tr className="border-b border-gray-200 align-top">
       <th scope="row" className="whitespace-nowrap py-1 pr-3 text-left font-medium">
-        {r.label}
+        {label}
         {r.coordination_label && (
-          <span className="block text-xs font-normal text-gray-600">Coordination: {r.coordination_label}</span>
+          <span className="block text-xs font-normal text-gray-600">{importT("import.whatif.coordination", { text: libString(r.coordination_label) })}</span>
         )}
       </th>
       <td className="py-1 pr-3 text-right tabular-nums">{r.claimed_reachable}</td>
-      <td className="py-1 pr-3">{r.executable ? "Passed" : "Failed"}</td>
+      <td className="py-1 pr-3">{r.executable ? importT("import.whatif.passed") : importT("import.whatif.failed")}</td>
       {r.verified ? (
         <>
           <td className="py-1 pr-3 text-right tabular-nums">{r.verified.R1_count}</td>
@@ -1229,66 +1343,68 @@ function BaselineRowView({ r }: { r: WhatIfBaselineRow }) {
         </>
       ) : (
         <td colSpan={5} className="py-1 pr-3 font-medium text-red-900">
-          Not executable{" "}
-          <DetailDialog label="Read why" subject={r.label} title={`${r.label}: why it is not executable`}>
-            <p>The independent verifier rejected this plan. Failed checks: {r.failed_checks.join(", ")}.</p>
-            <p>The original plan&apos;s numbers are not shown, because they could not actually be carried out.</p>
+          {importT("import.whatif.not_executable")}{" "}
+          <DetailDialog label={t("organizer.ui.read_why")} subject={label} title={importT("import.whatif.baseline_why_title", { approach: label })}>
+            <p>{importT("import.whatif.baseline_why", { checks: r.failed_checks.map((c) => libString(c)).join(t("organizer.ui.list_separator")) })}</p>
+            <p>{importT("import.whatif.baseline_why_hidden")}</p>
           </DetailDialog>
         </td>
       )}
       <td className="py-1 pr-3 tabular-nums">
         {r.repaired ? (
           <>
-            net {signed(r.repaired.N)}{" "}
-            <DetailDialog label="Details" subject={r.label} title={`${r.label}: after first-come-first-served truncation`}>
-              <p>When this plan is cut back to what actually fits, first come first served:</p>
-              <p>Reachable {r.repaired.R1_count} · new {r.repaired.G} · lost {r.repaired.L} · net {signed(r.repaired.N)} · cost {usd(r.repaired.total_usd)}</p>
+            {importT("import.whatif.repaired_net", { n: signed(r.repaired.N) })}{" "}
+            <DetailDialog label={importT("import.whatif.details")} subject={label} title={importT("import.whatif.repaired_title", { approach: label })}>
+              <p>{importT("import.whatif.repaired_intro")}</p>
+              <p>{importT("import.whatif.repaired_values", { r1: r.repaired.R1_count, g: r.repaired.G, l: r.repaired.L, n: signed(r.repaired.N), cost: usd(r.repaired.total_usd) })}</p>
             </DetailDialog>
           </>
         ) : (
           "—"
         )}
       </td>
-      <td className="py-1">{r.soft_label}</td>
+      <td className="py-1">{libString(r.soft_label)}</td>
     </tr>
   );
 }
 
-function BaselinesTable({ view }: { view: WhatIfView }) {
+function BaselinesTable({ st, view }: { st: ST; view: WhatIfView }) {
+  const { t, lib, libString } = st;
+  const importT = useImportText();
   const b = view.baselines!;
   return (
     <div className="rounded border border-gray-300 p-3">
-      <h3 className="font-semibold">Baseline comparison (Simulated)</h3>
+      <h3 className="font-semibold">{t("organizer.ui.baselines_heading")}</h3>
       <p className="text-sm text-gray-700">
-        Same scenario, same budget and capacity, same rules: one independent verifier checks the plan from each approach. &quot;Claimed&quot; is how many pairs the approach thinks are reachable; &quot;verified&quot; is the verifier&apos;s recomputed result. Claimed and verified reachable are counted the same way and both include pairs that were already reachable; new / lost / net change are relative to what was reachable before.
+        {t("organizer.ui.baselines_intro")}
       </p>
       {b.rows.length === 0 ? (
-        <p className="mt-2 text-sm">No baseline comparison was run (see the notes below).</p>
+        <p className="mt-2 text-sm">{importT("import.whatif.baselines_none")}</p>
       ) : (
         <div
           className="mt-2 max-w-full overflow-x-auto"
           tabIndex={0}
           role="region"
-          aria-label="Baseline comparison table (scrolls horizontally)"
+          aria-label={importT("import.whatif.baselines_region")}
         >
           <table className="min-w-[64rem] border-collapse text-sm">
             <thead>
               <tr className="border-b border-gray-400 text-left">
-                <th scope="col" className="py-1 pr-3 font-medium">Approach</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">Claimed reachable (pairs)</th>
-                <th scope="col" className="py-1 pr-3 font-medium">Executable check</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">Verified reachable (pairs)</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">New G</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">Lost L</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">Net change N</th>
-                <th scope="col" className="py-1 pr-3 text-right font-medium">Cost</th>
-                <th scope="col" className="py-1 pr-3 font-medium">After first-come-first-served truncation</th>
-                <th scope="col" className="py-1 font-medium">Meets organizer requirements</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{importT("import.whatif.baseline_col.approach")}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{t("organizer.ui.baseline_col.claimed")}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{importT("import.whatif.baseline_col.executable")}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.verified")}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.g")}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.l")}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.n")}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{importT("import.whatif.baseline_col.cost")}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{importT("import.whatif.baseline_col.repaired")}</th>
+                <th scope="col" className="py-1 font-medium">{importT("import.whatif.baseline_col.requirements")}</th>
               </tr>
             </thead>
             <tbody>
               {b.rows.map((r) => (
-                <BaselineRowView key={r.id} r={r} />
+                <BaselineRowView key={r.id} st={st} r={r} />
               ))}
             </tbody>
           </table>
@@ -1296,22 +1412,22 @@ function BaselinesTable({ view }: { view: WhatIfView }) {
       )}
       {b.d_ties_joint === true && (
         <p className="mt-2 text-sm text-gray-700">
-          Baseline D tying with the joint solver is an expected possible outcome. A tie does not show that the joint solver has no value, nor that it has value; it is only what happens on these sample scenarios. All numbers are Simulated.
+          {t("organizer.ui.d_ties")}
         </p>
       )}
       {b.d_ties_joint === false && (
         <p className="mt-2 text-sm text-gray-700">
-          On this input, the coordinated separate planners and the joint solver reach different results; see the rows above. All numbers are Simulated.
+          {t("organizer.ui.d_differs")}
         </p>
       )}
       {b.rows.length > 0 && (
         <dl className="mt-2 space-y-1 text-sm">
           {b.rows.map((r) => (
             <div key={r.id}>
-              <dt className="font-medium">{r.label}</dt>
+              <dt className="font-medium">{libString(r.label)}</dt>
               <dd className="text-gray-700">
-                {r.description}
-                {r.repaired ? ` ${r.repaired.note}` : ""}
+                {lib(r.description)}
+                {r.repaired ? <> {lib(r.repaired.note)}</> : ""}
               </dd>
             </div>
           ))}
@@ -1319,9 +1435,30 @@ function BaselinesTable({ view }: { view: WhatIfView }) {
       )}
       <ul className="mt-2 list-disc pl-5 text-xs text-gray-600">
         {b.notes.map((n) => (
-          <li key={n}>{n}</li>
+          <li key={n}>{lib(n)}</li>
         ))}
       </ul>
     </div>
   );
+}
+
+/**
+ * 第 2 步（结果）或第 3 步（对比与假设）的结果区，用给定的视图渲染（与页面同一套组件与文字）。
+ * 页面本身由设置算出视图；这里给测试用，可以直接渲染权衡模式、公平下限、做不到的要求等视图。
+ */
+export function SampleResultsView({
+  entry,
+  view,
+  step,
+}: {
+  entry: Pick<ClientScenarioEntry, "id" | "scenario" | "floors">;
+  view: WhatIfView;
+  step: 2 | 3;
+}) {
+  const names = useMemo(
+    () => ({ id: entry.id, measures: entry.scenario.interventions, floors: entry.floors }),
+    [entry.id, entry.scenario.interventions, entry.floors],
+  );
+  const st = useSampleText(names);
+  return step === 2 ? <Results st={st} view={view} /> : <ResultsReference st={st} view={view} />;
 }

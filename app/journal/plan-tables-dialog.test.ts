@@ -22,6 +22,6 @@ describe("Journal plan tables keep long text out of the cells on screen", () => 
     const html = renderToStaticMarkup(React.createElement(WeeklyLoadTable, { weeks: [week], titleOf: (id: string) => `Quest ${id.toUpperCase()}` }));
     expect(html).toContain("3 quests");
     expect(html).toContain(">See which</button>");
-    expect(html).toContain('<span class="hidden print:inline">Quest A; Quest B; Quest C</span>');
+    expect(html).toContain('<span class="hidden print:inline" lang="en">Quest A; Quest B; Quest C</span>');
   });
 });

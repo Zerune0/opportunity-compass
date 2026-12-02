@@ -66,6 +66,7 @@ import {
   rosterDownloads,
   savedListView,
   savedUnchangedLine,
+  loadedListLine,
   type ImportLine,
   type ResultView,
 } from './present';
@@ -224,7 +225,7 @@ function corpus(): ImportLine[] {
     fileHintLine(),
     ...rosterDownloads().map((d) => d.label),
     downloadStartedLine('opportunity-compass-roster-template.csv'),
-    ...SAVED_RECORDS.flatMap((r) => [...savedLinesOf(r), savedUnchangedLine(r)]),
+    ...SAVED_RECORDS.flatMap((r) => [...savedLinesOf(r), savedUnchangedLine(r), loadedListLine(r)]),
     // C2：导入名单上的两份报告。
     ...importedReportLines(t),
     // C3：机会盲点报告。
@@ -710,8 +711,12 @@ describe('页面渲染出来的文字都来自目录', () => {
     const html = area({ kind: 'result', result }, { status: 'saved', record });
     expectOnlyCatalogText(html, linesOfView(presentResult(result)));
     expect(html).toContain(escapeHtml(formatImportMessage('import.saved.stored')));
-    expect(html).toMatch(/href="\/organizer\?source=imported"[^>]*>What-if on this list<\/a>/);
-    expect(html).toMatch(/href="\/organizer\/barriers\?source=imported"[^>]*>Barrier summary for this list<\/a>/);
+    // 下一步在结果标题之后、提示之前：障碍汇总是主要按钮，What-if 在旁边。
+    const barriers = html.search(/class="rpg-button rpg-button--primary" href="\/organizer\/barriers\?source=imported">See barrier summary<\/a>/);
+    const whatif = html.search(/class="rpg-button rpg-button--secondary" href="\/organizer\?source=imported">Plan support \(What-if\)<\/a>/);
+    expect(barriers).toBeGreaterThan(html.indexOf('</h3>'));
+    expect(whatif).toBeGreaterThan(barriers);
+    expect(whatif).toBeLessThan(html.indexOf('<ul class="list-disc'));
     // C3：也有去机会盲点报告的链接。
     expect(html).toMatch(/href="\/organizer\/blind-spots"[^>]*>Opportunity blind spots compared with this list<\/a>/);
     expect(html).not.toMatch(/not available yet/i);

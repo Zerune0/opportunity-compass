@@ -8,6 +8,11 @@ import { sampleProfiles as loadSampleProfiles } from "@/lib/data";
 import { clearProfile, saveProfile } from "@/lib/store";
 import type { StudentProfile } from "@/lib/types";
 import { validateProfile } from "@/lib/validation";
+import type { MessageKey, MessageValues } from "@/messages/catalog";
+import { sampleStudentName } from "@/components/rpg/sample-name";
+import { joinLabels, profileDisplayName } from "@/components/rpg/profile-labels";
+
+type Translate = (key: MessageKey, values?: MessageValues) => string;
 
 // lib/data drops sample profiles that fail validation; problems stay here as a second check.
 const sampleProfiles = loadSampleProfiles().map((profile) => ({
@@ -51,17 +56,36 @@ const additionalBackgrounds: Record<string, { name: string; paragraphs: string[]
   },
 };
 
-function location(profile: StudentProfile) {
+const localityKeys = {
+  urban: "passport.locality.urban",
+  suburban: "passport.locality.suburban",
+  rural: "passport.locality.rural",
+} as const satisfies Record<NonNullable<NonNullable<StudentProfile["region"]>["locality"]>, MessageKey>;
+
+/** "US · CA, urban": country, then state and area type (translated); null when no region is recorded. */
+function location(profile: StudentProfile, t: Translate): string | null {
   const region = profile.region;
-  if (!region) return notProvided;
-  const parts = [region.country, region.state, region.locality].filter(Boolean);
-  return parts.length ? parts.join(", ") : notProvided;
+  if (!region) return null;
+  const local = [region.state, region.locality ? t(localityKeys[region.locality]) : null].filter(Boolean).join(", ");
+  const parts = [region.country, local].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
 }
 
-function devices(profile: StudentProfile, ui: (text: string) => string) {
-  if (profile.devices == null) return notProvided;
-  if (profile.devices.length === 0) return "none reported";
-  return profile.devices.map((device) => ui(device.replaceAll("_", " "))).join(", ");
+function devices(profile: StudentProfile, t: Translate, ui: (text: string) => string): string {
+  if (profile.devices == null) return ui(notProvided);
+  if (profile.devices.length === 0) return ui("none reported");
+  return joinLabels(profile.devices.map((device) => ui(device.replaceAll("_", " "))), t);
+}
+
+/** One line about a sample student: grade, place, weekly hours, devices and evidence count. Missing facts say "not provided". */
+export function sampleSummary(profile: StudentProfile, t: Translate, ui: (text: string) => string): string {
+  return [
+    profile.grade != null ? t("Grade {grade}", { grade: profile.grade }) : t("passport.summary.grade_missing"),
+    location(profile, t) ?? t("passport.summary.location_missing"),
+    profile.hours_per_week_available != null ? t("{hours} h a week", { hours: profile.hours_per_week_available }) : t("passport.summary.hours_missing"),
+    t("Devices: {devices}", { devices: devices(profile, t, ui) }),
+    t("Evidence items: {count}", { count: profile.evidence.length }),
+  ].join(" · ");
 }
 
 type Pending = { kind: "load"; profile: StudentProfile } | { kind: "clear" };
@@ -150,7 +174,7 @@ export function SampleProfiles({ profile, onChange }: {
 
   const current = profile
     ? profile.is_sample
-      ? t("a sample profile “{name}”", { name: profile.display_name })
+      ? t("a sample profile “{name}”", { name: profileDisplayName(profile.display_name, t) })
       : t("your own profile")
     : "";
   const originalSample = profile?.is_sample ? sampleProfiles.find(({ profile: sample }) => sample.id === profile.id)?.profile : undefined;
@@ -180,8 +204,8 @@ export function SampleProfiles({ profile, onChange }: {
           <h3 id="sample-confirm-title">
             {pending.kind === "load"
               ? profile
-                ? t("Replace the current profile with {name}?", { name: pending.profile.display_name })
-                : t("Load {name}?", { name: pending.profile.display_name })
+                ? t("Replace the current profile with {name}?", { name: profileDisplayName(pending.profile.display_name, t) })
+                : t("Load {name}?", { name: profileDisplayName(pending.profile.display_name, t) })
               : t("Clear the current profile?")}
           </h3>
           <p id="sample-confirm-text">
@@ -191,63 +215,75 @@ export function SampleProfiles({ profile, onChange }: {
           </p>
           <div className="rpg-row">
             <RpgButton onClick={confirm}>
-              {pending.kind === "load" ? (profile ? t("Replace with {name}", { name: pending.profile.display_name }) : t("Load {name}", { name: pending.profile.display_name })) : t("Clear profile")}
+              {pending.kind === "load" ? (profile ? t("Replace with {name}", { name: profileDisplayName(pending.profile.display_name, t) }) : t("Load {name}", { name: profileDisplayName(pending.profile.display_name, t) })) : t("Clear profile")}
             </RpgButton>
             <RpgButton id="sample-confirm-cancel" variant="secondary" onClick={cancel}>{t("Cancel")}</RpgButton>
           </div>
         </QuestCard>
       )}
-      <div className="rpg-route-grid">
-        {sampleProfiles.map(({ profile: sample, problems }) => (
-          <QuestCard key={sample.id} className="rpg-stack">
-            <h3>{sample.display_name}</h3>
-            <p><StatusTag tone="warning">{t("Sample")}</StatusTag></p>
-            {sample.id === "sample-maya" && (
-              <details>
-                <summary>{t("About Maya · background and goals")}</summary>
-                <div className="rpg-stack">
-                  <p>{t("Maya is a fictional 16-year-old student in grade 11 at Example Bay High School in urban California. She is a US citizen from a low-income family and is a first-generation student.")}</p>
-                  <p>{t("She is interested in computer science and climate. She has started learning Python through introductory exercises on her phone. This is self-reported learning; no project portfolio or independently verified evidence is recorded.")}</p>
-                  <p>{t("She works after school and studies in short sessions. Her recorded availability is four hours per week, with a budget of $20. She has a smartphone, but no laptop is recorded.")}</p>
-                  <p>{t("She takes the bus and can travel up to 45 minutes each way. Opportunities need to fit her time, budget, transport and device access as well as her academic eligibility.")}</p>
-                  <p>{t("Use this sample to explore a practical next step in her interests and see how organizer support can change what is reachable. This background is fictional demo context, not an assessment of a real student.")}</p>
-                </div>
-              </details>
-            )}
-            {additionalBackgrounds[sample.id] && (
-              <details>
-                <summary>{t("About {name} · background and goals", { name: additionalBackgrounds[sample.id].name })}</summary>
-                <div className="rpg-stack">
-                  {additionalBackgrounds[sample.id].paragraphs.map((paragraph) => (
-                    <p key={paragraph}>{ui(paragraph)}</p>
-                  ))}
-                  <p>{t("This background is fictional demo context, not an assessment of a real student.")}</p>
-                </div>
-              </details>
-            )}
-            <dl>
-              <dt>{t("Grade")}</dt><dd>{sample.grade ?? ui(notProvided)}</dd>
-              <dt>{t("Location")}</dt><dd>{location(sample) === notProvided ? ui(notProvided) : location(sample)}</dd>
-              <dt>{t("Hours per week")}</dt><dd>{sample.hours_per_week_available ?? ui(notProvided)}</dd>
-              <dt>{t("Devices")}</dt><dd>{ui(devices(sample, ui))}</dd>
-              <dt>{t("Evidence items")}</dt><dd>{sample.evidence.length}</dd>
-            </dl>
-            {problems.length > 0 ? (
-              <div>
-                <p>{t("This sample profile cannot be loaded:")}</p>
-                <ul className="rpg-list">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
-              </div>
-            ) : (
-              <RpgButton
-                disabled={!ready || pending !== undefined}
-                onClick={(event) => request({ kind: "load", profile: sample }, event.currentTarget)}
-              >
-                {t("Load {name}", { name: sample.display_name })}
-              </RpgButton>
-            )}
-          </QuestCard>
-        ))}
-      </div>
+      {/* A compact list: who each sample is in one line; the background stays behind its disclosure.
+          Once a profile is loaded, the list folds away (that step is done) and can be reopened to switch. */}
+      {(() => {
+        const list = (
+          <ul className="rpg-stack rpg-plain-list">
+            {sampleProfiles.map(({ profile: sample, problems }) => (
+              <li key={sample.id}>
+                <QuestCard className="rpg-stack" aria-labelledby={`sample-${sample.id}-name`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="rpg-stack min-w-0">
+                      <div className="rpg-row">
+                        <h3 id={`sample-${sample.id}-name`}>{sampleStudentName(sample.display_name, t)}</h3>
+                        <StatusTag tone="warning">{t("Sample")}</StatusTag>
+                      </div>
+                      <p className="rpg-small">{sampleSummary(sample, t, ui)}</p>
+                    </div>
+                    {problems.length === 0 && (
+                      <RpgButton
+                        disabled={!ready || pending !== undefined}
+                        onClick={(event) => request({ kind: "load", profile: sample }, event.currentTarget)}
+                      >
+                        {t("Load {name}", { name: sampleStudentName(sample.display_name, t) })}
+                      </RpgButton>
+                    )}
+                  </div>
+                  {sample.id === "sample-maya" && (
+                    <details>
+                      <summary>{t("About Maya · background and goals")}</summary>
+                      <div className="rpg-stack">
+                        <p>{t("Maya is a fictional 16-year-old student in grade 11 at Example Bay High School in urban California. She is a US citizen from a low-income family and is a first-generation student.")}</p>
+                        <p>{t("She is interested in computer science and climate. She has started learning Python through introductory exercises on her phone. This is self-reported learning; no project portfolio or independently verified evidence is recorded.")}</p>
+                        <p>{t("She works after school and studies in short sessions. Her recorded availability is four hours per week, with a budget of $20. She has a smartphone, but no laptop is recorded.")}</p>
+                        <p>{t("She takes the bus and can travel up to 45 minutes each way. Opportunities need to fit her time, budget, transport and device access as well as her academic eligibility.")}</p>
+                        <p>{t("Use this sample to explore a practical next step in her interests and see how organizer support can change what is reachable. This background is fictional demo context, not an assessment of a real student.")}</p>
+                      </div>
+                    </details>
+                  )}
+                  {additionalBackgrounds[sample.id] && (
+                    <details>
+                      <summary>{t("About {name} · background and goals", { name: additionalBackgrounds[sample.id].name })}</summary>
+                      <div className="rpg-stack">
+                        {additionalBackgrounds[sample.id].paragraphs.map((paragraph) => (
+                          <p key={paragraph}>{ui(paragraph)}</p>
+                        ))}
+                        <p>{t("This background is fictional demo context, not an assessment of a real student.")}</p>
+                      </div>
+                    </details>
+                  )}
+                  {problems.length > 0 && (
+                    <div>
+                      <p>{t("This sample profile cannot be loaded:")}</p>
+                      <ul className="rpg-list">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+                    </div>
+                  )}
+                </QuestCard>
+              </li>
+            ))}
+          </ul>
+        );
+        return profile
+          ? <details><summary>{t("Switch to another sample student ({count})", { count: sampleProfiles.length })}</summary>{list}</details>
+          : list;
+      })()}
       <div>
         <RpgButton
           variant="secondary"
@@ -255,7 +291,7 @@ export function SampleProfiles({ profile, onChange }: {
           onClick={(event) => request({ kind: "clear" }, event.currentTarget)}
         > {t("Clear profile")} </RpgButton>
       </div>
-      <p role="status" ref={statusRef} tabIndex={-1}>{loadedName !== null ? t("Loaded sample profile: {name}.", { name: loadedName }) : ui(message)}</p>
+      <p role="status" ref={statusRef} tabIndex={-1}>{loadedName !== null ? t("Loaded sample profile: {name}.", { name: profileDisplayName(loadedName, t) }) : ui(message)}</p>
     </section>
   );
 }

@@ -36,7 +36,8 @@ export default function IntakeForm({ existingIds }: { existingIds: string[] }) {
     const link = document.createElement("a");
     link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
   }
-  return <div className="oc-intake-page">
+  // Browser translation can rewrite source evidence and React-managed text nodes.
+  return <div className="oc-intake-page" translate="no">
     <header><p>Local development · {draft.drafted_by === "ai" ? "AI-assisted draft" : "Manual intake"}</p><h1>Opportunity intake</h1>
       <p>Read the official page, record evidence, then confirm each field. Nothing is published or sent.</p></header>
     <QuestCard><details><summary>Load an AI-assisted draft</summary>
@@ -68,7 +69,7 @@ export default function IntakeForm({ existingIds }: { existingIds: string[] }) {
             {path === "category" || path === "location.format" ?
               <select id={path} value={String(field.value)} onChange={event => update(path,event.target.value,"text")}>
                 <option value="">Select…</option>
-                {(path === "category" ? OPPORTUNITY_CATEGORIES : OPPORTUNITY_FORMATS).map(option => <option key={option}>{option}</option>)}
+                {(path === "category" ? OPPORTUNITY_CATEGORIES : OPPORTUNITY_FORMATS).map(option => <option key={option} value={option}>{option}</option>)}
               </select> :
               ["recurring_annually","cost.requires_travel_expense","cost.financial_aid_available"].includes(path) ?
               <select id={path} value={JSON.stringify(field.value)} onChange={event => update(path,event.target.value,"json")}>
@@ -115,4 +116,3 @@ export default function IntakeForm({ existingIds }: { existingIds: string[] }) {
     </QuestCard></aside></div>
   </div>;
 }
-

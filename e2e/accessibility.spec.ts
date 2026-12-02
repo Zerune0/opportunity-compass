@@ -36,7 +36,7 @@ type Scenario = {
   /** Viewport width. Default 1280 (desktop). */
   width?: number;
   /** Language stored before the page loads (the language switch is kept in localStorage). */
-  language?: "zh";
+  language?: "zh" | "es";
   /** Path to open when it differs from the name. */
   path?: string;
   /** Expected HTTP status when it is not 2xx/3xx (the not-found page). */
@@ -53,6 +53,8 @@ const DEMO_SCENARIOS: Scenario[] = [
   ...ROUTES.map((route) => ({ name: `${route} @390px`, path: route, width: 390 })),
   ...ROUTES.map((route) => ({ name: `${route} (classic view)`, path: route, view: "classic" as const })),
   ...ROUTES.map((route) => ({ name: `${route} (zh)`, path: route, language: "zh" as const })),
+  // Quest pages are translated into Spanish too (longer labels): the board, archive and every listed details page.
+  ...ROUTES.filter((route) => route.startsWith("/quests")).map((route) => ({ name: `${route} (es)`, path: route, language: "es" as const })),
   { name: "/passport (no profile yet)", path: "/passport", profile: false },
   {
     name: "/quests (filter: Online or hybrid)",
@@ -72,6 +74,40 @@ const DEMO_SCENARIOS: Scenario[] = [
       const selected = page.getByRole("tablist", { name: "Opportunity details" }).getByRole("tab", { name: new RegExp(tab) });
       await selected.click();
       await expect(selected).toHaveAttribute("aria-selected", "true");
+    },
+  })),
+  // The same tabs in Chinese and Spanish, chosen by position (their names are translated).
+  ...(["zh", "es"] as const).flatMap((language) => [1, 2].map((index) => ({
+    name: `/quests/${DEMO_OPPORTUNITY_ID} [tab ${index + 1}] (${language})`,
+    language,
+    open: async (page: Page) => {
+      await page.goto(`/quests/${DEMO_OPPORTUNITY_ID}`);
+      await settle(page);
+      const selected = page.getByRole("tab").nth(index);
+      await selected.click();
+      await expect(selected).toHaveAttribute("aria-selected", "true");
+    },
+  }))),
+  ...["Plan across quests", "Calendar & my results"].map((tab) => ({
+    name: `/journal [tab: ${tab}]`,
+    open: async (page: Page) => {
+      await page.goto("/journal");
+      await settle(page);
+      const selected = page.getByRole("tablist", { name: "Journal sections" }).getByRole("tab", { name: new RegExp(tab) });
+      await selected.click();
+      await expect(selected).toHaveAttribute("aria-selected", "true");
+    },
+  })),
+  ...(["adventure", "classic"] as const).map((view) => ({
+    name: `/map?opp=${DEMO_OPPORTUNITY_ID} [route tab: Practice first, ${view}, diagram open]`,
+    view,
+    open: async (page: Page) => {
+      await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
+      await settle(page);
+      const tab = page.getByRole("tablist", { name: "Choose a route" }).getByRole("tab", { name: /Practice first/ });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      if (view === "classic") await page.getByText("Show the route as a diagram").click();
     },
   })),
   { name: "/organizer/import" },

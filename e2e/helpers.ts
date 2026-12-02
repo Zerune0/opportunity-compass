@@ -54,7 +54,8 @@ export const ROUTES = [
 /** Waits until client components have read this browser's data (they read localStorage after mount). */
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText(/^Checking this browser's local data/)).toHaveCount(0);
+  // The same notice in each language (import.saved.checking, organizer bridge and Connect pages share it).
+  await expect(page.getByText(/^(Checking this browser's local data|正在检查此浏览器的本地数据|Comprobando los datos locales de este navegador)/)).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 

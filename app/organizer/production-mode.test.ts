@@ -136,7 +136,7 @@ describe('演示模式（默认）照旧', () => {
     expect(html).toContain('>Organizer What-if</h1>');
     expect(html).toContain('Demo scenario (Sample)');
     expect(html).toContain(escapeHtml(SCENARIOS[0].title));
-    expect(html).toContain('href="/organizer/barriers"');
+    expect(html).toContain(`href="/organizer/barriers?scenario=${SCENARIOS[0].id}"`);
     expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.demo_link')}</a>`));
     expect(legendOf(html)).toBe(formatImportMessage('import.source.legend'));
     expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));
@@ -148,7 +148,9 @@ describe('演示模式（默认）照旧', () => {
     const { barriers } = await loadPages('');
     const { html, metadata } = barriers;
     expect(html).toContain('>Barrier summary (Sample)</h1>');
-    for (const e of SCENARIOS) expect(html).toContain(`id="barriers-${e.id}"`);
+    // 一次显示一个场景（缺省第一个），其余的在选场景的表单里。
+    expect(html).toContain(`id="barriers-${SCENARIOS[0].id}"`);
+    for (const e of SCENARIOS) expect(html).toContain(`<option value="${e.id}"`);
     expect(legendOf(html)).toBe(formatImportMessage('import.source.legend'));
     expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));
     expect(html).not.toContain(formatImportMessage('import.barriers.heading'));

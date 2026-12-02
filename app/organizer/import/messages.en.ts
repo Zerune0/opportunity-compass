@@ -96,6 +96,8 @@ export const IMPORT_MESSAGES = {
   'import.page.file.hint': 'Up to {max_mb} MB and {max_rows} students. The file is read in this browser and is not uploaded.',
   'import.page.file.hint_again':
     'The file box is cleared after each try, so you can fix your file and choose it again. A new file replaces your saved list only if it imports without problems.',
+  'import.page.file.loaded': 'List loaded · Students: {count} · Imported on {date}',
+  'import.page.file.replace': 'Replace file',
 
   // ── 导入页：结果区 ──
   'import.sr.result_region': 'Import result',
@@ -243,8 +245,8 @@ export const IMPORT_MESSAGES = {
     'This browser could not save the list. It is kept on this page only and disappears when you reload or close the page, and no list is saved for the reports to use.',
   'import.saved.unchanged': 'Your saved list, imported on {date}, was not changed.',
   'import.saved.reports_heading': 'Use this list',
-  'import.saved.link_whatif': 'What-if on this list',
-  'import.saved.link_barriers': 'Barrier summary for this list',
+  'import.saved.next.whatif': 'Plan support (What-if)',
+  'import.saved.next.barriers': 'See barrier summary',
   'import.saved.panel_heading': 'Your imported list',
   'import.saved.none': 'No anonymous student list is saved in this browser yet.',
   'import.saved.summary': 'Imported on {date}. Students in the list: {count}.',
@@ -364,6 +366,8 @@ export const IMPORT_MESSAGES = {
     'The settings in step 1 are not saved. They stay while you move between this What-if and the barrier summary, and are reset when you reload or close the page.',
   'import.whatif.barriers_link': 'Barrier summary for your imported list',
   'import.whatif.steps_label': 'What-if steps',
+  'import.whatif.step_state.completed': 'Completed',
+  'import.whatif.step_state.upcoming': 'Not started',
   'import.whatif.step.settings': 'Settings',
   'import.whatif.step.results': 'Results',
   'import.whatif.step.compare': 'Comparison and assumptions',

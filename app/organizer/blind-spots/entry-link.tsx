@@ -6,6 +6,7 @@
  * 本文件不加 use client，所以服务器组件也能直接拿 BLIND_SPOTS_PATH 这个字符串。
  */
 import Link from "next/link";
+import { isImportKeyTranslated } from "../import/text";
 import { useImportText } from "../import/use-import-text";
 
 export const BLIND_SPOTS_PATH = "/organizer/blind-spots";
@@ -14,7 +15,12 @@ export function BlindSpotsLink() {
   const t = useImportText();
   return (
     <p className="text-sm">
-      <Link href={BLIND_SPOTS_PATH} className="inline-flex min-h-11 items-center underline">
+      {/* 还没有译文时显示英文源，标 lang="en"（读屏按英文读）。 */}
+      <Link
+        href={BLIND_SPOTS_PATH}
+        lang={isImportKeyTranslated("import.blindspots.entry.link") ? undefined : "en"}
+        className="inline-flex min-h-11 items-center underline"
+      >
         {t("import.blindspots.entry.link")}
       </Link>
     </p>

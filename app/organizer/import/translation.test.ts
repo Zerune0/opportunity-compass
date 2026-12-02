@@ -17,9 +17,9 @@ const LANGUAGE_NEUTRAL = new Set(['import.band.zero', 'import.band.range', 'impo
 describe('Organizer import translation contract', () => {
   it('every C1 + C2 + banding key is in the dictionaries with its current English; only the blind-spot report (C3) keys still fall back to English', () => {
     const blindSpots = ALL_KEYS.filter(key => key.startsWith('import.blindspots.'));
-    expect(ALL_KEYS.length - blindSpots.length).toBe(450);
+    expect(ALL_KEYS.length - blindSpots.length).toBe(454);
     expect(PENDING).toEqual(blindSpots);
-    expect(TRANSLATED).toHaveLength(450);
+    expect(TRANSLATED).toHaveLength(454);
   });
 
   for (const locale of LOCALES) {

@@ -482,6 +482,11 @@ body::before {
   .journal-page .rpg-card, .journal-page .rpg-head {
     margin-block: 10pt; padding: 10pt; break-inside: avoid-page;
   }
+  .journal-page .rpg-facts > div {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #777;
+  }
   .journal-page .rpg-card > *, .journal-page .rpg-head > * { margin-block: 5pt; }
   .journal-page h1 { font-size: 22pt; }
   .journal-page h2 { font-size: 15pt; }
