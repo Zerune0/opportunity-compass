@@ -5,10 +5,10 @@
  * - 选择是两个链接（next/link，客户端导航），当前的那个 aria-current="page"；浏览器的「后退」回到上一个来源。
  *   换来源时回到第 1 步（链接不带 ?step=）。
  * - 正式模式不渲染这个选择（只有导入的名单）。
- * 本文件没有状态、不读浏览器，服务器组件与客户端组件都能用；文字经 <T>（客户端叶子，跟随网站语言）。
+ * 本文件没有状态、不读浏览器，服务器组件与客户端组件都能用；文字经 ../import/import-t 的 <ImportT>（客户端叶子，跟随网站语言；没有翻译的键显示英文源）。
  */
 import Link from "next/link";
-import { T } from "@/components/rpg/translation";
+import { ImportT } from "../import/import-t";
 
 export type DataSource = "sample" | "imported";
 
@@ -35,7 +35,7 @@ export function SourceChoice({ source, path }: { source: DataSource; path: "/org
   return (
     <nav aria-labelledby="data-source-label" aria-describedby="data-source-hint" className="min-w-0 space-y-2 rounded border border-gray-300 p-3">
       <p id="data-source-label" className="font-medium">
-        <T id="import.source.legend" />
+        <ImportT id="import.source.legend" />
       </p>
       <ul className="flex flex-wrap gap-2">
         {options.map((o) => {
@@ -47,14 +47,14 @@ export function SourceChoice({ source, path }: { source: DataSource; path: "/org
                 aria-current={current ? "page" : undefined}
                 className={`${LINK_CLASS} ${current ? "border-2 border-[color:var(--color-ink)] font-bold" : "border-gray-400 underline"}`}
               >
-                <T id={o.label} />
+                <ImportT id={o.label} />
               </Link>
             </li>
           );
         })}
       </ul>
       <p id="data-source-hint" className="text-sm text-gray-700">
-        <T id="import.source.hint" />
+        <ImportT id="import.source.hint" />
       </p>
     </nav>
   );
