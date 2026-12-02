@@ -1,4 +1,5 @@
 import type { BarrierSummary } from "@/lib/joint/barrier-report";
+import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { useImportText } from "../import/use-import-text";
 import { useSampleText } from "../use-sample-text";
 
@@ -28,7 +29,7 @@ export const CAPTION_CLASS = "pb-1 text-left font-semibold";
 export const TH_COL = "py-1 pr-3 font-medium";
 export const TH_COL_NUM = "py-1 pr-3 text-right font-medium";
 export const TH_ROW = "py-1 pr-3 text-left font-normal";
-export const TD_NUM = "py-1 pr-3 text-right tabular-nums";
+export const TD_NUM = "whitespace-nowrap py-1 pr-3 text-right tabular-nums";
 export const ROW_CLASS = "border-b border-gray-200 align-top";
 export const HEAD_ROW_CLASS = "border-b border-gray-400 text-left";
 
@@ -77,7 +78,7 @@ export function EligibilityDetailTable({ summary }: { summary: BarrierSummary })
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{lib(summary.eligibility_detail_note)}</p>
+      <MoreInfo summary={t("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(summary.eligibility_detail_note)}</p></MoreInfo>
     </div>
   );
 }
@@ -109,7 +110,7 @@ export function ParticipationTable({ title, summary }: { title: string; summary:
               <th scope="col" className={TH_COL}>
                 {importT("import.barriers.participation.col_format")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("organizer.barriers.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -142,11 +143,13 @@ export function ParticipationTable({ title, summary }: { title: string; summary:
           </tbody>
         </table>
       </ScrollTable>
-      <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
-        <li>{lib(p.note)} {importT("import.barriers.participation.dash")}</li>
-        <li>{lib(p.transport_note)}</li>
-        <li>{lib(p.internet_note)}</li>
-      </ul>
+      <MoreInfo summary={t("organizer.barriers.how_to_read")} className="text-sm text-gray-700">
+        <ul className="list-disc space-y-1 pl-5">
+          <li>{lib(p.note)} {importT("import.barriers.participation.dash")}</li>
+          <li>{lib(p.transport_note)}</li>
+          <li>{lib(p.internet_note)}</li>
+        </ul>
+      </MoreInfo>
     </div>
   );
 }
@@ -174,7 +177,7 @@ function DemandTable({
             <th scope="col" className={TH_COL}>
               {firstColumn}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("organizer.barriers.pairs")}
             </th>
             <th scope="col" className={TH_COL_NUM}>
@@ -194,21 +197,26 @@ function DemandTable({
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{lib(note)}</p>
+      <MoreInfo summary={t("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(note)}</p></MoreInfo>
     </div>
   );
 }
 
 /** 障碍以外、措施去不掉的要求：组队与材料。 */
 export function OtherDemands({ summary }: { summary: BarrierSummary }) {
-  const { lib } = useSampleText();
+  const { t, lib } = useSampleText();
   const importT = useImportText();
   const d = summary.other_demands;
   return (
     <div className="space-y-3">
       <div>
-        <h3 className="font-semibold">{importT("import.barriers.other.heading")}</h3>
-        <p className="text-sm text-gray-700">{lib(d.note)}</p>
+        <h3 className="font-semibold">
+          {importT("import.barriers.other.heading")}
+        </h3>
+        <p className="text-sm text-gray-700">
+          {t("organizer.barriers.other_short")}
+          <InfoTip label={t("organizer.barriers.tip.other")}>{lib(d.note)}</InfoTip>
+        </p>
       </div>
       <DemandTable
         caption={importT("import.barriers.team.caption")}

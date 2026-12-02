@@ -133,9 +133,9 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <div><dt>{t("Hours per week")}</dt><dd>{profile.hours_per_week_available ?? t("Unknown")}</dd></div>
           <div><dt>{t("Budget (USD)")}</dt><dd>{profile.budget_usd ?? t("Unknown")}</dd></div>
           <div><dt>{t("Transport")}</dt><dd>{profile.transport?.level ? uiLabel(profile.transport.level) : t("Unknown")}</dd></div>
-          <div><dt>{t("Devices")}</dt><dd>{profile.devices ? (profile.devices.length ? joinLabels(profile.devices.map((device) => uiLabel(device.replaceAll("_", " "))), t) : uiLabel("none reported")) : t("Unknown")}</dd></div>
-          <div><dt>{t("Skills")}</dt><dd>{profile.skills ? joinLabels(profile.skills.map((skill) => skillWithLevel(skill, t, uiLabel)), t) : t("Unknown")}</dd></div>
-          <div><dt>{t("Interests")}</dt><dd>{profile.interests ? joinLabels(profile.interests.map((interest) => fieldLabel(interest, t)), t) : t("Unknown")}</dd></div>
+          <div className="rpg-facts__full"><dt>{t("Devices")}</dt><dd>{profile.devices ? (profile.devices.length ? joinLabels(profile.devices.map((device) => uiLabel(device.replaceAll("_", " "))), t) : uiLabel("none reported")) : t("Unknown")}</dd></div>
+          <div className="rpg-facts__full"><dt>{t("Skills")}</dt><dd>{profile.skills ? joinLabels(profile.skills.map((skill) => skillWithLevel(skill, t, uiLabel)), t) : t("Unknown")}</dd></div>
+          <div className="rpg-facts__full"><dt>{t("Interests")}</dt><dd>{profile.interests ? joinLabels(profile.interests.map((interest) => fieldLabel(interest, t)), t) : t("Unknown")}</dd></div>
         </dl>
       </QuestCard>}
       {profile !== undefined && <details className="profile-editor-disclosure" key={profile?.id ?? "new-profile"} open={profile ? undefined : true}>

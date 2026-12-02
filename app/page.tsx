@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/rpg/InfoTip";
 import { isDemoMode } from "@/lib/data";
 import { T } from "@/components/rpg/translation";
 import type { MessageKey } from "@/messages/catalog";
@@ -46,7 +47,7 @@ export default function Home() {
 
       <section className="home-footer-note rpg-stack" aria-labelledby="boundaries-title">
         <h2 id="boundaries-title"><T id="home.boundaries.title" /></h2>
-        <p><T id="home.boundaries.body" /></p>
+        <p><T id="home.boundaries.short" /><InfoTip labelId="home.boundaries.tip"><T id="home.boundaries.body" /></InfoTip></p>
         <div className="rpg-row"><Link href="/passport"><T id="Skill Passport" /></Link><Link href="/journal"><T id="Quest Journal" /></Link><Link href="/organizer"><T id={organizerLabel} /></Link>{showConnect && <Link href="/connect"><T id="home.links.connectDemo" /></Link>}<Link href="/data"><T id="home.links.exportData" /></Link></div>
       </section>
     </div>

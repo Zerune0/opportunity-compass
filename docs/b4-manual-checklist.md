@@ -21,7 +21,7 @@ Follow-up: the Passport Reviewed status explanation was moved outside its parent
 
 ## Keyboard regression check — 2026-12-01
 
-The production-build Chromium test in `e2e/keyboard-navigation.spec.ts` passed. With keyboard keys it loads the sample map, moves from the start node to the first preparation step, opens that step's details and confirms focus reaches its summary, opens Quest Details, and switches to the Fit & gaps tab with ArrowRight. It then adds the sample quest to Journal, records a submission, opens Passport and saves evidence using keyboard activation. A separate real-opportunity page check confirms the official application link can receive keyboard focus and has an HTTPS destination. The test moves focus directly to named controls, so the full Tab order, visible focus, traps and screen-reader behavior still need a hands-on pass.
+The production-build Chromium test in `e2e/keyboard-navigation.spec.ts` passed. With keyboard keys it loads the sample map, moves from the start node to the first preparation step, opens that step's details and confirms focus reaches its summary, opens Quest Details, and switches to the Fit & gaps tab with ArrowRight. It then adds the sample quest to Journal, opens the application status line's Record disclosure and records a submission, opens Passport and saves evidence using keyboard activation. A separate real-opportunity page check confirms the official application link can receive keyboard focus and has an HTTPS destination. The test moves focus directly to named controls, so the full Tab order, visible focus, traps and screen-reader behavior still need a hands-on pass.
 
 ## Reduced-motion browser check — 2026-12-01
 
@@ -29,4 +29,4 @@ With Chromium's `prefers-reduced-motion: reduce` emulation, the same production-
 
 ## Two-quest print layout check — 2026-12-01
 
-The production-build Chromium test in `e2e/journal-print.spec.ts` added two quests for the sample student, switched Journal to print media at a 794 CSS-pixel page width, and confirmed that both opportunity titles, the cross-quest plan and the weekly-load table remain present. The page, both tables and their cells had no horizontal overflow. This is a layout regression check; a human print-preview review for legibility and page breaks remains pending.
+The production-build Chromium test in `e2e/journal-print.spec.ts` added two quests for the sample student, opened the Plan across quests tab, switched Journal to print media at a 794 CSS-pixel page width, and confirmed that both opportunity titles, the cross-quest plan and the weekly-load table remain present. The page, both tables and their cells had no horizontal overflow. This is a layout regression check; a human print-preview review for legibility and page breaks remains pending.

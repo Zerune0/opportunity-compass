@@ -8,7 +8,7 @@ Status: implementation, production build, desktop offline browser checks, and Li
 | Main pages open in airplane mode after an online visit | Phone, airplane mode | Pending | Visit Home, Quest Board, a saved opportunity detail, Map, Passport and Journal once; then enable airplane mode and open each again. |
 | Previously viewed opportunity detail is available offline | Phone, airplane mode | Pending | Confirm the cached public catalog page opens and stale content is identified as offline. |
 | Student data is not in Cache Storage or server responses | Browser storage inspection | Partial | Automated profile, Journal-note and route-snapshot checks passed; inspect authenticated responses before sign-off. |
-| PWA installability checks | Lighthouse 11.7.1, desktop headless Chromium | Passed | Local production build scored 100/100 on the PWA category. See [audit JSON](b2-lighthouse-pwa-2026-12-01.json). Real-phone installation remains a separate pending check. |
+| PWA installability checks | Lighthouse 11.7.1 (mobile emulation, headless Chrome on desktop) | Passed | Local production build scored 100/100 on the PWA category. See [audit JSON](b2-lighthouse-pwa-2026-12-01.json). Real-phone installation remains a separate pending check. |
 
 ## Desktop browser check — 2026-12-01
 
@@ -22,4 +22,4 @@ Privacy follow-up: a production-build Chromium test put distinct synthetic marke
 
 ## Lighthouse PWA audit — 2026-12-01
 
-Lighthouse 11.7.1 audited the local production build at `http://localhost:3010/` in headless Chromium. The first audit scored 75/100: the manifest and service worker met installability requirements, but the page did not set a theme color and the manifest did not identify a maskable icon. After adding the viewport theme color and marking the existing 512 px icon as maskable, the same audit scored 100/100. The [final JSON report](b2-lighthouse-pwa-2026-12-01.json) records all nine PWA audits. Lighthouse 13 does not output a PWA category, so the pinned 11.7.1 audit is used for this task-book check. This desktop audit does not establish iPhone or Android home-screen behavior.
+Lighthouse 11.7.1 audited the local production build at `http://localhost:3010/` in headless Chrome with mobile emulation (412 × 823). The first audit scored 75/100: the manifest and service worker met installability requirements, but the page did not set a theme color and the manifest did not identify a maskable icon. After adding the viewport theme color and marking the existing 512 px icon as maskable, the same audit scored 100/100. The [final JSON report](b2-lighthouse-pwa-2026-12-01.json) records the PWA audits: six automated audits pass; three manual audits are not scored. Lighthouse removed the PWA category in version 12, so this score comes from the retired category in the pinned 11.7.1 release. This emulated audit does not establish iPhone or Android home-screen behavior.

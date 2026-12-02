@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/rpg/InfoTip";
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { archivedCatalog } from "../catalog-lifecycle";
@@ -14,7 +15,7 @@ export default function OpportunityArchive() {
     return <div lang={locale} className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         <p><Link href="/quests">{t("quests.backToBoard")}</Link></p>
         <h1>{t("quests.archive.title")}</h1>
-        <p>{t("quests.archive.intro")}</p>
+        <p>{t("quests.archive.short")}<InfoTip label={t("quests.archive.tip")}>{t("quests.archive.intro")}</InfoTip></p>
         <p role="status">{t(archived.length === 1 ? "quests.archive.count.one" : "quests.archive.count.other", { count: archived.length, date: context.today })}</p>
         {!archived.length && <p>{t("quests.archive.none")}</p>}
         <ul className="rpg-route-grid" style={{ padding: 0, listStyle: "none", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 19rem), 1fr))" }}>

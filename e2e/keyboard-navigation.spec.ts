@@ -41,6 +41,10 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await openJournal.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/journal$/);
+  // Each status line keeps its buttons behind a "Record" disclosure; open the application one with the keyboard first.
+  const recordApplication = page.locator("summary").filter({ hasText: "Your application" }).first();
+  await recordApplication.focus();
+  await page.keyboard.press("Enter");
   const submitted = page.getByRole("button", { name: "Record: I submitted" });
   await submitted.focus();
   await page.keyboard.press("Enter");

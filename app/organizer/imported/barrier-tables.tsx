@@ -12,6 +12,7 @@
  *   呈现层翻译）显示，认不出的句子（例如导入名单特有的说法）原样显示并标 lang="en"（已去掉「Sample data」两句）。
  * 由客户端组件 ./barriers-imported 渲染（本文件不加 use client）；测试直接用 renderToStaticMarkup 渲染。
  */
+import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import { useId } from "react";
 import { NOT_REMOVABLE_REASONS, NOT_REMOVABLE_REASON_TEXT } from "@/lib/joint/barrier-report";
@@ -82,7 +83,7 @@ function Num({ cell }: { cell: CountBand }) {
 
 function EligibilityTable({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
-  const { lib, libString } = useSampleText();
+  const { lib, libString, t: ot } = useSampleText();
   return (
     <div className="space-y-1">
       <ScrollRegion label={t("import.barriers.eligibility.region")}>
@@ -93,7 +94,7 @@ function EligibilityTable({ summary }: { summary: ProtectedBarrierSummary }) {
               <th scope="col" className={TH_COL}>
                 {t("import.barriers.eligibility.col_status")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("import.report.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -105,7 +106,7 @@ function EligibilityTable({ summary }: { summary: ProtectedBarrierSummary }) {
               <th scope="col" className={TH_COL_NUM}>
                 {t("import.barriers.eligibility.col_cannot")}
               </th>
-              <th scope="col" className={TH_COL}>
+              <th scope="col" className={`${TH_COL} whitespace-nowrap`}>
                 {t("import.barriers.eligibility.col_why")}
               </th>
             </tr>
@@ -131,14 +132,14 @@ function EligibilityTable({ summary }: { summary: ProtectedBarrierSummary }) {
           </tbody>
         </table>
       </ScrollRegion>
-      <p className="text-sm text-gray-700">{lib(summary.eligibility_note)}</p>
+      <MoreInfo summary={ot("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(summary.eligibility_note)}</p></MoreInfo>
     </div>
   );
 }
 
 function EligibilityDetailTable({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
-  const { lib } = useSampleText();
+  const { lib, t: ot } = useSampleText();
   return (
     <div className="space-y-1">
       <table className="w-full border-collapse text-sm">
@@ -168,14 +169,14 @@ function EligibilityDetailTable({ summary }: { summary: ProtectedBarrierSummary 
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{lib(summary.eligibility_detail_note)}</p>
+      <MoreInfo summary={ot("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(summary.eligibility_detail_note)}</p></MoreInfo>
     </div>
   );
 }
 
 function BarrierTable({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
-  const { lib } = useSampleText();
+  const { lib, t: ot } = useSampleText();
   return (
     <div className="space-y-1">
       <ScrollRegion label={t("import.barriers.barrier.region")}>
@@ -212,7 +213,10 @@ function BarrierTable({ summary }: { summary: ProtectedBarrierSummary }) {
           </tbody>
         </table>
       </ScrollRegion>
-      <p className="text-sm font-medium text-amber-950">{lib(summary.upper_bound_note)}</p>
+      <p className="text-sm font-medium text-amber-950">
+        {ot("organizer.barriers.upper_bound_short")}
+        <InfoTip label={ot("organizer.barriers.tip.upper_bound")}>{lib(summary.upper_bound_note)}</InfoTip>
+      </p>
     </div>
   );
 }
@@ -276,7 +280,7 @@ function OptionalNum({ cell }: { cell: CountBand | undefined }) {
 
 function ParticipationTable({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
-  const { lib } = useSampleText();
+  const { lib, t: ot } = useSampleText();
   const p = summary.participation;
   return (
     <div className="space-y-1">
@@ -288,7 +292,7 @@ function ParticipationTable({ summary }: { summary: ProtectedBarrierSummary }) {
               <th scope="col" className={TH_COL}>
                 {t("import.barriers.participation.col_format")}
               </th>
-              <th scope="col" className={TH_COL_NUM}>
+              <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
                 {t("import.report.pairs")}
               </th>
               <th scope="col" className={TH_COL_NUM}>
@@ -321,12 +325,14 @@ function ParticipationTable({ summary }: { summary: ProtectedBarrierSummary }) {
           </tbody>
         </table>
       </ScrollRegion>
-      <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
-        <li>{lib(p.note)}</li>
-        <li>{t("import.barriers.participation.dash")}</li>
-        <li>{lib(p.transport_note)}</li>
-        <li>{lib(p.internet_note)}</li>
-      </ul>
+      <MoreInfo summary={ot("organizer.barriers.how_to_read")} className="text-sm text-gray-700">
+        <ul className="list-disc space-y-1 pl-5">
+          <li>{lib(p.note)}</li>
+          <li>{t("import.barriers.participation.dash")}</li>
+          <li>{lib(p.transport_note)}</li>
+          <li>{lib(p.internet_note)}</li>
+        </ul>
+      </MoreInfo>
     </div>
   );
 }
@@ -343,7 +349,7 @@ function DemandTable({
   note: string;
 }) {
   const t = useImportText();
-  const { lib } = useSampleText();
+  const { lib, t: ot } = useSampleText();
   return (
     <div className="space-y-1">
       <table className="w-full border-collapse text-sm">
@@ -353,7 +359,7 @@ function DemandTable({
             <th scope="col" className={TH_COL}>
               {firstColumn}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("import.report.pairs")}
             </th>
             <th scope="col" className={TH_COL_NUM}>
@@ -373,20 +379,23 @@ function DemandTable({
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{lib(note)}</p>
+      <MoreInfo summary={ot("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(note)}</p></MoreInfo>
     </div>
   );
 }
 
 function OtherDemands({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
-  const { lib } = useSampleText();
+  const { lib, t: ot } = useSampleText();
   const d = summary.other_demands;
   return (
     <div className="space-y-3">
       <div>
         <h3 className="font-semibold">{t("import.barriers.other.heading")}</h3>
-        <p className="text-sm text-gray-700">{lib(d.note)}</p>
+        <p className="text-sm text-gray-700">
+          {ot("organizer.barriers.other_short")}
+          <InfoTip label={ot("organizer.barriers.tip.other")}>{lib(d.note)}</InfoTip>
+        </p>
       </div>
       <DemandTable
         caption={t("import.barriers.team.caption")}
@@ -424,7 +433,7 @@ function SummaryTable({ summary }: { summary: ProtectedBarrierSummary }) {
           <th scope="col" className={TH_COL}>
             {t("import.barriers.summary.col_count")}
           </th>
-          <th scope="col" className={TH_COL_NUM}>
+          <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
             {t("import.report.pairs")}
           </th>
         </tr>
@@ -446,7 +455,7 @@ function SummaryTable({ summary }: { summary: ProtectedBarrierSummary }) {
 /** 缺失信息：总是列出（形状固定）。 */
 function MissingInfoTable({ summary }: { summary: ProtectedBarrierSummary }) {
   const t = useImportText();
-  const { lib } = useSampleText();
+  const { lib, t: ot } = useSampleText();
   const m = summary.summary;
   return (
     <div className="space-y-1">
@@ -457,7 +466,7 @@ function MissingInfoTable({ summary }: { summary: ProtectedBarrierSummary }) {
             <th scope="col" className={TH_COL}>
               {t("import.barriers.missing.col")}
             </th>
-            <th scope="col" className={TH_COL_NUM}>
+            <th scope="col" className={`${TH_COL_NUM} whitespace-nowrap`}>
               {t("import.report.pairs")}
             </th>
           </tr>
@@ -473,7 +482,7 @@ function MissingInfoTable({ summary }: { summary: ProtectedBarrierSummary }) {
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{lib(m.reachability_unknown_note)}</p>
+      <MoreInfo summary={ot("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(m.reachability_unknown_note)}</p></MoreInfo>
     </div>
   );
 }

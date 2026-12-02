@@ -51,6 +51,7 @@ import {
 } from "./present";
 import { useImportText } from "./use-import-text";
 import { useTranslation } from "@/components/rpg/translation";
+import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 
 /** 结果区的状态（这一次打开页面之后选的文件的结果）。 */
 export type ImportOutcome =
@@ -160,6 +161,7 @@ function TemplateDownloads() {
 /** 每列填什么：规则 + 每列一张卡片（定义列表，不用表格，窄屏也不会出现一格很长、旁边一格很短的行）。 */
 function ColumnGuide() {
   const t = useImportText();
+  const { t: ot } = useTranslation();
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="space-y-3">
@@ -168,6 +170,7 @@ function ColumnGuide() {
       </h2>
       <p className="text-sm">{t("import.page.columns.intro")}</p>
       <p className="font-semibold">{t("import.page.columns.rule.empty")}</p>
+      <MoreInfo summary={ot("organizer.import.column_reference")}>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {columnRules().map((line) => (
           <li key={line.key}>{renderLine(t, line)}</li>
@@ -187,6 +190,7 @@ function ColumnGuide() {
           </div>
         ))}
       </dl>
+      </MoreInfo>
     </section>
   );
 }
@@ -210,6 +214,7 @@ interface Shown {
 /** 选文件 → 检查 → 结果区。 */
 function RosterImporter() {
   const t = useImportText();
+  const { t: ot } = useTranslation();
   const headingId = useId();
   const inputId = useId();
   const hintId = useId();
@@ -312,8 +317,11 @@ function RosterImporter() {
           <p id={hintId} className="text-sm text-gray-700">
             {renderLine(t, fileHintLine())}
           </p>
-          <p id={againId} className="text-sm text-gray-700">
-            {t("import.page.file.hint_again")}
+          <p className="text-sm text-gray-700">
+            {ot("organizer.import.file_again_short")}
+            <InfoTip label={ot("organizer.import.tip.file_again")}>
+              <span id={againId}>{t("import.page.file.hint_again")}</span>
+            </InfoTip>
           </p>
           <input
             ref={fileInput}

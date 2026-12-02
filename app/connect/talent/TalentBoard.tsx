@@ -35,6 +35,7 @@
  * 三条状态消息（role="status"）始终渲染，不随条件区块卸载；操作后焦点移到对应的状态消息。
  * 没有真实发布者，没有任何联系发生。
  */
+import { InfoTip } from "@/components/rpg/InfoTip";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -479,8 +480,13 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
           </div>
           <p className="font-semibold">{t("connect.talent.off_by_default")}</p>
           <p className="text-sm text-gray-700">
-            {t("connect.talent.never_taken")}{" "}
-            {/* 与 lib/connect/protection.ts 的 exactlyAsWrittenWarning 同一规则：还没读到数据时用范围更大的那一句。 */}
+            {t("connect.talent.privacy_short")}
+            <InfoTip label={t("connect.talent.privacy_tip")}>
+              {t("connect.talent.never_taken")}
+            </InfoTip>
+          </p>
+          {/* 公开前的安全提醒必须一直看得见（不收进 InfoTip）。与 lib/connect/protection.ts 的 exactlyAsWrittenWarning 同一规则：还没读到数据时用范围更大的那一句。 */}
+          <p className="text-sm font-medium">
             {t(protection !== null && !isUnprotected(protection) ? "connect.talent.as_written_strict" : "connect.talent.as_written")}
           </p>
 

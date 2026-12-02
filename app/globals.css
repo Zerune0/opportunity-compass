@@ -585,3 +585,70 @@ body::before { opacity: .16; }
 @media (prefers-reduced-motion: reduce) { .rpg-map-node rect { transition: none !important; animation: none !important; } }
 .offline-banner { margin: 0; }
 .rpg-route-svg { display: block; }
+
+/* InfoTip (components/rpg/InfoTip.tsx): a small circled "i" button; its panel opens below it on click / tap / Enter /
+   Space and is printed in full. MoreInfo: a native disclosure for longer explanations. Unlayered so Tailwind
+   utilities on organizer pages do not restyle it. */
+.info-tip { position: relative; display: inline-block; vertical-align: middle; margin-inline-start: 0.25em; line-height: 1; white-space: normal; }
+.info-tip__button {
+  display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; min-width: 24px; min-height: 24px; padding: 0;
+  border: 2px solid currentColor; border-radius: 999px; background: transparent; color: var(--color-accent);
+  font: italic 700 0.85rem/1 Georgia, "Times New Roman", serif; cursor: pointer;
+}
+.info-tip__button:hover { background: var(--color-paper-3); }
+.info-tip__button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.info-tip__button[aria-expanded="true"] { background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-accent); }
+.info-tip__panel {
+  position: absolute; z-index: 40; top: calc(100% + 0.35rem); left: 0; display: block;
+  width: max-content; max-width: min(22rem, calc(100vw - 1rem));
+  padding: 0.6rem 0.75rem; text-align: start; font-size: 0.875rem; font-weight: 400; font-style: normal; line-height: 1.5;
+  text-transform: none; letter-spacing: normal; white-space: normal; overflow-wrap: break-word;
+  color: var(--color-ink); background: var(--color-paper-2); border: 2px solid var(--color-accent-2); border-radius: 6px;
+  box-shadow: 4px 4px 0 var(--color-accent-2);
+}
+.info-tip__panel[data-open="false"] { display: none; }
+.info-tip__panel > * + * { display: block; margin-top: 0.4rem; }
+.more-info { font-size: 0.925rem; }
+.more-info > summary { cursor: pointer; font-weight: 700; color: var(--color-accent); width: fit-content; }
+.more-info > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.more-info__body { display: grid; gap: 0.5rem; padding-block: 0.4rem 0.2rem; line-height: 1.55; }
+.more-info__body p { margin: 0; }
+@media print {
+  .info-tip__button { display: none; }
+  .info-tip__panel, .info-tip__panel[data-open="false"] { display: inline; position: static; padding: 0; border: 0; box-shadow: none; max-width: none; width: auto; font-size: inherit; }
+  .info-tip__panel::before { content: " ("; }
+  .info-tip__panel::after { content: ")"; }
+  .more-info::details-content { content-visibility: visible; display: block; }
+}
+.rpg-facts > .rpg-facts__full { grid-column: 1 / -1; }
+.quest-heading-tip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
+/* Map Classic step table: value columns get room so tags and "View source" links do not break into narrow stacks. */
+@media (min-width: 55.01rem) {
+  .map-step-table td { min-width: 10rem; }
+  .map-step-table td .rpg-tag, .map-step-table td .rpg-link-button { white-space: nowrap; }
+}
+/* Quest details tabs on phones: one row that scrolls sideways instead of wrapping into a block of tabs. */
+@media (max-width: 40rem) {
+  .quest-tabs__list { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  .quest-tabs__list [role="tab"] { flex: none; white-space: nowrap; }
+}
+/* Tab strips (quest details, Journal, Map routes): one row; a strip wider than the page scrolls sideways. */
+.quest-tabs__list { position: relative; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.quest-tabs__list [role="tab"] { flex: none; white-space: nowrap; }
+/* The Adventure / Classic toggle in the top bar stays on one line. */
+@media (min-width: 56rem) {
+  .shell-view { flex: none; }
+  .shell-view .rpg-row { flex-wrap: nowrap; }
+  .shell-view .rpg-button { white-space: nowrap; overflow-wrap: normal; }
+  .shell-view > p { max-width: 24rem; }
+}
+/* Map header on phones: the official application stays a button; the other two become text links. */
+@media (max-width: 40rem) {
+  .map-head-actions .rpg-button--secondary { min-height: var(--control); padding: 0; border: 0; background: none; box-shadow: none; translate: none; color: var(--color-accent); text-decoration: underline; text-underline-offset: 0.2em; }
+  .map-head-actions .rpg-button--primary { width: 100%; }
+}
+.quest-tabs { grid-template-columns: minmax(0, 1fr); }
+.quest-tabs > * { min-width: 0; }
+/* The circled button must not make its line taller than the text around it. */
+.info-tip { margin-block: -0.3em; }
+.quest-tabs__list [role="tab"]:focus-visible { outline-offset: -3px; }

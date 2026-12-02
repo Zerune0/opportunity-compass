@@ -8,6 +8,7 @@ import { T, useTranslation } from "@/components/rpg/translation";
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
+import { InfoTip } from "@/components/rpg/InfoTip";
 import { SourceText } from "@/components/rpg/SourceText";
 import { useViewPreference } from "@/components/rpg/view-preference";
 import { alternativeQuestHref } from "./alternative-links";
@@ -168,7 +169,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
         <p>{plan?.status === "blocked"
           ? t("Your profile does not meet the listed eligibility requirements. Check the official source for the requirements and future rounds.")
           : t("Quests help you prepare. You can apply directly at any time.")}</p>
-        <div className="rpg-row">
+        <div className="rpg-row map-head-actions">
           {!opportunity.is_sample && <a className="rpg-button rpg-button--primary" href={opportunity.official_url}>{plan?.status === "blocked" ? t("View official requirements and application") : t("Go directly to the official application")}</a>}
           <a className="rpg-button rpg-button--secondary" href={passport}>{t("Open Skill Passport")}</a>
           <Link className="rpg-button rpg-button--secondary" href={`/quests/${encodeURIComponent(opportunity.id)}`}>{t("Details and Quest Journal")}</Link>
@@ -192,7 +193,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       )}
       {plan?.status === "routes" && (
         <section className="rpg-stack rpg-stack--loose" aria-label={t("Preparation routes")}>
-          {plan.warnings.map((warning, index) => <p key={index} className="rpg-muted">{translateEngineText(locale, warning)}</p>)}
+          {plan.warnings.map((warning, index) => <p key={index} className="rpg-muted"><PlanWarning warning={warning} /></p>)}
           {/* Adventure / Classic is switched only by the site navigation toggle (one toggle per page). */}
           {classic ? (
             <table className="rpg-classic-table">
@@ -355,7 +356,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   ["Dependency", item.dependencies],
                 ];
                 return <>
-                  {classic ? <table className="rpg-classic-table">
+                  {classic ? <table className="rpg-classic-table map-step-table">
                     <caption>{t("Preparation checklist")}</caption>
                     <thead><tr><th scope="col">{t("Step")}</th>{["Why this step", "Time and cost", "Evidence you can record", "Official requirement?", "Dependency"].map((label) => <th key={label} scope="col">{ui(label)}</th>)}</tr></thead>
                     <tbody>{steps.map((item) => <tr key={item.step.id} id={`route-step-${item.step.id}`} tabIndex={-1}>
@@ -473,4 +474,21 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       )}
     </div>
   );
+}
+
+/**
+ * A route-level warning. The long "Eligibility not confirmed yet: "A", "B", … Confirm …" sentence is shortened to its
+ * first requirement and a count; the full sentence is behind an info button. Other warnings are shown as they are.
+ */
+function PlanWarning({ warning }: { warning: string }) {
+  const { t, locale } = useTranslation();
+  const full = translateEngineText(locale, warning);
+  if (!warning.startsWith("Eligibility not confirmed yet: ")) return <>{full}</>;
+  const labels = [...warning.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  if (labels.length === 0) return <>{full}</>;
+  return <>
+    {t("map.warning.eligUnknown")} <span lang="en">{labels[0]}</span>
+    {labels.length > 1 && <> {t("quests.reachSection.andMore", { count: labels.length - 1 })}</>}
+    <InfoTip label={t("map.warning.eligUnknownTip")}>{full}</InfoTip>
+  </>;
 }

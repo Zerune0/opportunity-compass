@@ -10,6 +10,8 @@ test("two-quest Journal plan retains both titles and fits print width", async ({
     await expect(page.getByText("In your Quest Journal")).toBeVisible();
   }
   await page.goto("/journal");
+  // The Journal is split into tabs; the cross-quest plan lives on the "Plan across quests" tab.
+  await page.getByRole("tab", { name: "Plan across quests" }).click();
   await expect(page.getByRole("heading", { name: "Plan across my quests" })).toBeVisible();
 
   await page.emulateMedia({ media: "print" });

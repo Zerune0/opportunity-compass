@@ -34,17 +34,25 @@ export type QuestTableProps = {
  * Column names are also the data-label of each cell (shown as the line label when rows stack on narrow screens).
  */
 export function QuestTable({ items, explanations, hasProfile, saved, loaded, today, onToggleSaved }: QuestTableProps) {
-    const { t, dataLang } = useQuestT();
+    const { t: fullT, dataLang } = useQuestT();
     if (!items.length) return null;
+    // Cells say only "Unknown"; the caption says once that unknown items are to be confirmed with the organizer.
+    const SHORT: Partial<Record<MessageKey, MessageKey>> = {
+        "quests.unknownConfirm": "quests.unknown",
+        "quests.format.unknownConfirm": "quests.table.formatUnknown",
+        "quests.hours.unknown": "quests.unknown",
+        "quests.duration.unknown": "quests.unknown",
+    };
+    const t: Translate = (key, values) => fullT(SHORT[key] ?? key, values);
     const col = {
-        type: t("quests.board.type"), place: t("quests.label.formatLocation"), deadline: t("quests.label.deadline"), fee: t("quests.table.fee"),
-        hours: t("quests.label.weeklyHours"), source: t("quests.label.source"), eligibility: t("quests.table.eligibility"),
+        place: t("quests.label.formatLocation"), deadline: t("quests.label.deadline"), fee: t("quests.table.fee"),
+        hours: t("quests.table.time"), source: t("quests.label.source"), eligibility: t("quests.table.eligibility"),
         reachability: t("quests.table.reachability"), saved: t("quests.table.saved"),
     };
     return <table className="rpg-classic-table">
-        <caption>{t("quests.table.caption")}</caption>
+        <caption>{t("quests.table.caption")}<span className="rpg-small rpg-muted quest-table__unknown-note">{t("quests.table.unknownNote")}</span></caption>
         <thead><tr>
-            <th scope="col" className="rpg-classic-table__first">{t("quests.table.opportunity")}</th><th scope="col">{col.type}</th><th scope="col">{col.place}</th><th scope="col">{col.deadline}</th>
+            <th scope="col" className="rpg-classic-table__first">{t("quests.table.opportunity")}</th><th scope="col">{col.place}</th><th scope="col">{col.deadline}</th>
             <th scope="col">{col.fee}</th><th scope="col">{col.hours}</th><th scope="col">{col.source}</th>
             {hasProfile && <><th scope="col">{col.eligibility}</th><th scope="col">{col.reachability}</th></>}
             <th scope="col">{col.saved}</th>
@@ -57,14 +65,13 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
             return <tr key={o.id} data-board-index={index}>
                 <th scope="row">
                     <Link href={`/quests/${encodeURIComponent(o.id)}`} lang={dataLang}>{o.title}</Link>
-                    <p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p>
+                    <p className="rpg-small rpg-muted"><span lang={dataLang}>{o.organizer}</span> · {categoryText(o.category, t)}</p>
                     {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
                 </th>
-                <td data-label={col.type}>{categoryText(o.category, t)}</td>
                 <td data-label={col.place}>{formatAndLocationText(o, t)}</td>
-                <td data-label={col.deadline}>{deadlineText(o, t)} <ClosingSoonTag deadline={o.deadline} today={today} /></td>
+                <td data-label={col.deadline} className="quest-table__deadline">{deadlineText(o, t)}<ClosingSoonTag deadline={o.deadline} today={today} /></td>
                 <td data-label={col.fee}>{feeText(o, t)}</td>
-                <td data-label={col.hours}>{hoursText(o, t)}; {durationText(o, t)}</td>
+                <td data-label={col.hours}>{o.time_commitment.hours_per_week == null && o.time_commitment.total_weeks == null ? t("quests.unknown") : <>{hoursText(o, t)}<br />{durationText(o, t)}</>}</td>
                 <td data-label={col.source}>
                     {/* Only the official link here; who verified it and when are on the details page and the cards.
                         A stale verification still shows its warning, since it changes whether to trust the row. */}

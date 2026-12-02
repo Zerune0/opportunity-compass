@@ -34,7 +34,8 @@ test("zh: sample What-if steps 1–3 are in Chinese, keep the sample / simulated
   await openIn(page, "zh", "/organizer");
   await expect(page.getByRole("heading", { level: 1, name: "主办方假设分析" })).toBeVisible();
   await expect(page.getByText("模拟结果，不代表真实影响。")).toBeVisible();
-  await expect(page.getByText(/可达不等于录取/).first()).toBeVisible();
+  // The one-line bottom line is visible; the full definition is in the InfoTip panel (closed).
+  await expect(page.getByRole("note").filter({ hasText: "可达不等于录取。" }).first()).toBeVisible();
   const steps = page.getByRole("navigation", { name: "假设分析步骤" });
   await expect(steps.getByRole("button", { name: "设置" })).toHaveAttribute("aria-current", "step");
   await expect(page.getByLabel("演示场景（示例）")).toBeVisible();

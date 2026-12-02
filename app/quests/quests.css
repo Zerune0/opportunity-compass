@@ -49,3 +49,22 @@
    narrow column. Here the label column is at most 9rem (about a third of a phone-width list) and labels wrap instead. */
 .quest-pages dl.quest-facts { grid-template-columns: minmax(5.5rem, min(9rem, 34%)) minmax(0, 1fr); column-gap: 0.75rem; }
 .quest-pages dl.quest-facts dt { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+
+/* Classic table at desktop width: values get room (no six-line cells); "Closing soon" sits under the date. */
+.quest-pages .quest-table__unknown-note { display: block; font-weight: 400; }
+.quest-pages .quest-table__deadline > :not(:first-child) { display: block; width: fit-content; margin-top: 0.25rem; }
+@media (min-width: 55.01rem) {
+  .quest-pages .rpg-classic-table td { min-width: 7.5rem; }
+  .quest-pages .rpg-classic-table td:last-child { min-width: 0; }
+  .quest-pages .rpg-classic-table td .rpg-button { white-space: nowrap; }
+}
+.quest-pages .quest-table__deadline .rpg-tag { white-space: nowrap; }
+@media (min-width: 55.01rem) { .quest-pages .rpg-classic-table td.quest-table__deadline { min-width: 11rem; } }
+/* The table uses table-layout: fixed (globals.css), so min-width on cells is ignored and columns share the width equally;
+   long opportunity titles then stack into 6+ lines next to one-word cells. Give the header columns explicit widths instead
+   (a fixed-layout table takes column widths from its first row). */
+@media (min-width: 55.01rem) {
+  .quest-pages .rpg-classic-table thead th:first-child { width: 26%; }
+  .quest-pages .rpg-classic-table thead th:nth-child(3) { width: 13%; }
+  .quest-pages .rpg-classic-table thead th:last-child { width: 8%; }
+}

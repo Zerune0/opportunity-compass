@@ -32,12 +32,14 @@ const contextFor = (opportunity: Opportunity, student: StudentProfile | null) =>
 });
 
 describe("Quest Details review follow-ups", () => {
-    it.each([[25, "$25"], [0, "Free"], [null, "Unknown, confirm with the organizer"]] as const)(
+    it.each([[25, "$25"], [0, "Free"], [null, "Unknown"]] as const)(
         "formats fee %s without converting unknown amounts", (fee, expected) => {
             const opportunity = { ...fixture, cost: { ...fixture.cost, fee_usd: fee } };
             vi.mocked(useQuestContext).mockReturnValue(contextFor(opportunity, null) as ReturnType<typeof useQuestContext>);
             const page = renderToStaticMarkup(React.createElement(QuestDetails, { id: opportunity.id }));
             expect(page).toContain("<dt>Program or application fee</dt><dd>" + expected + "</dd>");
+            // An unknown tile says only "Unknown"; one shared line under the tiles says to confirm with the organizer.
+            if (fee === null) expect(page).toContain("Unknown items: confirm them with the organizer.");
         },
     );
     it.each([null, profile])("keeps missing official requirements unconfirmed with profile %s", student => {
