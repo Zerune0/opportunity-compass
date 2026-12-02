@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bungee, Chivo, Silkscreen } from "next/font/google";
 import Link from "next/link";
 import { SiteNav } from "@/components/rpg";
@@ -12,6 +12,10 @@ export const metadata: Metadata = {
   title: "Opportunity Compass",
   description:
     "Helps students without resources or connections find real opportunities, understand eligibility and real-world barriers, and pick a growth route that works.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0c0712",
 };
 
 const bungee = Bungee({ weight: "400", subsets: ["latin"], variable: "--font-bungee", display: "swap" });
