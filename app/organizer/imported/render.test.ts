@@ -25,7 +25,7 @@ import { ImportedBarrierReport } from './barrier-tables';
 import ImportedBarriers from './barriers-imported';
 import { measureNames, noteLine } from './present';
 import { resetSettings, resolveSettings } from './settings';
-import { SourceChoice } from './source';
+import { SourceChoice } from './source-choice';
 import { READY, importRows, type RosterRow } from '@/lib/joint/testing/imported-fixtures';
 import { EVAL_DATE, fullSettings, recordOf } from './test-lines';
 import ImportedWhatIf from './what-if-imported';

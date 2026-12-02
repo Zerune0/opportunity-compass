@@ -8,7 +8,8 @@
 import type { ReactNode } from "react";
 import type { Opportunity } from "@/lib/types";
 import ImportedBarriers from "../imported/barriers-imported";
-import { SourceChoice, type DataSource } from "../imported/source";
+import type { DataSource } from "../imported/source";
+import { SourceChoice } from "../imported/source-choice";
 
 export default function BarrierShell({ source, sample, catalog }: { source: DataSource; sample: ReactNode; catalog: Opportunity[] }) {
   return (
