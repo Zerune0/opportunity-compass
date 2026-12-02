@@ -65,7 +65,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
     onChange();
   }
 
-  const titleText = opportunity ? <Link href={`/quests/${encodeURIComponent(entry.opportunity_id)}`}>{title}</Link> : title;
+  const titleText = opportunity ? <Link href={`/quests/${encodeURIComponent(entry.opportunity_id)}`} lang="en">{title}</Link> : <span lang="en">{title}</span>;
 
   const sampleNote = opportunity?.source_tier === "user_posted" ? (
     <p className="rpg-row"><StatusTag tone="warning">{ui(sampleOrigin(opportunity) === "organizer_demo" ? ORGANIZER_DEMO_TAG : CONNECT_POST_TAG)}</StatusTag></p>
@@ -75,7 +75,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
 
   const deadline = opportunity ? (
     <p> {t("Deadline:")} {opportunity.deadline ?? t("Unknown, check the official page")}
-      {opportunity.deadline_note ? ` (${opportunity.deadline_note})` : ""}
+      {opportunity.deadline_note ? <> (<span lang="en">{opportunity.deadline_note}</span>)</> : ""}
     </p>
   ) : (
     <p><StatusTag tone="warning">{t("Not in catalog")}</StatusTag> {t("This opportunity is no longer in the catalog.")}</p>

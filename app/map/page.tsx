@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { findCatalogOpportunity } from "@/lib/data";
 import { AdventureMap } from "./AdventureMap";
+import { DocumentTitle } from "@/components/rpg/site-language";
 
 type Props = { searchParams: Promise<{ opp?: string | string[] }> };
 
@@ -16,5 +17,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default async function MapPage({ searchParams }: Props) {
-  return <AdventureMap opportunity={await opportunityFor(searchParams)} />;
+  const opportunity = await opportunityFor(searchParams);
+  // With an opportunity, AdventureMap sets the tab title itself (it names the opportunity).
+  return <>{!opportunity && <DocumentTitle id="site.title.map" />}<AdventureMap opportunity={opportunity} /></>;
 }

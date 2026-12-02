@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bungee, Chivo, Silkscreen } from "next/font/google";
 import Link from "next/link";
 import { SiteNav } from "@/components/rpg";
+import { DocumentLanguage, MainNavigation } from "@/components/rpg/site-language";
 import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
 import { PwaRegister } from "./pwa-register";
@@ -35,13 +36,14 @@ export default function RootLayout({
     <html lang="en" className={`${bungee.variable} ${chivo.variable} ${silkscreen.variable}`}>
       <body className="min-h-screen antialiased">
         <PwaRegister />
+        <DocumentLanguage />
         <header className="shell-bar crt print:hidden">
-          <nav className="shell-bar__inner" aria-label="Main navigation">
-            <Link href="/" className="shell-mark">
+          <MainNavigation className="shell-bar__inner">
+            <Link href="/" className="shell-mark" lang="en">
               Opportunity Compass
             </Link>
             <SiteNav items={navItems} />
-          </nav>
+          </MainNavigation>
         </header>
         <main className="shell-main">{children}</main>
         <MonitoringStart />

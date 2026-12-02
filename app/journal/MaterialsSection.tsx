@@ -142,7 +142,7 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
               <label> {t("For which quest")} <select name="opportunity_id" required defaultValue="">
                   <option value="" disabled>{t("Choose a quest")}</option>
                   {entries.map((entry) => (
-                    <option key={entry.id} value={entry.opportunity_id}>{titleOf(entry.opportunity_id)}</option>
+                    <option key={entry.id} value={entry.opportunity_id} lang="en">{titleOf(entry.opportunity_id)}</option>
                   ))}
                 </select>
               </label>

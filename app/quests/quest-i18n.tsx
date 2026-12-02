@@ -14,13 +14,17 @@ export function useQuestT() {
 
 /**
  * An engine-written sentence (eligibility, reachability, gap and match explanations). Known fixed sentences go
- * through the shared adapters in messages/engine.ts; anything else stays exactly as written and is marked English.
+ * through the shared adapters in messages/engine.ts (quoted catalog text inside them stays English and is marked so);
+ * anything else stays exactly as written and is marked English.
  */
 export function EngineText({ text }: { text: string }) {
     const { locale } = useTranslation();
     if (locale === "en") return <>{text}</>;
     const shown = translateEngineText(locale, text);
-    return shown === text ? <span lang="en">{text}</span> : <>{shown}</>;
+    if (shown === text) return <span lang="en">{text}</span>;
+    // Quoted requirement labels, titles and official text are inserted unchanged by the adapters: mark them English.
+    return <>{shown.split(/("[^"]*")/).map((part, index) =>
+        index % 2 === 1 && text.includes(part) ? <span key={index} lang="en">{part}</span> : part)}</>;
 }
 
 /** Catalog data shown inline in translated UI: marked English outside English, unchanged markup in English. */

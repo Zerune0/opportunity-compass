@@ -61,6 +61,6 @@ for (const doc of [
     await page.evaluate((key) => window.localStorage.setItem(key, "es"), storeKey("language"));
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: doc.en })).toBeVisible();
-    await expect(page.getByText("Esta página todavía no está traducida al español.")).toBeVisible();
+    await expect(page.getByText("Este texto legal solo está disponible en inglés y en chino.", { exact: false })).toBeVisible();
   });
 }

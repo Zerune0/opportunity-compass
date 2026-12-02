@@ -2,6 +2,7 @@
 
 import type { MessageKey } from "@/messages/catalog";
 import { useTranslation } from "@/components/rpg/translation";
+import { evidenceTitle } from "@/components/rpg/profile-labels";
 
 import { useState, type FormEvent } from "react";
 import { RpgButton } from "@/components/rpg";
@@ -73,7 +74,7 @@ export function LinkStepForm({ id, item, ctx, onLinked }: Props) {
   if (groups.length === 0) return <p id={id}>{t("No opportunity with preparation steps is available yet.")}</p>;
 
   return (
-    <form lang={locale} id={id} className="rpg-stack rpg-evidence-form" onSubmit={submit} aria-label={t("Link {title} to a preparation step", { title: item.title })}>
+    <form lang={locale} id={id} className="rpg-stack rpg-evidence-form" onSubmit={submit} aria-label={t("Link {title} to a preparation step", { title: evidenceTitle(item, t) })}>
       <label>{t("Opportunity")} <select value={oppId} onChange={(event) => { setOppId(event.target.value); setPrepId(""); setError(""); }}>
           <option value="">{t("Select an opportunity")}</option>
           {groups.map((group) => <optgroup key={group.label} label={label(group.label)}>

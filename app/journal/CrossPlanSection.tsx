@@ -145,8 +145,8 @@ export function CrossPlanSection({ profile, entries, materials, findOpportunity,
             </p>
           </section>
 
-          <TextList id="journal-conflicts" title={t("Conflicts")} items={plan.conflicts} />
-          <TextList id="journal-warnings" title={t("Warnings")} items={plan.warnings} />
+          <TextList id="journal-conflicts" title={t("Conflicts")} items={plan.conflicts.map((text) => translatePlanNote(locale, text))} />
+          <TextList id="journal-warnings" title={t("Warnings")} items={plan.warnings.map((text) => translatePlanNote(locale, text))} />
           <TextList id="journal-missing" title={t("Missing info")} items={plan.missing_info.map((field) => missingInfoLabel(field, opps, locale))} />
 
           {order.length > 1 && (
@@ -156,7 +156,7 @@ export function CrossPlanSection({ profile, entries, materials, findOpportunity,
               <ol className="rpg-list">
                 {order.map((id, index) => (
                   <li key={id} className="rpg-row">
-                    <span>{index + 1}. {titleOf(id)}</span>
+                    <span>{index + 1}. <span lang="en">{titleOf(id)}</span></span>
                     <button type="button" className="rpg-button rpg-button--secondary print:hidden" disabled={index === 0}
                       onClick={() => move(index, -1)} aria-label={t("Move {title} up", { title: titleOf(id) })}> {t("Up")} </button>
                     <button type="button" className="rpg-button rpg-button--secondary print:hidden" disabled={index === order.length - 1}
