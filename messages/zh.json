@@ -2281,6 +2281,7 @@
   "organizer.ui.step3_heading": "第 3 步 · 对比与应用",
   "organizer.ui.scenario_select": "演示场景（示例）",
   "organizer.ui.scenario_reset": "切换场景会把下面的设置重置为该场景的默认值。",
+  "organizer.ui.auto_selected": "已为你选择：包含本浏览器中已载入示例档案的场景。",
   "organizer.ui.scenario": "场景",
   "organizer.ui.scenario_line": "{title}（{count} 名示例学生，评估日期 {date}）",
   "organizer.ui.opportunities": "机会",

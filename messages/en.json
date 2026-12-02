@@ -2281,6 +2281,7 @@
   "organizer.ui.step3_heading": "Step 3 · Compare and apply",
   "organizer.ui.scenario_select": "Demo scenario (Sample)",
   "organizer.ui.scenario_reset": " Switching scenarios resets the settings below to that scenario's defaults.",
+  "organizer.ui.auto_selected": "Selected for you: the scenario that includes the sample profile loaded in this browser.",
   "organizer.ui.scenario": "Scenario",
   "organizer.ui.scenario_line": "{title} ({count} sample students, evaluation date {date})",
   "organizer.ui.opportunities": "Opportunities",

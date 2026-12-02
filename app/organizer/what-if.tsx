@@ -12,6 +12,11 @@
  * （runWhatIfWithPlan 的 plan，不再求解一次），只渲染关于载入档案的一句话，不渲染方案明细里的任何学生信息。
  * 页头另有去导入页（/organizer/import）与机会盲点报告（/organizer/blind-spots，./blind-spots/entry-link）的链接，
  * 文字经 ./import/text 取（只 import 文字表，不带示例数据）。
+ * 第 1 步的场景选择（./scenario-choice）：缺省第一个场景；挂载后（setTimeout）经 ./bridge-store 读一次载入的档案
+ * （只有 id 与 is_sample），是示例档案且在某个场景的桥 roster 里、用户还没自己换过场景时，改为选中包含它的场景，
+ * 并在下拉框下面用 role="status" 说一句（organizer.ui.auto_selected，不说档案的姓名）。自动选中可以发生在任何一步
+ * （演示里从第 3 步回写也要用到），但不覆盖用户自己的选择，也不清掉已到过的步骤。只有示例场景走这里；导入的名单与
+ * 正式模式不用本组件。
  *
  * 多语言：界面文字是目录键 organizer.*（与导入名单 What-if 相同的文字直接用 import.* 键）；lib 产生的英文句子经
  * ./use-sample-text 的 lib()（./sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"）。场景标题、说明、措施名称
@@ -37,9 +42,19 @@ import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } 
 import type { MessageKey, MessageValues } from "@/messages/catalog";
 import StudentBridge from "./student-bridge";
 import { BlindSpotsLink } from "./blind-spots/entry-link";
+import { readLoadedProfileRef } from "./bridge-store";
 import { useImportText } from "./import/use-import-text";
 import type { ImportMessageKey } from "./import/messages.en";
 import { byId } from "./sample-text";
+import {
+  autoSelectedNote,
+  chooseScenario,
+  initialScenarioChoice,
+  selectedEntry,
+  withLoadedProfile,
+  type AutoSelectedNoteKey,
+  type ScenarioChoice,
+} from "./scenario-choice";
 import { StepBar } from "./step-bar";
 import { guardStep, stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
 import { useSampleText } from "./use-sample-text";
@@ -174,10 +189,8 @@ export const ORGANIZER_STEPS: { step: OrganizerStep; label: string; key: Message
 ];
 
 export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) {
-  const [scenarioId, setScenarioId] = useState<string>(entries[0]?.id ?? "");
-  const selectId = useId();
-  const descId = useId();
-  const entry = entries.find((e) => e.id === scenarioId) ?? entries[0];
+  const [choice, setChoice] = useState<ScenarioChoice>(() => initialScenarioChoice(entries));
+  const entry = selectedEntry(entries, choice);
   const { step, reached, goTo, replaceStep, resetReached } = useOrganizerStep();
   /** 当前设置能不能算出结果（由 ScenarioWhatIf 报上来）；不能时步骤条上第 2、3 步不能点。 */
   const [canAdvance, setCanAdvance] = useState(true);
@@ -192,8 +205,16 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
       })),
     [importT, t],
   );
+  useEffect(() => {
+    // 本浏览器里载入的档案只在挂载后读（首屏与服务器渲染一致）；用户已经自己选过场景时 withLoadedProfile 原样返回。
+    // 自动选中不清掉已到过的步骤（resetReached 只在用户自己换场景时调用）。
+    const timer = window.setTimeout(() => {
+      const profile = readLoadedProfileRef();
+      setChoice((prev) => withLoadedProfile(prev, entries, profile));
+    });
+    return () => window.clearTimeout(timer);
+  }, [entries]);
   if (!entry) return <p>{t("organizer.ui.no_scenarios")}</p>;
-  const scenarioTitle = (e: ClientScenarioEntry) => byId(locale, `organizer.scenario.${e.id}.title`, e.title).text;
   return (
     <div className="space-y-6" lang={locale === "en" ? undefined : locale}>
       <header className="space-y-3">
@@ -227,31 +248,18 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           stateText={{ completed: importT("import.whatif.step_state.completed"), upcoming: importT("import.whatif.step_state.upcoming") }}
           simulated
         />
-        {step === 1 && <div className="space-y-1">
-          <label htmlFor={selectId} className="block font-medium">
-            {t("organizer.ui.scenario_select")}
-          </label>
-          <select
-            id={selectId}
-            value={entry.id}
-            onChange={(e) => {
-              setScenarioId(e.target.value);
+        {step === 1 && (
+          <ScenarioPicker
+            entries={entries}
+            entry={entry}
+            note={autoSelectedNote(entries, choice)}
+            onChoose={(id) => {
+              setChoice(chooseScenario(id));
               // 换了场景：设置回到默认值，之前看过的结果不再算「做过」。
               resetReached();
             }}
-            aria-describedby={descId}
-            className="w-full max-w-full rounded border border-gray-400 bg-white px-2 py-1.5"
-          >
-            {entries.map((e) => (
-              <option key={e.id} value={e.id}>
-                {scenarioTitle(e)}
-              </option>
-            ))}
-          </select>
-          <p id={descId} className="text-sm text-gray-700">
-            {byId(locale, [`organizer.scenario.${entry.id}.description`, `organizer.scenario.${entry.id}.description_real`], entry.description).text}{t("organizer.ui.scenario_reset")}
-          </p>
-        </div>}
+          />
+        )}
       </header>
       {/* key：切换场景时重新挂载，所有控件回到该场景的默认值。 */}
       <ScenarioWhatIf
@@ -266,6 +274,63 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
         onReplaceStep={replaceStep}
         onValidity={setCanAdvance}
       />
+    </div>
+  );
+}
+
+/**
+ * 第 1 步的场景下拉框与说明。note（自动选中时的一句话）放在一直存在的 role="status" 段落里：
+ * 服务器渲染时是空的，读到本机数据后才填进去，读屏软件会读出来；有说明时下拉框的 aria-describedby 也指向它。
+ * 说明是文字，不只靠颜色。
+ */
+export function ScenarioPicker({
+  entries,
+  entry,
+  note,
+  onChoose,
+}: {
+  entries: ClientScenarioEntry[];
+  entry: ClientScenarioEntry;
+  /** 自动选中时的说明（目录键）；没有时为 null。 */
+  note: AutoSelectedNoteKey | null;
+  onChoose: (id: string) => void;
+}) {
+  const { t, locale } = useSampleText();
+  const selectId = useId();
+  const descId = useId();
+  const noteId = useId();
+  const scenarioTitle = (e: ClientScenarioEntry) => byId(locale, `organizer.scenario.${e.id}.title`, e.title).text;
+  return (
+    <div className="space-y-1">
+      <label htmlFor={selectId} className="block font-medium">
+        {t("organizer.ui.scenario_select")}
+      </label>
+      <select
+        id={selectId}
+        value={entry.id}
+        onChange={(e) => onChoose(e.target.value)}
+        aria-describedby={note ? `${descId} ${noteId}` : descId}
+        className="w-full max-w-full rounded border border-gray-400 bg-white px-2 py-1.5"
+      >
+        {entries.map((e) => (
+          <option key={e.id} value={e.id}>
+            {scenarioTitle(e)}
+          </option>
+        ))}
+      </select>
+      {/* 状态段落与场景说明包在一起：没有说明时它高度为 0，版面与以前完全相同。 */}
+      <div>
+        <p id={descId} className="text-sm text-gray-700">
+          {byId(locale, [`organizer.scenario.${entry.id}.description`, `organizer.scenario.${entry.id}.description_real`], entry.description).text}{t("organizer.ui.scenario_reset")}
+        </p>
+        <p
+          id={noteId}
+          role="status"
+          className={note ? "mt-1 rounded border border-blue-700 bg-blue-50 p-2 text-sm font-medium text-blue-950" : undefined}
+        >
+          {note ? t(note) : null}
+        </p>
+      </div>
     </div>
   );
 }

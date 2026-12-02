@@ -2281,6 +2281,7 @@
   "organizer.ui.step3_heading": "Paso 3 · Comparar y aplicar",
   "organizer.ui.scenario_select": "Escenario de demostración (Muestra)",
   "organizer.ui.scenario_reset": " Al cambiar de escenario, la configuración de abajo vuelve a los valores predeterminados de ese escenario.",
+  "organizer.ui.auto_selected": "Seleccionado para ti: el escenario que incluye el perfil de ejemplo cargado en este navegador.",
   "organizer.ui.scenario": "Escenario",
   "organizer.ui.scenario_line": "{title} (estudiantes de muestra: {count}; fecha de evaluación: {date})",
   "organizer.ui.opportunities": "Oportunidades",
