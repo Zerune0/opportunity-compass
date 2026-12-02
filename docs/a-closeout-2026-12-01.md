@@ -174,3 +174,27 @@ one backend-blocked implementation (private authenticated correction queue);
 the lead still owns the queue contract and weekly review process, and B owns
 the expired-Journal badge. The local translation-fix browser replay remains
 unverified; the operator timing report does not establish that separate check.
+
+## Final A follow-up: merged local intake and weekly review
+
+Actual local browser recheck now completed on a fresh branch of merged main
+`f667264`: translate=no, explicit category/format option values, confirmed-record
+import resetting all 27 confirmations and reviewer/date, correct research/online
+selection, disabled export, duplicate-ID blocking, and consistent state while
+switching project/unknown and back. No human confirmation was checked, no export
+was produced, and the form was reloaded clean. The external browser translator
+was not enabled; its behavior in every translation engine is not claimed.
+
+A weekly ChatGPT review companion is enabled for Monday mornings, approximately
+08:00 America/New_York, first run December 7. It reports to Jiale Li only, with
+copy-ready lead text; no messages or mentions to others, metadata updates or
+catalog writes are automated. Repository cron is not configured. The task must
+disclose unavailable execution/access rather than invent a successful audit.
+
+A4's missing backend contract is now specified as a concrete proposal with
+request, success/error responses, access/RLS/privacy controls and integration
+acceptance in `app/quests/CORRECTIONS.md`. This does not fabricate a backend.
+The remaining implementation depends on the lead supplying/approving that
+interface. Mandatory user acceptance remains zero; independently executable A
+work is complete. Private authenticated reporting remains blocked, and B's
+expired-Journal badge remains cross-owned work.
