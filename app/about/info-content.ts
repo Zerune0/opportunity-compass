@@ -19,11 +19,11 @@ export const aboutCopy: Record<"en" | "zh" | "es", InfoCopy> = {
     },
     zh: {
         title: "关于 Opportunity Compass",
-        intro: "发现机会，分清已知与未知，再安排自己能够承担的准备行动。",
+        intro: "一个由学生团队建设的项目：帮你发现机会，分清已知与未知，再安排自己能够承担的准备行动。",
         sections: [
-            { title: "学生团队与 AI 的使用边界", paragraphs: ["本项目由学生团队建设。团队可以使用 AI 工具起草机会介绍和说明文档，但入库前必须由人对照官网核实；缺失信息保持未知。", "资格检查、可达性判断、路线计算和主办方求解器使用确定性的规则与已记录的输入，不让 AI 模型决定学生的资格或结果。本地录入流程可以接收 AI 辅助起草的草稿，无需调用 AI 服务。"] },
             { title: "从一条机会到下一步行动", paragraphs: ["Quest Board 汇集机会信息；Skill Passport 记录你选择提供的档案与经历证据；Map 探索准备路线；Journal 帮助跟踪任务、材料和申请进度。"], href: "/guide", link: "阅读入门指南" },
             { title: "先看依据，再下结论", paragraphs: ["官方链接和记录的核验日期方便你复查信息。缺失的信息保持未知。项目费用不等于交通住宿总费用，准备任务的估时也不等于每周参与项目的工时。", "页面区分主办方要求的申请材料与团队提供的可选建议。官方原文是供你复查的依据，不保证申请当前仍然开放。"] },
+            { title: "学生团队与 AI 的使用边界", paragraphs: ["本项目由学生团队建设。团队可以使用 AI 工具起草机会介绍和说明文档，但入库前必须由人对照官网核实；缺失信息保持未知。", "资格检查、可达性判断、路线计算和主办方求解器使用确定性的规则与已记录的输入，不让 AI 模型决定学生的资格或结果。本地录入流程可以接收 AI 辅助起草的草稿，无需调用 AI 服务。"] },
             { title: "可行性判断有边界", paragraphs: ["规则检查和路线规划基于已录入的要求、你的输入与资源限制。尚未获批的支持不会计作已获得的资助；信息不足时，系统可能无法给出明确结论。", "路线或要求检查不保证申请资格、入选、资助或录取。Opportunity Compass 不给学生排名，也不能替代主办方的正式决定。"] },
             { title: "真实记录与演示分开", paragraphs: ["示例档案、示例机会与本地发布演示均有标记。示例路线用于说明功能，不代表真实机会当前可参与，也不代表真实学生取得过相应结果。", "我们不宣称已经证实能够提高录取率或参与率。在投入时间、金钱或提交个人信息前，请先核对官网。"] },
             { title: "面向学生及支持他们的人", paragraphs: ["学生可以独立探索；学校、社团和公益组织也可以通过简短演示，帮助学生找出信息缺口及下一步准备行动。本站不代表所列主办方，也不表示与其存在官方合作或背书。"], href: "/guide#organizations", link: "学校、社团与公益组织介绍" },
@@ -31,10 +31,11 @@ export const aboutCopy: Record<"en" | "zh" | "es", InfoCopy> = {
     },
     es: {
         title: "Acerca de Opportunity Compass",
-        intro: "Encuentra oportunidades, distingue lo que se sabe de lo que falta por confirmar y planifica pasos de preparación que puedas asumir.",
+        intro: "Un proyecto creado por estudiantes para ayudarte a encontrar oportunidades, distinguir lo que se sabe de lo que falta por confirmar y planificar pasos de preparación que puedas asumir.",
         sections: [
             { title: "De una oportunidad al siguiente paso", paragraphs: ["Quest Board reúne información sobre oportunidades. Skill Passport guarda el perfil y las pruebas que decides aportar. Map explora rutas de preparación, y Journal te ayuda a seguir tareas, materiales y el progreso de tus solicitudes."], href: "/guide", link: "Leer la guía para empezar" },
             { title: "Primero las fuentes, luego las conclusiones", paragraphs: ["Los enlaces oficiales y las fechas de verificación registradas te ayudan a revisar cada oportunidad. La información que falta se mantiene como desconocida. La cuota de un programa no equivale a los gastos de viaje o alojamiento; una estimación de preparación no equivale a las horas semanales de participación.", "Distinguimos los materiales exigidos por la organización de las sugerencias opcionales del equipo. El texto oficial sirve para comprobar la información; no garantiza que la convocatoria siga abierta."] },
+            { title: "Dónde ayuda la IA y dónde deciden las reglas", paragraphs: ["El equipo puede usar herramientas de IA para redactar descripciones de oportunidades y documentación. Una persona debe revisar esa información con las fuentes oficiales antes de que entre en el catálogo verificado; los datos que faltan se mantienen como desconocidos.", "Las comprobaciones de elegibilidad, la viabilidad práctica, el cálculo de rutas y el optimizador para organizadores usan reglas deterministas y los datos registrados. No le piden a un modelo de IA que decida la elegibilidad ni el resultado de un estudiante. El flujo local de registro puede aceptar un borrador asistido por IA sin llamar a ningún servicio de IA."] },
             { title: "La viabilidad tiene límites", paragraphs: ["Las comprobaciones y rutas usan las reglas registradas, tus datos y tus recursos. Una ayuda pendiente no cuenta como financiación aprobada. Los datos desconocidos pueden impedir una conclusión segura.", "Una ruta o comprobación de requisitos no garantiza elegibilidad, selección, financiación ni admisión. Opportunity Compass no clasifica a los estudiantes ni sustituye la decisión oficial de la organización."] },
             { title: "Registros reales y demostraciones", paragraphs: ["Los perfiles, oportunidades y ejemplos locales de publicación están identificados como muestras. Una ruta de ejemplo muestra cómo funciona la herramienta; no demuestra que exista una oportunidad real disponible ni que una persona real haya logrado ese resultado.", "No afirmamos que se hayan demostrado mejoras en admisiones o participación. Consulta la fuente oficial antes de dedicar tiempo, dinero o datos personales."] },
             { title: "Para estudiantes y quienes les apoyan", paragraphs: ["Los estudiantes pueden explorar por su cuenta. Escuelas, clubes y organizaciones sin fines de lucro pueden usar una breve guía para ayudarles a detectar información que falta y elegir un siguiente paso. Este sitio no es socio oficial ni cuenta con el respaldo de las organizaciones mencionadas."], href: "/guide#organizations", link: "Introducción para escuelas, clubes y organizaciones sin fines de lucro" },
