@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dictionaries, translate, translateLabel, type Locale, type MessageKey } from "@/messages/catalog";
 import { loadCatalog, loadSampleProfiles } from "../../lib/data";
-import type { Opportunity, ResourceGrant, StudentProfile } from "../../lib/types";
+import type { JournalEntry, Opportunity, ResourceGrant, StudentProfile } from "../../lib/types";
 import { useQuestContext } from "./use-quest-context";
 import QuestBoard from "./page";
 import OpportunityArchive from "./archive/page";
@@ -14,7 +14,10 @@ import { QuestDetails } from "./[id]/quest-details";
 import { OrganizerQuestions } from "./organizer-questions-panel";
 import { buildOrganizerQuestions } from "./organizer-questions";
 import { tasksFromPreparation } from "./[id]/journal-button";
-import { translate as t } from "@/messages/catalog";
+import { splitTaskTitle } from "./journal-task-title";
+import { JournalEntryCard } from "../journal/JournalEntryCard";
+
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 
 /**
  * Quest Board, Classic table, saved comparison, archive and every Quest details page rendered in Chinese and Spanish.
@@ -204,12 +207,24 @@ describe("Quest pages keep machine values and data unchanged across languages", 
         for (const language of ["zh", "es"] as const) expect(values(render(React.createElement(QuestBoard), language))).toEqual(values(en));
     });
 
-    it("journal tasks keep the catalog title and add the (suggested) marker in the current language", () => {
+    it("journal tasks store the English marker in every language; the Journal shows it translated", () => {
         const withPrep = catalog.find(o => o.preparation.some(item => item.required_for_application !== true))!;
         const item = withPrep.preparation.find(p => p.required_for_application !== true)!;
-        const zh = tasksFromPreparation(withPrep, (key, values) => t("zh", key, values)).find(task => task.prep_item_id === item.id)!;
-        expect(zh.title).toBe(`${item.title}（建议）`);
-        expect(tasksFromPreparation(withPrep).find(task => task.prep_item_id === item.id)!.title).toBe(`${item.title} (suggested)`);
+        // The stored titles do not depend on the language (saved Journals and backups stay compatible).
+        const stored = tasksFromPreparation(withPrep);
+        expect(stored.find(task => task.prep_item_id === item.id)!.title).toBe(`${item.title} (suggested)`);
+        const entry: JournalEntry = {
+            id: "journal-fixture", profile_id: maya.id, opportunity_id: withPrep.id, added_on: today, application: "preparing", submitted_on: null,
+            eligibility_confirmation: "unconfirmed", decision: "pending", participated: null, history: [], tasks: stored, material_ids: [], official_url: withPrep.official_url,
+        };
+        const card = (language: Locale) => render(React.createElement(JournalEntryCard, { entry, opportunity: withPrep, profileId: maya.id, today, onChange: () => {} }), language);
+        expect(card("en")).toContain(`<span>${escapeHtml(item.title)} (suggested)</span>`);
+        const zhCard = card("zh");
+        expect(zhCard).toContain(`<span><span lang="en">${escapeHtml(item.title)}</span>（建议）</span>`);
+        expect(zhCard).not.toContain("(suggested)");
+        expect(card("es")).toContain(`<span lang="en">${escapeHtml(item.title)}</span> (sugerido)`);
+        expect(splitTaskTitle(`${item.title} (suggested)`)).toEqual({ title: item.title, suggested: true });
+        expect(splitTaskTitle(item.title)).toEqual({ title: item.title, suggested: false });
     });
 
     it("English output is unchanged by the translation layer (spot checks)", () => {

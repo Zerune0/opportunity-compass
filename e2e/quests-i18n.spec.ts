@@ -113,3 +113,29 @@ test("switching language on the Quest Board updates it in place", async ({ page 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(zh["Quest Board"]);
   await expect(page.getByRole("button", { name: new RegExp(`^${zh["quests.save.saved"]}: `) }).first()).toBeVisible();
 });
+
+test("adding a quest in Chinese stores the same Journal task titles as in English; the Journal shows the marker translated", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  const storedTitles = async (language: "en" | "zh") => {
+    await page.evaluate(({ key, journal, language }) => { localStorage.setItem(key, language); localStorage.removeItem(journal); },
+      { key: storeKey("language"), journal: storeKey("journal"), language });
+    await page.goto(`/quests/${DEMO_OPPORTUNITY_ID}`);
+    await settle(page);
+    const m = (language === "zh" ? zh : { "quests.journal.title": "Quest Journal", "quests.journal.add": "Add to my Quest Journal", "quests.journal.inJournal": "In your Quest Journal" }) as Record<string, string>;
+    const journal = page.getByRole("region", { name: m["quests.journal.title"] });
+    await journal.getByRole("button", { name: m["quests.journal.add"] }).click();
+    await expect(journal.getByText(m["quests.journal.inJournal"])).toBeVisible();
+    return page.evaluate((journal) => (JSON.parse(localStorage.getItem(journal) ?? "[]") as { tasks: { title: string }[] }[])
+      .flatMap((entry) => entry.tasks.map((task) => task.title)), storeKey("journal"));
+  };
+  const english = await storedTitles("en");
+  expect(english.some((title) => title.endsWith(" (suggested)"))).toBe(true);
+  expect(await storedTitles("zh")).toEqual(english);
+
+  // Still Chinese: the Journal shows the catalog title as written with the translated marker.
+  await page.goto("/journal");
+  await settle(page);
+  const suggested = english.find((title) => title.endsWith(" (suggested)"))!.slice(0, -" (suggested)".length);
+  await expect(page.getByText(`${suggested}（建议）`, { exact: true })).toBeVisible();
+  await expect(page.getByText(" (suggested)", { exact: false })).toHaveCount(0);
+});

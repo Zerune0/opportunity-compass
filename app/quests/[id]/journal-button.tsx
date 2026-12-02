@@ -6,14 +6,15 @@ import {
   createJournalEntry, getJournalEntry, removeJournalEntry, upsertJournalEntry,
 } from "../../../lib/store";
 import type { ISODate, JournalTask, Opportunity, StudentProfile } from "../../../lib/types";
-import { englishT, type Translate } from "../quest-labels";
 import { useQuestT } from "../quest-i18n";
+import { SUGGESTED_TASK_MARKER } from "../journal-task-title";
 
 /**
- * One task per preparation item: required items first, suggested ones marked as such. The task title is stored, so the
- * "(suggested)" marker is written in the language in use when the quest is added; the catalog title stays as written.
+ * One task per preparation item: required items first, suggested ones marked as such. The stored title is always the
+ * catalog title plus the English marker (SUGGESTED_TASK_MARKER), whatever language is in use, so saved Journals and
+ * backups stay the same; the marker is translated only when shown (JournalTaskTitle).
  */
-export function tasksFromPreparation(opportunity: Opportunity, t: Translate = englishT): JournalTask[] {
+export function tasksFromPreparation(opportunity: Opportunity): JournalTask[] {
   const items = Array.isArray(opportunity.preparation) ? opportunity.preparation : [];
   const valid = items.filter((item) => item && typeof item.id === "string" && typeof item.title === "string");
   const ordered = [
@@ -22,7 +23,7 @@ export function tasksFromPreparation(opportunity: Opportunity, t: Translate = en
   ];
   return ordered.map((item) => ({
     id: `task-${item.id}`,
-    title: item.required_for_application === true ? item.title : `${item.title}${t("quests.journal.suggested")}`,
+    title: item.required_for_application === true ? item.title : `${item.title}${SUGGESTED_TASK_MARKER}`,
     prep_item_id: item.id,
     done: false,
     done_on: null,
@@ -56,7 +57,7 @@ export function JournalButton({ opportunity, profile, today }: {
       setInJournal(true);
       return;
     }
-    const entry = { ...createJournalEntry(profileId, opportunity, today), tasks: tasksFromPreparation(opportunity, t) };
+    const entry = { ...createJournalEntry(profileId, opportunity, today), tasks: tasksFromPreparation(opportunity) };
     const list = upsertJournalEntry(entry);
     setInJournal(list.some((item) => item.opportunity_id === opportunity.id));
   }

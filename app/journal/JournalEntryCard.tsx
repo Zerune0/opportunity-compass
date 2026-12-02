@@ -12,6 +12,7 @@ import type { JournalEntry, JournalEvent, Opportunity, ViewPreference } from "@/
 import { FeedbackForm } from "./FeedbackForm";
 import { StatusLines } from "./StatusLines";
 import { eventLabels } from "./labels";
+import { JournalTaskTitle } from "../quests/journal-task-title";
 
 /** Events that usually only happen after an application is submitted. */
 const AFTER_SUBMISSION: readonly JournalEvent[] = [
@@ -106,7 +107,7 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
               <li key={task.id}>
                 <label className="rpg-check">
                   <input type="checkbox" checked={task.done} onChange={(event) => toggleTask(task.id, event.target.checked)} />
-                  <span>{task.title}</span>
+                  <span><JournalTaskTitle title={task.title} /></span>
                   <span className="rpg-muted rpg-small">{task.done ? (task.done_on ? t("Done on {date}", { date: task.done_on }) : t("Done")) : t("Not done")}</span>
                 </label>
               </li>
