@@ -26,7 +26,7 @@
  * 2. 发布者端「Shared profile」：只渲染 lib/connect/talent.ts 的 publisherView 整理出的预览（sharedProfilePreview）；
  *    什么都没分享时立即为空。有分享内容时可以选示例发布者及其在本浏览器发布的任务，发一条示例邀请：
  *    对所有档案规则与反馈完全相同（受保护的档案照样保存 pending 邀请，只在学生端收起），发布者端不透露保护状态；只指向 share_handle，理由只由分享的内容拼成
- *    （lib/connect/invitations.ts）。发布者端的固定文字都来自 PUBLISHER_PANE_TEXT。
+ *    （lib/connect/invitations.ts）。发布者端的固定文字来自 connect.pane.* 键（英文与 PUBLISHER_PANE_TEXT 一致，由 app/connect/i18n.test.ts 核对）。
  *    不排序、不打分，也没有任何「匹配度」。
  *
  * 浏览器数据在挂载后用 setTimeout 读取，并在 focus / storage / pageshow 时重读；服务器渲染与首次客户端渲染一致。
@@ -38,44 +38,27 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { useTranslation } from "@/components/rpg/translation";
 import {
-  ACTION_LABELS,
   ACTION_STATUS,
-  BLOCK_HINT,
-  PUBLISHER_PANE_TEXT,
-  REVIEW_HELD_LABEL,
-  actionMessage,
-  blockedLine,
-  heldNotice,
   inboxAllows,
   invitationInbox,
   invitationList,
   planInvitation,
   publisherName,
   publisherQuests,
-  sentMessage,
   unblockTargets,
 } from "@/lib/connect/invitations";
 import type { InvitationAction, InvitationRow } from "@/lib/connect/invitations";
 import {
-  EVIDENCE_TITLE_NOTICE,
-  GUARDIAN_ADVICE,
-  NOTE_REMOVED_NOTICE,
-  PROTECTION_EFFECTS,
-  SHARING_CONFIRM_LABEL,
-  SHARING_LOCKED_REASON,
   canChangeSharing,
   collaborationNoteToClear,
-  exactlyAsWrittenWarning,
   isUnprotected,
   protectionFor,
-  protectionNotice,
   unprotected,
 } from "@/lib/connect/protection";
 import {
-  NOT_SHARING_TEXT,
   TALENT_NOTE_MAX,
-  WITHHELD_DETAIL,
   applyShareChange,
   checkCollaborationNote,
   publisherView,
@@ -84,7 +67,8 @@ import {
   shareChoices,
   sharedProfilePreview,
 } from "@/lib/connect/talent";
-import type { PreviewItem, ShareChange, ShareChoice } from "@/lib/connect/talent";
+import type { PreviewCategory, PreviewItem, ShareChange, ShareChoice } from "@/lib/connect/talent";
+import type { MessageKey } from "@/messages/catalog";
 import {
   addInvitation,
   blockedPublisherIds,
@@ -98,6 +82,22 @@ import {
   setInvitationStatus,
 } from "@/lib/store";
 import type { Invitation, Opportunity, SamplePublisher, ShareSettings, StudentProfile } from "@/lib/types";
+import {
+  ACTION_DONE_KEYS,
+  ACTION_KEYS,
+  blockedLineText,
+  detailText,
+  englishLabelText,
+  heldNoticeMsg,
+  msg,
+  protectionNoticeText,
+  reasonText,
+  say,
+  sentenceMsg,
+  sentenceText,
+  type Msg,
+  type TFn,
+} from "../text";
 import { localToday } from "../today";
 
 const BUTTON_CLASS =
@@ -106,14 +106,17 @@ const TAG_CLASS = "rounded border border-amber-700 px-1.5 text-xs text-amber-900
 const CHOICE_CLASS = "flex min-h-11 cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-gray-50";
 const SELECT_CLASS = "min-h-11 w-full rounded border border-gray-400 px-2 py-1";
 
-const CHECKING_TEXT = "Checking this browser's local data…";
-const SAVE_FAILED = "Could not save to this browser's storage. Nothing was changed.";
-const CONFIRM_FAILED = "Could not confirm the change in this browser's storage. Check the page and try again.";
-const STOP_FAILED = "Could not update this browser's storage. Check the preview: it may still show shared items.";
-const DATA_CHANGED = "The profile in this browser changed, so nothing was saved. Check the page and try again.";
-const NOTE_LOCKED = "Stricter defaults apply, so a collaboration note cannot be shared.";
-const NOTE_NOT_SHARED = "The note was not shared.";
-const INVITATION_CHANGED = "This invitation changed or is no longer in this browser. The list is updated.";
+/*
+ * 界面文字全部来自词典（connect.* 键，见 ../text.ts）。状态消息存键（Msg），渲染时才翻译，切换语言时跟着变。
+ * lib 返回的英文（拒绝原因、邀请状态与说明、预览里的标签、合作说明检查）在渲染时映射到键；对不上的原样显示。
+ * 保护规则的固定句子（lib/connect/protection.ts）在这里用对应的键显示，意思与 lib 的英文一致。
+ */
+const SAVE_FAILED = msg("connect.talent.save_failed");
+const DATA_CHANGED = msg("connect.talent.data_changed");
+const NOTE_LOCKED = msg("connect.talent.note_locked");
+const NOTE_NOT_SHARED = msg("connect.talent.note_not_shared");
+const INVITATION_CHANGED = msg("connect.talent.invitation_changed");
+const SHARING_LOCKED_REASON = msg("connect.protect.locked_reason");
 
 /** 本浏览器里读到的数据；null = 还没读。`today` 在读取时取（回调里），供渲染时判断保护规则。 */
 type LocalData = {
@@ -131,6 +134,14 @@ type LocalData = {
 type NoteDraft = { profileId: string; text: string };
 
 type FocusTarget = "share" | "publisher" | "invitations";
+
+/** 发布者预览各节的标题（按 lib 的 PreviewCategory，不用 lib 的英文 heading）。 */
+const SECTION_KEYS: Record<PreviewCategory, MessageKey> = {
+  evidence: "connect.talent.evidence",
+  skills: "connect.talent.skills",
+  interests: "connect.talent.interests",
+  collaboration: "connect.talent.note",
+};
 
 /** 读取与这个档案有关的全部本地数据。会读系统时钟，只在挂载后的回调与事件处理里调用。 */
 function readLocal(profile: StudentProfile | null): LocalData {
@@ -153,14 +164,15 @@ function newInvitationId(): string {
 }
 
 export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
+  const { t, locale } = useTranslation();
   const [local, setLocal] = useState<LocalData | null>(null);
   /** null = 跟随已保存的说明；只对 profileId 相同的档案生效。 */
   const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null);
   /** 合作说明没通过检查的原因，同样记着属于哪个档案。 */
   const [noteError, setNoteError] = useState<{ profileId: string; message: string } | null>(null);
-  const [message, setMessage] = useState("");
-  const [inviteMessage, setInviteMessage] = useState("");
-  const [publisherMessage, setPublisherMessage] = useState("");
+  const [message, setMessage] = useState<Msg | null>(null);
+  const [inviteMessage, setInviteMessage] = useState<Msg | null>(null);
+  const [publisherMessage, setPublisherMessage] = useState<Msg | null>(null);
   /** 发布者端：选中的示例发布者与任务（'' = 没选）。 */
   const [publisherId, setPublisherId] = useState("");
   const [questId, setQuestId] = useState("");
@@ -221,7 +233,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
   const requestFocus = (target: FocusTarget) => setFocusRequest((prev) => ({ target, n: (prev?.n ?? 0) + 1 }));
 
   /** 点击时再读一次档案：别的标签页可能换了档案；对不上就不写，原因写进 report 指向的那条状态消息。 */
-  const currentProfile = (report: (text: string) => void): StudentProfile | null => {
+  const currentProfile = (report: (m: Msg) => void): StudentProfile | null => {
     const fresh = loadProfile();
     const shown = local?.profile ?? null;
     if (fresh === null || shown === null || fresh.id !== shown.id) {
@@ -262,11 +274,11 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
    * 改一项分享设置：按刚读到的档案重新判断保护规则；applyShareChange 没按学生的意思改（例如受保护时的说明）就不保存，
    * 并如实说明；保存后读回，与想要的设置一致才显示成功。
    */
-  const change = (c: ShareChange, done: string): boolean => {
+  const change = (c: ShareChange, done: Msg): boolean => {
     const fresh = currentProfile(setMessage);
     if (!fresh) return false;
     // 发布者表单此刻没显示：这次改动可能让它重新出现，先清掉上一轮的发布者消息。
-    if (!formShown) setPublisherMessage("");
+    if (!formShown) setPublisherMessage(null);
     const today = localToday();
     const freshProtection = protectionFor(fresh, today);
     // 受保护时，没确认过就不能改证据 / 技能 / 兴趣的开关（删除或分享说明另有规则）。
@@ -286,7 +298,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     const saved = saveShareSettings(next);
     const confirmed = saved && sameShareSettings(loadShareSettings(fresh.id), next);
     setLocal(readLocal(fresh));
-    setMessage(confirmed ? done : saved ? CONFIRM_FAILED : SAVE_FAILED);
+    setMessage(confirmed ? done : saved ? msg("connect.talent.confirm_failed") : SAVE_FAILED);
     return confirmed;
   };
 
@@ -304,10 +316,10 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     const stillShared = !sharedProfilePreview(fresh, after, unprotected()).empty;
     setMessage(
       stillShared
-        ? STOP_FAILED
+        ? msg("connect.talent.stop_failed")
         : before === null
-          ? "Nothing was being shared. A sample publisher sees nothing."
-          : "Stopped sharing everything. A sample publisher would now see nothing and cannot send new invitations. Invitations you already received stay listed.",
+          ? msg("connect.talent.stop_nothing")
+          : msg("connect.talent.stop_done"),
     );
     requestFocus("share");
   };
@@ -324,7 +336,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     const text = noteValue.trim();
     const ok = change(
       { kind: "note", note: text },
-      text === "" ? "The note is empty, so no note is shared." : "Sharing your collaboration note exactly as written.",
+      text === "" ? msg("connect.talent.note_empty") : msg("connect.talent.note_shared_now"),
     );
     if (ok) setNoteDraft(null);
   };
@@ -333,7 +345,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     setNoteError(null);
     const ok = change(
       { kind: "note", note: null },
-      strict ? "Removed your saved collaboration note from this browser." : "Removed your collaboration note. It is no longer shared.",
+      strict ? msg("connect.talent.note_removed_strict") : msg("connect.talent.note_removed"),
     );
     if (ok) setNoteDraft(null);
   };
@@ -371,10 +383,12 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     if (!plan.ok) {
       // 选的任务已经不在了（例如在别的标签页撤回）：清掉选择，下拉框与实际一致。
       if (questId !== "" && !publisherQuests(storedQuests, publisherId, publishers).some((q) => q.id === questId)) setQuestId("");
-      setPublisherMessage(plan.message);
+      setPublisherMessage(sentenceMsg(plan.message));
     } else {
       setPublisherMessage(
-        saved ? sentMessage(publisherName(publishers, plan.invitation.publisher_id)) : PUBLISHER_PANE_TEXT.saveFailed,
+        saved
+          ? msg("connect.pane.sent", { name: publisherName(publishers, plan.invitation.publisher_id) })
+          : msg("connect.pane.save_failed"),
       );
     }
     requestFocus("publisher");
@@ -414,7 +428,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     setInvitationStatus(row.id, status, today);
     const ok = loadInvitations(handle).some((i) => i.id === row.id && i.status === status);
     setLocal(readLocal(fresh));
-    setInviteMessage(ok ? actionMessage(action, current.publisher_name) : SAVE_FAILED);
+    setInviteMessage(ok ? msg(ACTION_DONE_KEYS[action], { name: current.publisher_name }) : SAVE_FAILED);
     requestFocus("invitations");
   };
 
@@ -437,70 +451,68 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
     for (const id of targets) setInvitationStatus(id, ACTION_STATUS.unblock, today);
     const ok = !blockedPublisherIds(handle).includes(publisherIdToUnblock);
     setLocal(readLocal(fresh));
-    setInviteMessage(ok ? actionMessage("unblock", name) : SAVE_FAILED);
+    setInviteMessage(ok ? msg(ACTION_DONE_KEYS.unblock, { name }) : SAVE_FAILED);
     requestFocus("invitations");
   };
 
   const noteState = choices?.note_shared
-    ? "A note is shared."
+    ? t("connect.talent.note_state_shared")
     : choices && !choices.note_allowed && choices.note !== null
-      ? "An earlier note is still saved in this browser and is not shared now. It will be deleted the next time this page loads, so it is never shared again without your say. Remove it now if you prefer."
-      : "No note is shared.";
-  const blocked = invitations ? blockedLine(invitations.blocked_publishers) : null;
+      ? t("connect.talent.note_state_saved")
+      : t("connect.talent.note_state_none");
+  const blocked = invitations ? blockedLineText(t, invitations.blocked_publishers) : null;
 
   return (
-    <div className="space-y-6">
+    <div lang={locale} className="space-y-6">
       <header className="space-y-2">
-        <h1 className="text-2xl font-bold">Talent Board</h1>
-        <p className="text-gray-700">
-          Decide what a sample publisher could see about the profile in this browser. The publishers are fictional, and
-          nothing leaves this browser.
-        </p>
+        <h1 className="text-2xl font-bold">{t("connect.name.talent_board")}</h1>
+        <p className="text-gray-700">{t("connect.talent.intro")}</p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="share-heading" className="min-w-0 space-y-4 rounded border border-gray-300 p-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="share-heading" className="text-lg font-semibold">
-              What I share
+              {t("connect.talent.share_heading")}
             </h2>
-            <span className={TAG_CLASS}>Student view</span>
+            <span className={TAG_CLASS}>{t("connect.talent.student_view")}</span>
           </div>
-          <p className="font-semibold">Nothing is shared unless you turn it on. You can turn it off at any time.</p>
+          <p className="font-semibold">{t("connect.talent.off_by_default")}</p>
           <p className="text-sm text-gray-700">
-            Contact details, location, school name, identity labels, age, grade, budget and private materials are never
-            taken from your profile. {exactlyAsWrittenWarning(protection)}
+            {t("connect.talent.never_taken")}{" "}
+            {/* 与 lib/connect/protection.ts 的 exactlyAsWrittenWarning 同一规则：还没读到数据时用范围更大的那一句。 */}
+            {t(protection !== null && !isUnprotected(protection) ? "connect.talent.as_written_strict" : "connect.talent.as_written")}
           </p>
 
           {local === null ? (
-            <p className="text-sm text-gray-700">{CHECKING_TEXT}</p>
+            <p className="text-sm text-gray-700">{t("connect.common.checking")}</p>
           ) : profile === null || choices === null || protection === null ? (
             <div className="space-y-2">
-              <p>No profile is loaded in this browser, so there is nothing to share.</p>
+              <p>{t("connect.talent.no_profile")}</p>
               <p>
                 <Link href="/passport" className="inline-flex min-h-11 items-center">
-                  Open Skill Passport to create or load a profile
+                  {t("connect.talent.open_passport")}
                 </Link>
               </p>
             </div>
           ) : (
             <div className="space-y-4">
               <p className="flex flex-wrap items-center gap-2 text-sm">
-                Settings for the profile loaded in this browser.
-                {profile.is_sample && <span className={TAG_CLASS}>Sample profile</span>}
+                {t("connect.talent.settings_for")}
+                {profile.is_sample && <span className={TAG_CLASS}>{t("connect.talent.sample_profile")}</span>}
               </p>
 
               {strict && (
                 <div role="note" className="space-y-1 rounded border border-sky-700 bg-sky-50 p-2 text-sm text-sky-950">
-                  <p className="font-semibold">{protectionNotice(protection)}</p>
-                  <p>{PROTECTION_EFFECTS}</p>
-                  <p>{GUARDIAN_ADVICE}</p>
+                  <p className="font-semibold">{protectionNoticeText(t, protection)}</p>
+                  <p>{t("connect.protect.effects")}</p>
+                  <p>{t("connect.protect.guardian_advice")}</p>
                 </div>
               )}
 
               {noteRemovedFor === profile.id && (
                 <p role="note" className="rounded border border-amber-700 bg-amber-50 p-2 text-sm text-amber-950">
-                  {NOTE_REMOVED_NOTICE}
+                  {t("connect.protect.note_removed")}
                 </p>
               )}
 
@@ -513,49 +525,56 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                       checked={sharingConfirmed}
                       onChange={(e) => setConfirmedFor(e.target.checked ? profile.id : null)}
                     />
-                    <span className="min-w-0 font-medium">{SHARING_CONFIRM_LABEL}</span>
+                    <span className="min-w-0 font-medium">{t("connect.protect.confirm_label")}</span>
                   </label>
                   {!sharingUnlocked && (
                     <p id="talent-sharing-locked" className="text-sm">
-                      {SHARING_LOCKED_REASON}
+                      {say(t, SHARING_LOCKED_REASON)}
                     </p>
                   )}
                 </div>
               )}
 
-              <ShareGroup legend="Evidence" empty="Your profile has no evidence yet." items={choices.evidence}>
+              <ShareGroup
+                legend={t("connect.talent.evidence")}
+                empty={t("connect.talent.no_evidence")}
+                items={choices.evidence}
+              >
                 {(item) => (
                   <ShareCheckbox
                     key={item.key}
-                    item={item}
+                    item={{ ...item, detail: detailText(t, item.detail) }}
                     disabled={!sharingUnlocked}
                     onChange={(on) =>
                       change(
                         { kind: "evidence", id: item.key, on },
-                        on
-                          ? `Sharing the kind, skills and status of the evidence "${item.label}". Its title is not shown.`
-                          : `Stopped sharing the evidence "${item.label}".`,
+                        msg(on ? "connect.talent.evidence_on" : "connect.talent.evidence_off", { label: item.label }),
                       )
                     }
                   />
                 )}
               </ShareGroup>
-              {choices.evidence.length > 0 && <p className="text-xs text-gray-600">{EVIDENCE_TITLE_NOTICE}</p>}
+              {choices.evidence.length > 0 && (
+                <p className="text-xs text-gray-600">{t("connect.talent.evidence_title_notice")}</p>
+              )}
 
-              <ShareGroup legend="Skills" empty="Your profile has no skills yet." items={choices.skills}>
+              <ShareGroup legend={t("connect.talent.skills")} empty={t("connect.talent.no_skills")} items={choices.skills}>
                 {(item) => (
                   <ShareCheckbox
                     key={item.key}
-                    item={item}
+                    item={{ ...item, detail: detailText(t, item.detail) }}
                     disabled={!sharingUnlocked}
                     onChange={(on) =>
                       change(
                         { kind: "skill", name: item.key, on },
-                        on
-                          ? item.withheld
-                            ? `Saved, but publishers do not see the skill "${item.label}" because it looks like contact details.`
-                            : `Sharing the skill "${item.label}".`
-                          : `Stopped sharing the skill "${item.label}".`,
+                        msg(
+                          on
+                            ? item.withheld
+                              ? "connect.talent.skill_withheld"
+                              : "connect.talent.skill_on"
+                            : "connect.talent.skill_off",
+                          { label: item.label },
+                        ),
                       )
                     }
                   />
@@ -563,34 +582,36 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
               </ShareGroup>
 
               <fieldset className="min-w-0 space-y-1">
-                <legend className="mb-1 font-medium">Interests</legend>
+                <legend className="mb-1 font-medium">{t("connect.talent.interests")}</legend>
                 {choices.interests.values.length === 0 ? (
-                  <p className="text-sm text-gray-700">Your profile has no interests yet.</p>
+                  <p className="text-sm text-gray-700">{t("connect.talent.no_interests")}</p>
                 ) : (
                   <ShareCheckbox
                     item={{
                       key: "interests",
-                      label: "Share my interests",
+                      label: t("connect.talent.share_interests"),
                       detail:
                         choices.interests.withheld.length === 0
                           ? choices.interests.values.join(", ")
-                          : `${choices.interests.values.join(", ")} · ${WITHHELD_DETAIL}: ${choices.interests.withheld.join(", ")}`,
+                          : t("connect.talent.detail_withheld", {
+                              values: choices.interests.values.join(", "),
+                              withheld: choices.interests.withheld.join(", "),
+                            }),
                       checked: choices.interests.checked,
                       withheld: false,
                     }}
                     disabled={!sharingUnlocked}
                     onChange={(on) =>
-                      change({ kind: "interests", on }, on ? "Sharing your interests." : "Stopped sharing your interests.")
+                      change({ kind: "interests", on }, msg(on ? "connect.talent.interests_on" : "connect.talent.interests_off"))
                     }
                   />
                 )}
               </fieldset>
 
               <fieldset className="min-w-0 space-y-2">
-                <legend className="mb-1 font-medium">Collaboration note</legend>
+                <legend className="mb-1 font-medium">{t("connect.talent.note")}</legend>
                 <label htmlFor="talent-note" className="block text-sm">
-                  A short note for publishers, such as when you are free or what you would like to work on. It is shown
-                  exactly as written. Email addresses, web addresses and phone numbers are refused.
+                  {t("connect.talent.note_label")}
                 </label>
                 <textarea
                   id="talent-note"
@@ -614,12 +635,12 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                 />
                 {noteProblem !== null && (
                   <p id="talent-note-error" className="text-sm text-red-800">
-                    {noteProblem}
+                    {sentenceText(t, noteProblem)}
                   </p>
                 )}
                 {!choices.note_allowed && (
                   <p id="talent-note-locked" className="text-sm font-medium">
-                    {NOTE_LOCKED}
+                    {say(t, NOTE_LOCKED)}
                   </p>
                 )}
                 <p id="talent-note-state" className="text-xs text-gray-600">
@@ -633,11 +654,11 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                     disabled={!choices.note_allowed}
                     aria-describedby={!choices.note_allowed ? "talent-note-locked" : undefined}
                   >
-                    Share this note
+                    {t("connect.talent.share_note")}
                   </button>
                   {choices.note !== null && (
                     <button type="button" className={BUTTON_CLASS} onClick={removeNote}>
-                      Remove note
+                      {t("connect.talent.remove_note")}
                     </button>
                   )}
                 </div>
@@ -645,38 +666,33 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
 
               <div className="space-y-1 border-t border-gray-300 pt-3">
                 <button type="button" className={BUTTON_CLASS} onClick={stopAll} aria-describedby="talent-stop-hint">
-                  Stop sharing everything
+                  {t("connect.talent.stop_all")}
                 </button>
                 <p id="talent-stop-hint" className="text-xs text-gray-600">
-                  {choices.anything_shared
-                    ? "Turns every item off at once. The preview becomes empty immediately."
-                    : "Nothing is shared right now."}
+                  {t(choices.anything_shared ? "connect.talent.stop_hint_on" : "connect.talent.stop_hint_off")}
                 </p>
               </div>
             </div>
           )}
 
           <p ref={statusRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm font-medium">
-            {message}
+            {say(t, message)}
           </p>
 
           {invitations !== null && (
             <section aria-labelledby="invitations-heading" className="space-y-3 border-t border-gray-300 pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 id="invitations-heading" className="font-semibold">
-                  Invitations
+                  {t("connect.invite.heading")}
                 </h3>
-                <span className={TAG_CLASS}>Sample</span>
+                <span className={TAG_CLASS}>{t("connect.common.sample")}</span>
               </div>
-              <p className="text-sm text-gray-700">
-                Sample invitations from fictional publishers, saved only in this browser. Nothing you choose here is sent
-                to anyone.
-              </p>
+              <p className="text-sm text-gray-700">{t("connect.invite.intro")}</p>
               {inbox !== null && inbox.held > 0 && (
                 <div role="note" className="space-y-2 rounded border border-sky-700 bg-sky-50 p-2 text-sm text-sky-950">
-                  <p className="font-medium">{heldNotice(inbox.held)}</p>
+                  <p className="font-medium">{say(t, heldNoticeMsg(inbox.held))}</p>
                   {heldOpen ? (
-                    <ul className="space-y-3" aria-label="Held sample invitations">
+                    <ul className="space-y-3" aria-label={t("connect.invite.held_label")}>
                       {inbox.held_rows.map((row) => (
                         <InvitationCard key={row.id} row={row} onAction={(a) => respond(row, a)} />
                       ))}
@@ -687,13 +703,13 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                       className={BUTTON_CLASS}
                       onClick={() => profile && setHeldOpenFor(profile.id)}
                     >
-                      {REVIEW_HELD_LABEL}
+                      {t("connect.invite.review_held")}
                     </button>
                   )}
                 </div>
               )}
               {inbox === null || inbox.visible.length === 0 ? (
-                inbox !== null && inbox.held > 0 ? null : <p className="text-sm text-gray-700">No invitations.</p>
+                inbox !== null && inbox.held > 0 ? null : <p className="text-sm text-gray-700">{t("connect.invite.none")}</p>
               ) : (
                 <ul className="space-y-3">
                   {inbox.visible.map((row) => (
@@ -703,7 +719,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
               )}
               {inbox !== null && (inbox.visible.length > 0 || (heldOpen && inbox.held > 0)) && (
                 <p id="invite-block-hint" className="text-xs text-gray-600">
-                  {BLOCK_HINT}
+                  {t("connect.invite.block_hint")}
                 </p>
               )}
               {blocked !== null && (
@@ -712,14 +728,16 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                   <ul className="space-y-2">
                     {invitations.blocked_list.map((b) => (
                       <li key={b.id} className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="break-words">{b.name} (sample publisher)</span>
+                        <span className="break-words">
+                          {t("connect.common.sample_publisher_name", { name: sentenceText(t, b.name) })}
+                        </span>
                         <button
                           type="button"
                           className={BUTTON_CLASS}
-                          aria-label={`Unblock ${b.name}`}
+                          aria-label={t("connect.invite.unblock_label", { name: sentenceText(t, b.name) })}
                           onClick={() => unblock(b.id, b.name)}
                         >
-                          {ACTION_LABELS.unblock}
+                          {t(ACTION_KEYS.unblock)}
                         </button>
                       </li>
                     ))}
@@ -730,7 +748,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
           )}
 
           <p ref={inviteStatusRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm font-medium">
-            {inviteMessage}
+            {say(t, inviteMessage)}
           </p>
         </section>
 
@@ -740,38 +758,39 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
         >
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="preview-heading" className="text-lg font-semibold">
-              Shared profile
+              {t("connect.preview.heading")}
             </h2>
-            <span className={TAG_CLASS}>Publisher view</span>
-            <span className={TAG_CLASS}>Local demo</span>
+            <span className={TAG_CLASS}>{t("connect.preview.publisher_view")}</span>
+            <span className={TAG_CLASS}>{t("connect.common.local_demo")}</span>
           </div>
-          <p className="font-semibold">Preview of what a sample publisher would see. No one is actually viewing this.</p>
+          <p className="font-semibold">{t("connect.preview.intro")}</p>
 
           {local === null ? (
-            <p className="text-sm text-gray-700">{CHECKING_TEXT}</p>
+            <p className="text-sm text-gray-700">{t("connect.common.checking")}</p>
           ) : preview === null || preview.empty ? (
-            <p>{preview?.empty ? preview.message : NOT_SHARING_TEXT}</p>
+            <p>{preview?.empty ? sentenceText(t, preview.message) : t("connect.preview.not_sharing")}</p>
           ) : (
             <div className="space-y-3">
               <p className="flex flex-wrap items-center gap-2 font-semibold">
                 {preview.alias}
-                {preview.is_sample && <span className={TAG_CLASS}>Sample</span>}
+                {preview.is_sample && <span className={TAG_CLASS}>{t("connect.common.sample")}</span>}
               </p>
               <dl className="text-sm">
-                <dt>Anonymous handle</dt>
+                <dt>{t("connect.preview.handle")}</dt>
                 <dd className="break-all">{preview.share_handle}</dd>
               </dl>
               {preview.sections.map((s) => (
                 <div key={s.category} className="space-y-1">
-                  <h3 className="font-semibold">{s.heading}</h3>
+                  <h3 className="font-semibold">{t(SECTION_KEYS[s.category])}</h3>
                   {s.items.length === 0 ? (
-                    <p className="text-sm text-gray-700">Not shared.</p>
+                    <p className="text-sm text-gray-700">{t("connect.preview.not_shared")}</p>
                   ) : (
                     <ul className="list-disc space-y-1 pl-5 text-sm">
                       {s.items.map((item, i) => (
                         <li key={i} className="break-words">
-                          {item.primary}
-                          <PreviewDetails item={item} />
+                          {/* 证据一节的主行是 lib 的种类标签（翻译）；其余各节的主行是学生写的文字（原样）。 */}
+                          {s.category === "evidence" ? englishLabelText(t, item.primary) : item.primary}
+                          <PreviewDetails item={item} t={t} />
                         </li>
                       ))}
                     </ul>
@@ -786,12 +805,12 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                 className="min-w-0 space-y-3 border-t border-gray-300 pt-3"
               >
                 <h3 id="send-heading" className="font-semibold">
-                  {PUBLISHER_PANE_TEXT.heading}
+                  {t("connect.pane.heading")}
                 </h3>
-                <p className="text-sm text-gray-700">{PUBLISHER_PANE_TEXT.intro}</p>
+                <p className="text-sm text-gray-700">{t("connect.pane.intro")}</p>
                 <div className="space-y-1">
                   <label htmlFor="invite-publisher" className="block text-sm font-medium">
-                    {PUBLISHER_PANE_TEXT.publisherLabel}
+                    {t("connect.pane.publisher_label")}
                   </label>
                   <select
                     id="invite-publisher"
@@ -799,12 +818,12 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                     onChange={(e) => {
                       setPublisherId(e.target.value);
                       setQuestId("");
-                      setPublisherMessage("");
+                      setPublisherMessage(null);
                     }}
                     aria-required="true"
                     className={SELECT_CLASS}
                   >
-                    <option value="">{PUBLISHER_PANE_TEXT.publisherPlaceholder}</option>
+                    <option value="">{t("connect.pane.publisher_placeholder")}</option>
                     {publishers.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -815,20 +834,20 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                 {publisherId !== "" && (
                   <div className="space-y-1">
                     <label htmlFor="invite-quest" className="block text-sm font-medium">
-                      {PUBLISHER_PANE_TEXT.questLabel}
+                      {t("connect.pane.quest_label")}
                     </label>
                     <select
                       id="invite-quest"
                       value={questId}
                       onChange={(e) => {
                         setQuestId(e.target.value);
-                        setPublisherMessage("");
+                        setPublisherMessage(null);
                       }}
                       aria-required="true"
                       aria-describedby="invite-quest-hint"
                       className={SELECT_CLASS}
                     >
-                      <option value="">{PUBLISHER_PANE_TEXT.questPlaceholder}</option>
+                      <option value="">{t("connect.pane.quest_placeholder")}</option>
                       {quests.map((q) => (
                         <option key={q.id} value={q.id}>
                           {q.title}
@@ -836,26 +855,26 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                       ))}
                     </select>
                     <p id="invite-quest-hint" className="text-xs text-gray-600">
-                      {quests.length === 0 ? PUBLISHER_PANE_TEXT.noQuests : PUBLISHER_PANE_TEXT.questsHint}
+                      {t(quests.length === 0 ? "connect.pane.no_quests" : "connect.pane.quests_hint")}
                     </p>
                     {quests.length === 0 && (
                       <p className="text-sm">
                         <Link href="/connect/create" className="inline-flex min-h-11 items-center">
-                          {PUBLISHER_PANE_TEXT.postQuestLink}
+                          {t("connect.pane.post_quest_link")}
                         </Link>
                       </p>
                     )}
                   </div>
                 )}
                 <button type="submit" className={BUTTON_CLASS}>
-                  {PUBLISHER_PANE_TEXT.submit}
+                  {t("connect.pane.submit")}
                 </button>
               </form>
             </div>
           )}
 
           <p ref={publisherStatusRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm font-medium">
-            {publisherMessage}
+            {say(t, publisherMessage)}
           </p>
         </section>
       </div>
@@ -864,46 +883,47 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
 }
 
 /** 学生端的一条邀请：发布者、任务、理由、状态与可用的操作按钮。按钮组用「发布者 + 任务」两行命名，同一发布者的两条邀请也能区分。 */
-function InvitationCard({ row, onAction }: { row: InvitationRow; onAction: (action: InvitationAction) => void }) {
+export function InvitationCard({ row, onAction }: { row: InvitationRow; onAction: (action: InvitationAction) => void }) {
+  const { t } = useTranslation();
   // 存储里的 id 可能含空格等字符（例如导入的备份），不直接拿来当 DOM id。
   const nameId = useId();
   const questLineId = useId();
   return (
     <li className="min-w-0 space-y-2 rounded border border-gray-300 p-2 text-sm">
       <p id={nameId} className="font-medium break-words">
-        {row.publisher_name} (sample publisher)
+        {t("connect.common.sample_publisher_name", { name: sentenceText(t, row.publisher_name) })}
       </p>
       <p id={questLineId} className="break-words">
         {row.quest.kind === "none" ? (
-          "Not about a specific quest."
+          t("connect.invite.no_quest")
         ) : row.quest.kind === "stored" ? (
           <>
-            Quest:{" "}
+            {t("connect.invite.quest")}{" "}
             <Link href={`/quests/${encodeURIComponent(row.quest.id)}`} className="inline-flex min-h-11 items-center">
               {row.quest.title}
             </Link>
           </>
         ) : (
-          "About a quest that is not posted by this sample publisher in this browser."
+          t("connect.invite.quest_missing")
         )}
       </p>
       {row.reasons.length > 0 && (
         <div>
-          <p>Based on what you shared:</p>
+          <p>{t("connect.invite.based_on")}</p>
           <ul className="list-disc pl-5">
             {row.reasons.map((r, i) => (
               <li key={i} className="break-words">
-                {r}
+                {reasonText(t, r)}
               </li>
             ))}
           </ul>
         </div>
       )}
       <p>
-        Status: {row.status_label}
-        {row.sent_on !== "" && ` · Sent ${row.sent_on}`}
+        {t("connect.invite.status", { status: sentenceText(t, row.status_label) })}
+        {row.sent_on !== "" && t("connect.invite.sent_on", { date: row.sent_on })}
       </p>
-      {row.notice !== null && <p>{row.notice}</p>}
+      {row.notice !== null && <p>{sentenceText(t, row.notice)}</p>}
       {row.actions.length > 0 && (
         <div role="group" aria-labelledby={`${nameId} ${questLineId}`} className="flex flex-wrap gap-2">
           {row.actions.map((a) => (
@@ -914,7 +934,7 @@ function InvitationCard({ row, onAction }: { row: InvitationRow; onAction: (acti
               onClick={() => onAction(a)}
               aria-describedby={a === "block" ? "invite-block-hint" : undefined}
             >
-              {ACTION_LABELS[a]}
+              {t(ACTION_KEYS[a])}
             </button>
           ))}
         </div>
@@ -923,10 +943,10 @@ function InvitationCard({ row, onAction }: { row: InvitationRow; onAction: (acti
   );
 }
 
-/** 一行的补充说明：种类 / 状态 / 等级用 " · " 连接，技能前加 "Skills:"。 */
-function PreviewDetails({ item }: { item: PreviewItem }) {
-  const parts = [...item.details];
-  if (item.skills.length > 0) parts.push(`Skills: ${item.skills.join(", ")}`);
+/** 一行的补充说明：状态 / 等级（lib 的英文标签，翻译）用 " · " 连接，技能（原样）前加「技能：」。 */
+function PreviewDetails({ item, t }: { item: PreviewItem; t: TFn }) {
+  const parts = item.details.map((d) => englishLabelText(t, d));
+  if (item.skills.length > 0) parts.push(t("connect.preview.skills_detail", { skills: item.skills.join(", ") }));
   if (parts.length === 0) return null;
   return <span className="block text-xs text-gray-600">{parts.join(" · ")}</span>;
 }

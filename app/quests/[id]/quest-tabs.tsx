@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useQuestT } from "../quest-i18n";
 
 export type QuestTab = { id: string; label: string; badge?: string; content: ReactNode };
 
@@ -15,6 +16,7 @@ export function tabFromSearch(search: string, ids: string[]): string {
  * so Back still leaves the page), arrow keys move between tabs, and every panel prints.
  */
 export function QuestTabs({ tabs }: { tabs: QuestTab[] }) {
+  const { t: translate } = useQuestT();
   const ids = tabs.map((t) => t.id);
   const [active, setActive] = useState(ids[0]);
   const baseId = useId();
@@ -49,7 +51,7 @@ export function QuestTabs({ tabs }: { tabs: QuestTab[] }) {
 
   return (
     <div className="quest-tabs">
-      <div ref={listRef} role="tablist" aria-label="Opportunity details" className="quest-tabs__list print:hidden" onKeyDown={onKey}>
+      <div ref={listRef} role="tablist" aria-label={translate("quests.tabs.label")} className="quest-tabs__list print:hidden" onKeyDown={onKey}>
         {tabs.map((t) => (
           <button
             key={t.id}

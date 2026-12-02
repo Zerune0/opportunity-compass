@@ -3,8 +3,8 @@
  * 1. app/connect/ 与 lib/connect/ 的源码不直接碰浏览器存储，一律经过 lib/store 导出的函数；
  *    也不用 lib/store 的底层工具（readJSON / writeJSON / removeKey / storageKey / STORE_KEYS / STORE_VALIDATORS）。
  *    测试文件（*.test.ts）要用内存版存储模拟浏览器，不在检查范围内。
- * 2. 每个 app/connect/**\/page.tsx 都在 app/connect/layout.tsx 之下，而这个 layout 原样写着本地演示的那句话，
- *    所以没有哪个 Connect 页面能漏掉它。
+ * 2. 每个 app/connect/**\/page.tsx 都在 app/connect/layout.tsx 之下，而这个 layout 渲染本地演示提示的词典键
+ *    connect.layout.demo_notice（en.json 里就是那句英文，zh / es 各有译文），所以没有哪个 Connect 页面能漏掉它。
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -14,6 +14,9 @@ import { describe, expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const rel = (p: string) => relative(ROOT, p).split('\\').join('/');
 const DEMO_SENTENCE = 'Local demo. There are no real publishers here and no one is contacted.';
+const DEMO_KEY = 'connect.layout.demo_notice';
+const messages = (locale: string): Record<string, string> =>
+  JSON.parse(readFileSync(resolve(ROOT, `messages/${locale}.json`), 'utf8')) as Record<string, string>;
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -117,11 +120,16 @@ describe('静态守卫：每个 Connect 页面都带本地演示提示', () => {
     for (const p of pages) expect(p.startsWith('app/connect/')).toBe(true);
   });
 
-  it('layout 原样写着那句话并渲染 children', () => {
+  it('layout 渲染那句话的词典键并渲染 children；en.json 里就是那句话，zh / es 都有译文', () => {
     const layout = readFileSync(resolve(ROOT, 'app/connect/layout.tsx'), 'utf8');
-    expect(layout).toContain(DEMO_SENTENCE);
+    expect(layout).toMatch(new RegExp(`<T\\s+id="${DEMO_KEY.replace(/\./g, '\\.')}"\\s*/>`));
     expect(layout).toMatch(/\{children\}/);
     expect(layout).toMatch(/export default function/);
+    expect(messages('en')[DEMO_KEY]).toBe(DEMO_SENTENCE);
+    for (const locale of ['zh', 'es']) {
+      expect(messages(locale)[DEMO_KEY]?.trim()).toBeTruthy();
+      expect(messages(locale)[DEMO_KEY]).not.toBe(DEMO_SENTENCE);
+    }
   });
 
   it('app/connect 下没有别的 layout / template 能绕开它', () => {

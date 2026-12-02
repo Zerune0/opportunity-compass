@@ -33,7 +33,7 @@ import {
   type ScenarioChoice,
   type ScenarioRosterRef,
 } from './scenario-choice';
-import WhatIf, { ScenarioPicker, type ClientScenarioEntry } from './what-if';
+import WhatIf, { type ClientScenarioEntry } from './what-if';
 
 const sample = (id: string): BridgeProfileRef => ({ id, is_sample: true });
 
@@ -268,14 +268,7 @@ function statusOf(html: string): { id: string; text: string } | null {
 const describedBy = (html: string) => html.match(/<select [^>]*aria-describedby="([^"]*)"/)?.[1].split(' ') ?? [];
 
 function renderPicker(entries: ClientScenarioEntry[], choice: ScenarioChoice): string {
-  return renderToStaticMarkup(
-    createElement(ScenarioPicker, {
-      entries,
-      entry: selectedEntry(entries, choice)!,
-      note: autoSelectedNote(entries, choice),
-      onChoose: () => {},
-    }),
-  );
+  return renderToStaticMarkup(createElement(WhatIf, { entries, initialChoice: choice }));
 }
 
 describe('渲染', () => {

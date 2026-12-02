@@ -18,9 +18,15 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
     await expect(page.getByRole("heading", { name: `Main Quest: ${DEMO_OPPORTUNITY_TITLE}` })).toBeVisible();
     await expect(page.getByText("Sample data")).toBeVisible();
+    // The one-click sample lands on the map heading with a page title naming the opportunity.
+    await expect(page.getByRole("heading", { level: 1, name: "Adventure Map" })).toBeFocused();
+    await expect(page).toHaveTitle(`Map: ${DEMO_OPPORTUNITY_TITLE} – Opportunity Compass`);
     const routes = page.getByRole("region", { name: "Preparation routes" });
+    // One route at a time: the route tabs choose which one the map and the steps show.
+    const routeTabs = routes.getByRole("tablist", { name: "Choose a route" });
+    await expect(routeTabs.getByRole("tab", { name: /Learning first/ })).toHaveAttribute("aria-selected", "true");
+    await expect(routeTabs.getByRole("tab", { name: /Practice first/ })).toBeVisible();
     await expect(routes.getByRole("heading", { name: "Learning first", exact: true })).toBeVisible();
-    await expect(routes.getByRole("heading", { name: "Practice first", exact: true })).toBeVisible();
     // Before any new evidence, the notebook step is still to do.
     const notebook = routes.getByRole("article").filter({
       has: page.getByRole("heading", { name: "Explore one public climate dataset in a short notebook" }),
@@ -69,6 +75,26 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(page.getByRole("main")).toContainText(DEMO_OPPORTUNITY_TITLE);
   });
 
+  await test.step("My results: only recorded feedback appears, and sample data stays separate", async () => {
+    const tabs = page.getByRole("tablist", { name: "Journal sections" });
+    const resultsTab = tabs.getByRole("tab", { name: /Calendar & my results/ });
+    await resultsTab.click();
+    const outcomes = page.locator("#journal-outcomes");
+    await expect(outcomes.getByRole("heading", { name: "My results" })).toBeVisible();
+    const discoveries = outcomes.getByText("Discoveries recorded by you").locator("..");
+    await expect(discoveries).toContainText("0 self-reported · 0 sample or simulated");
+    // This build has no Supabase variables: sharing is not offered and there is no sign-in link.
+    await expect(outcomes).toContainText("Sharing is not available on this site yet.");
+    await expect(outcomes.getByRole("link", { name: "Sign in to share" })).toHaveCount(0);
+
+    await tabs.getByRole("tab", { name: /My quests/ }).click();
+    await page.getByText("Optional: your own feedback").click();
+    await page.getByLabel("Did you find this opportunity through this app (one you did not know before)?").selectOption("yes");
+    await page.getByRole("button", { name: "Save feedback" }).click();
+    await resultsTab.click();
+    await expect(discoveries).toContainText("0 self-reported · 1 sample or simulated");
+  });
+
   await test.step("Skill Passport: add an evidence item linked to a preparation step", async () => {
     await page.goto(`/passport?opp=${DEMO_OPPORTUNITY_ID}`);
     const form = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Add evidence" }) });
@@ -112,7 +138,7 @@ test("demo main line: sample map → details → journal → evidence → map �
   });
 
   await test.step("Organizer step 3 · Compare and apply: write the simulated support back to the student side", async () => {
-    await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Compare and apply" }).click();
+    await page.getByRole("region", { name: "Step 2 · Results" }).getByRole("button", { name: "Compare and apply" }).click();
     await expect(page).toHaveURL(/[?&]step=3/);
     const step3 = page.getByRole("region", { name: "Step 3 · Compare and apply" });
     await expect(step3.getByRole("table")).toBeVisible();
@@ -138,7 +164,9 @@ test("demo main line: sample map → details → journal → evidence → map �
     await page
       .getByLabel("Demo scenario (Sample)")
       .selectOption({ label: "Sample / simulated scenario: laptop loans and transport support for an in-person opportunity" });
-    await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Compare and apply" }).click();
+    // Steps not reached yet are not clickable in the step bar: go through results.
+    await page.getByRole("button", { name: "See results" }).click();
+    await page.getByRole("region", { name: "Step 2 · Results" }).getByRole("button", { name: "Compare and apply" }).click();
     const bridge = page.getByRole("region", { name: "Send approved support to the student side" });
     await bridge.getByRole("button", { name: "Undo: remove the simulated support written from this scenario" }).click();
     await expect(bridge.getByRole("status")).toContainText("Removed 1 simulated grant.");

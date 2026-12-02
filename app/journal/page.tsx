@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { JournalPage } from "./JournalPage";
+import { DocumentTitle } from "@/components/rpg/site-language";
 
 export const metadata: Metadata = {
   title: "Quest Journal · Opportunity Compass",
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <JournalPage />;
+  return <><DocumentTitle id="site.title.journal" /><JournalPage /></>;
 }

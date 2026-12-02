@@ -1,4 +1,5 @@
 import type { Opportunity } from "../../lib/types";
+import { englishT, formatText, placeText, type Translate } from "./quest-labels";
 
 /** Saved order is the user's order; filters and recommendation scores do not reorder it. */
 export function savedComparisonOpportunities(catalog: readonly Opportunity[], saved: readonly string[]) {
@@ -8,17 +9,15 @@ export function savedComparisonOpportunities(catalog: readonly Opportunity[], sa
         return opportunity ? [opportunity] : [];
     });
 }
-const formats: Record<Opportunity["location"]["format"], string> = {
-    online: "Online", in_person: "In person", hybrid: "Hybrid", unknown: "Unconfirmed",
-};
 /** Display recorded facts only; unknown cost/hours never become zero. */
-export function comparisonFacts(opportunity: Opportunity) {
+export function comparisonFacts(opportunity: Opportunity, t: Translate = englishT) {
+    const unknown = t("quests.unknown");
     return {
-        deadline: opportunity.deadline ?? "Unknown",
-        format: formats[opportunity.location.format],
-        location: [opportunity.location.city, opportunity.location.state, opportunity.location.country].filter(Boolean).join(", ") || (opportunity.location.format === "online" ? "Online" : "Unknown"),
-        fee: opportunity.cost.fee_usd == null ? "Unknown" : `$${opportunity.cost.fee_usd}`,
-        hours: opportunity.time_commitment.hours_per_week == null ? "Unknown" : `${opportunity.time_commitment.hours_per_week} h/week`,
-        travel: opportunity.cost.requires_travel_expense === true ? "Participant-paid travel" : opportunity.cost.requires_travel_expense === false ? "No participant-paid travel recorded" : "Travel costs unconfirmed",
+        deadline: opportunity.deadline ?? unknown,
+        format: opportunity.location.format === "unknown" ? t("quests.compare.unconfirmed") : formatText(opportunity.location.format, t),
+        location: placeText(opportunity) || (opportunity.location.format === "online" ? t("quests.location.online") : unknown),
+        fee: opportunity.cost.fee_usd == null ? unknown : `$${opportunity.cost.fee_usd}`,
+        hours: opportunity.time_commitment.hours_per_week == null ? unknown : t("quests.hours.perWeek", { hours: opportunity.time_commitment.hours_per_week }),
+        travel: opportunity.cost.requires_travel_expense === true ? t("quests.compare.travelPaid") : opportunity.cost.requires_travel_expense === false ? t("quests.compare.travelFree") : t("quests.compare.travelUnknown"),
     };
 }
