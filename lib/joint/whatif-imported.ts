@@ -469,10 +469,11 @@ function splitCodes(texts: readonly string[]): { texts: string[]; codes: Importe
 // ───────────────────────────── 主函数 ─────────────────────────────
 
 /**
- * 学生数 × 机会数测试过的最大规模（名单最多 2,000 名学生 × 自己的项目 + 目录里 27 个机会 = 56,000 个对，
- * 2026-12-01 实测 What-if 约 1–1.5 秒；见 ./imported-bands.test.ts）。超过时视图给 size_warning（目录再变大时）。
+ * 学生数 × 机会数测试过的最大规模（名单最多 2,000 名学生 × 自己的项目 + 目录里最多 49 个机会 = 100,000 个对；
+ * 2026-12-02 用当时目录里的 40 个真实机会（2,000 × 41 = 82,000 个对）实测，见 ./imported-bands.test.ts）。
+ * 超过时视图给 size_warning；目录超过 49 个机会时测试会提醒重新实测并更新这里。
  */
-export const IMPORTED_TESTED_PAIR_LIMIT = 56_000;
+export const IMPORTED_TESTED_PAIR_LIMIT = 100_000;
 
 /** 求解（达到搜索上限时可能换成贪心方案）。runImportedWhatIf 与 runImportedBaselines 共用。 */
 function computeImported(scenario: Scenario, input: WhatIfInput, availableFloors: readonly FairnessFloor[]) {

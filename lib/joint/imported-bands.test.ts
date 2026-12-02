@@ -308,7 +308,7 @@ describe('年级范围必须留下至少 10 名学生（每次改设置都是一
 
 // ───────────────────────────── 求解器断崖 ─────────────────────────────
 
-describe('求解器断崖：2,000 名学生 × 自己的项目 + 目录里全部机会（现在 27 个）、三项不限名额的措施', () => {
+describe('求解器断崖：2,000 名学生 × 自己的项目 + 目录里全部真实机会（2026-12-02：40 个）、三项不限名额的措施', () => {
   const rows = importRows(Array.from({ length: 2000 }, (_, k) => variedRow(k)));
   const scenarioAt = (budget: number) => {
     const r = buildImportedScenario({
