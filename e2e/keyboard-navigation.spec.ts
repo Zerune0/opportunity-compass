@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+import { DEMO_OPPORTUNITY_ID } from "./helpers";
+
+test("keyboard navigation opens map steps and switches Quest Details tabs", async ({ page }) => {
+  await page.goto("/map");
+  const sample = page.getByRole("button", { name: "Load Sample student Maya and show the map" });
+  await sample.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
+
+  const map = page.locator(".rpg-route-svg");
+  const start = map.getByRole("listitem", { name: /Start here/ });
+  await start.focus();
+  await page.keyboard.press("ArrowDown");
+  const firstStep = map.getByRole("listitem", { name: /Step 2 of/ });
+  await expect(firstStep).toBeFocused();
+  await page.keyboard.press("Enter");
+  const stepDetails = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Finish an intro Python exercise set" }) }).locator("details.rpg-step-details");
+  await expect(stepDetails).toHaveAttribute("open", "");
+  await expect(stepDetails.locator("summary")).toBeFocused();
+
+  const details = page.getByRole("link", { name: "Details and Quest Journal" });
+  await details.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/quests/${DEMO_OPPORTUNITY_ID}$`));
+
+  const eligibility = page.getByRole("tab", { name: /Eligibility & reach/ });
+  const fit = page.getByRole("tab", { name: /Fit & gaps/ });
+  await eligibility.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(fit).toBeFocused();
+  await expect(fit).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: /Fit & gaps/ })).toBeVisible();
+});
