@@ -55,10 +55,6 @@ export function stepDocumentTitle(step: OrganizerStep, label: string, simulated 
 
 const max = (a: OrganizerStep, b: OrganizerStep): OrganizerStep => (a > b ? a : b);
 
-function focusStepHeading() {
-  window.setTimeout(() => document.getElementById("organizer-step-heading")?.focus());
-}
-
 function urlFor(next: OrganizerStep): URL {
   const url = new URL(window.location.href);
   if (next === 1) url.searchParams.delete("step");
@@ -73,6 +69,14 @@ function urlFor(next: OrganizerStep): URL {
 export function useOrganizerStep() {
   const [step, setStep] = useState<OrganizerStep>(1);
   const [reached, setReached] = useState<OrganizerStep>(1);
+  // Each step change that should move focus bumps this counter in the same update as the step. The effect below then
+  // runs after React has committed that step, so it focuses the new step's heading. (A setTimeout could fire before
+  // the commit under load and focus the old heading, which is then removed, leaving focus on <body>.)
+  const [focusRequest, setFocusRequest] = useState(0);
+  const focusStepHeading = useCallback(() => setFocusRequest((n) => n + 1), []);
+  useEffect(() => {
+    if (focusRequest > 0) document.getElementById("organizer-step-heading")?.focus();
+  }, [focusRequest]);
   useEffect(() => {
     const sync = () => {
       const s = stepFromSearch(window.location.search);
@@ -89,7 +93,7 @@ export function useOrganizerStep() {
       window.clearTimeout(timer);
       window.removeEventListener("popstate", onPop);
     };
-  }, []);
+  }, [focusStepHeading]);
   const goTo = useCallback((next: OrganizerStep) => {
     // Clicking the step you are on adds no history entry, so Back still goes to the previous step.
     if (stepFromSearch(window.location.search) === next) return;
@@ -98,13 +102,13 @@ export function useOrganizerStep() {
     setReached((r) => max(r, next));
     window.scrollTo({ top: 0 });
     focusStepHeading();
-  }, []);
+  }, [focusStepHeading]);
   /** Moves to a step without adding a history entry (used when settings are not valid for the step in the URL). */
   const replaceStep = useCallback((next: OrganizerStep) => {
     window.history.replaceState(null, "", urlFor(next));
     setStep(next);
     focusStepHeading();
-  }, []);
+  }, [focusStepHeading]);
   /** Forgets the steps reached so far (e.g. after switching to another sample scenario on step 1). */
   const resetReached = useCallback(() => setReached(1), []);
   return { step, reached, goTo, replaceStep, resetReached };

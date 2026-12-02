@@ -49,16 +49,25 @@ test("sample What-if: with invalid settings the later steps are not clickable an
   await page.goto("/organizer");
   await settle(page);
   const steps = page.getByRole("navigation", { name: "What-if steps" });
+  const step1 = page.getByRole("heading", { name: "Step 1 · Settings" });
   await page.getByRole("button", { name: "See results" }).click();
   await expect(page).toHaveURL(/[?&]step=2/);
-  await page.getByRole("button", { name: "Edit settings" }).first().click();
-  await page.getByLabel("Budget (USD, Sample)").fill("");
+  // Browser Back to step 1 keeps the ?step=2 entry ahead in the history ("Edit settings" would push a new entry and
+  // drop it, so Forward would do nothing).
+  await page.goBack();
+  await expect(page).not.toHaveURL(/step=/);
+  await expect(step1).toBeFocused();
+  const budget = page.getByLabel("Budget (USD, Sample)");
+  await budget.fill("");
+  await expect(budget).toBeFocused();
   await expect(page.getByRole("button", { name: "See results" })).toBeDisabled();
   await expect(steps.getByRole("button")).toHaveCount(1);
   await expect(page.getByText("Please enter a budget (US dollars, 0 or more).").first()).toBeVisible();
 
+  // Forward opens ?step=2, but the settings are invalid: the page returns to step 1 (replacing that entry) and moves
+  // focus from the budget field to the step 1 heading once step 1 has rendered.
   await page.goForward();
-  await expect(page.getByRole("heading", { name: "Step 1 · Settings" })).toBeFocused();
+  await expect(step1).toBeFocused();
   await expect(page).not.toHaveURL(/step=2/);
   await expect(page.getByText("Settings are incomplete or invalid, so nothing is computed yet.", { exact: false })).toBeVisible();
   expect(errors, "console errors").toEqual([]);
