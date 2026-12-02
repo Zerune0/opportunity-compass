@@ -56,8 +56,8 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
       <p className="rpg-slot__meta">
         <span className="rpg-slot__kind">{uiLabel(kindLabel(item.kind))}</span>
         <StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
-        {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
       </p>
+      {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
       <StatusHelp />
       {body}
     </QuestCard>
@@ -67,7 +67,8 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
     <QuestCard lang={locale}>
       <h3>{evidenceTitle(item, t)}</h3>
       <p className="rpg-row"><StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
-        {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>} <span>{uiLabel(kindLabel(item.kind))}</span></p>
+        <span>{uiLabel(kindLabel(item.kind))}</span></p>
+      {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
       <StatusHelp />
       {body}
     </QuestCard>
