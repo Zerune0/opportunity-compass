@@ -86,8 +86,10 @@ test("an unsent correction draft stays visible but its GitHub link waits for con
   await expect(page.getByRole("link", { name: "Review public issue on GitHub (opens in a new tab)" })).toHaveCount(0);
 });
 
-test("a local student profile marker does not enter cached pages or document responses", async ({ page }) => {
-  const marker = "qa-private-student-marker-4f35c8";
+test("local profile, Journal note and route snapshot stay out of cached pages and document responses", async ({ page }) => {
+  const profileMarker = "qa-private-student-marker-4f35c8";
+  const noteMarker = "qa-private-journal-note-9e51b2";
+  const snapshotMarker = "qa-private-route-snapshot-7d93a1";
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await loadSampleStudent(page, "Maya");
@@ -95,12 +97,32 @@ test("a local student profile marker does not enter cached pages or document res
     const profile = JSON.parse(localStorage.getItem(key) ?? "null");
     if (!profile) throw new Error("Sample profile was not stored");
     localStorage.setItem(key, JSON.stringify({ ...profile, display_name: marker }));
-  }, { key: storeKey("profile"), marker });
+  }, { key: storeKey("profile"), marker: profileMarker });
+
+  await page.goto(`/quests/${DEMO_OPPORTUNITY_ID}`);
+  await page.getByRole("region", { name: "Quest Journal" }).getByRole("button", { name: "Add to my Quest Journal" }).click();
+  await page.goto("/journal");
+  await page.getByText("Optional: your own feedback").click();
+  await page.getByLabel("What helped or did not help? (optional)").fill(noteMarker);
+  await page.getByRole("button", { name: "Save feedback" }).click();
+  expect(await page.evaluate((key) => localStorage.getItem(key), storeKey("journal"))).toContain(noteMarker);
+
+  await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
+  await expect(page.getByRole("region", { name: "Preparation routes", exact: true })).toBeVisible();
+  await page.evaluate(({ key, marker }) => {
+    const snapshots = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (!Array.isArray(snapshots) || snapshots.length === 0) throw new Error("Map did not save a route snapshot");
+    snapshots[0].trigger_detail = marker;
+    localStorage.setItem(key, JSON.stringify(snapshots));
+  }, { key: storeKey("plan_snapshots"), marker: snapshotMarker });
 
   for (const path of ["/", "/quests", `/quests/${DEMO_OPPORTUNITY_ID}`, "/map", "/passport", "/journal"]) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(200);
-    expect(await response?.text(), `document response for ${path}`).not.toContain(marker);
+    const body = await response?.text();
+    expect(body, `document response for ${path}`).not.toContain(profileMarker);
+    expect(body, `document response for ${path}`).not.toContain(noteMarker);
+    expect(body, `document response for ${path}`).not.toContain(snapshotMarker);
   }
 
   const cachedBodies = await page.evaluate(async () => {
@@ -115,5 +137,9 @@ test("a local student profile marker does not enter cached pages or document res
     return bodies;
   });
   expect(cachedBodies.length).toBeGreaterThan(0);
-  for (const body of cachedBodies) expect(body).not.toContain(marker);
+  for (const body of cachedBodies) {
+    expect(body).not.toContain(profileMarker);
+    expect(body).not.toContain(noteMarker);
+    expect(body).not.toContain(snapshotMarker);
+  }
 });

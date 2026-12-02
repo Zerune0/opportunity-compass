@@ -7,7 +7,7 @@ Status: implementation, production build, desktop offline browser checks, and Li
 | Install prompt is optional and app can be added to the home screen | iPhone Safari and Android Chrome | Pending | Confirm there is no forced install prompt; record install behavior per browser. |
 | Main pages open in airplane mode after an online visit | Phone, airplane mode | Pending | Visit Home, Quest Board, a saved opportunity detail, Map, Passport and Journal once; then enable airplane mode and open each again. |
 | Previously viewed opportunity detail is available offline | Phone, airplane mode | Pending | Confirm the cached public catalog page opens and stale content is identified as offline. |
-| Student data is not in Cache Storage or server responses | Browser storage inspection | Partial | Automated profile-marker check passed; inspect notes, routes, snapshots and authenticated responses before sign-off. |
+| Student data is not in Cache Storage or server responses | Browser storage inspection | Partial | Automated profile, Journal-note and route-snapshot checks passed; inspect authenticated responses before sign-off. |
 | PWA installability checks | Lighthouse 11.7.1, desktop headless Chromium | Passed | Local production build scored 100/100 on the PWA category. See [audit JSON](b2-lighthouse-pwa-2026-12-01.json). Real-phone installation remains a separate pending check. |
 
 ## Desktop browser check — 2026-12-01
@@ -18,7 +18,7 @@ Follow-up: with a synthetic Maya profile, offline navigation to `/map?opp=sample
 
 Saved-detail follow-up: isolated desktop Chrome preloaded one saved sample opportunity from Home, including the detail page's scripts. With network disabled, first navigation to its detail URL rendered the full opportunity, requirements and offline banner. Initial title assertion timed out because rendered heading text was uppercase; inspected page content confirmed successful hydration. Background Next.js prefetch requests still fail offline; these did not prevent the hard-navigation flow.
 
-Privacy follow-up: a production-build Chromium test put a unique synthetic marker in the local student profile, visited Home, Quest Board, a saved opportunity, Map, Passport and Journal, then inspected those document responses and every Cache Storage body. The marker appeared in neither. This is automated evidence for the profile field only; notes, snapshots and account-backed responses remain to be checked.
+Privacy follow-up: a production-build Chromium test put distinct synthetic markers in the local student profile, a saved Journal note and a saved route snapshot, visited Home, Quest Board, a saved opportunity, Map, Passport and Journal, then inspected those document responses and every Cache Storage body. None of the markers appeared in the responses or cache. Account-backed responses remain to be checked.
 
 ## Lighthouse PWA audit — 2026-12-01
 
