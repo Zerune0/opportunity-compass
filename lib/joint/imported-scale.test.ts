@@ -116,7 +116,7 @@ describe('规模探测：基线对比单独计时（紧预算，6 个机会）',
       expect(unlimited.status).toBe('ok');
       if (unlimited.status !== 'ok') return;
       const joint = unlimited.baselines.rows.find((r) => r.id === 'joint');
-      expect(joint?.verified?.R1_count).toBe(view.R1_count);
+      expect(joint?.verified?.R1_count).toEqual(view.R1_count);
       const limited = runImportedBaselines(s, input);
       expect(limited.status).toBe(pairs <= IMPORTED_BASELINE_PAIR_LIMIT ? 'ok' : 'too_large');
       results[`baselines:tight:${pairs}`] = { solver_status: view.status, baselines_ms: baselinesMs, what_if_view_ms: whatIfMs };

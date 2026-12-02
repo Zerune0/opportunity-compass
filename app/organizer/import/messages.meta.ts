@@ -273,14 +273,10 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.page.ok.blank_col_column': { where: `${PAGE}：每列留空数表的表头「Column」`, sample: {} },
   'import.page.ok.blank_col_count': { where: `${PAGE}：每列留空数表的表头（这一列留空的学生数）`, sample: {} },
   'import.page.ok.blank_not_in_file': { where: `${PAGE}：每列留空数表里，文件没有这一列时列名后的标注`, sample: {} },
-  'import.page.ok.blank_suppressed': {
-    where: `${PAGE}：每列留空数表里，为保护少于 10 名学生的小组（本组、其余的人，或两格相减得出的一组）不显示数字时`,
-    sample: { min: 10 },
-  },
   'import.page.ok.blank_hidden': { where: `${PAGE}：名单少于 10 名学生时，代替每列留空数表的一句话`, sample: { min: 10 } },
   'import.page.ok.no_breakdown': { where: `${PAGE}：每列留空数表下方，这一页不按取值分组`, sample: {} },
   'import.page.ok.small_list': {
-    where: `${PAGE}：名单少于 10 名学生时的说明（报告的表格里没有数字，但全名单的总数照常显示、只涉及几个人）`,
+    where: `${PAGE}：名单少于 10 名学生时的说明（报告里每个计数都是 0 或 fewer than 10，只有名单的大小是确切的）`,
     sample: { min: 10 },
   },
   'import.page.ok.missing_heading': { where: `${PAGE}：导入成功后，「名单里没有什么」小标题`, sample: {} },
@@ -312,14 +308,22 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.source.imported': { where: '数据来源选择：我导入的名单（单选项）', sample: {} },
   'import.source.hint': { where: '数据来源选择下方的说明', sample: {} },
 
-  'import.protected.too_few': { where: '两份报告（导入的名单）：人数太少、不显示数字的格子里的固定文字', sample: {} },
+  'import.band.zero': { where: '导入名单的所有页面：计数为 0 时的写法', sample: {} },
+  'import.band.fewer_than': { where: '导入名单的所有页面：计数是 1–9 时的写法（min 是档宽 10）', sample: { min: 10 } },
+  'import.band.range': { where: '导入名单的所有页面：计数不少于 10 时的档位（如 20–29）', sample: { low: 20, high: 29 } },
+  'import.band.usd_exact': { where: '导入名单的所有页面：不涉及计数、确切的金额（已带 $）', sample: { usd: '$100' } },
+  'import.band.usd_range': { where: '导入名单的所有页面：由计数算出来的金额范围（已带 $）', sample: { low: '$250', high: '$475' } },
   'import.protected.rule': {
-    where: '两份报告（导入的名单）：说明小组保护规则的几句话（少于 10 人的计数不显示、能相减算出它的也不显示、全名单总数照实显示）',
-    sample: { min: 10 },
+    where: '导入名单的所有页面：说明计数按 10 一档显示、金额给范围、这样加减算不出小组、只有名单大小是确切的',
+    sample: { width: 10, next: 19 },
   },
   'import.protected.all_suppressed': {
-    where: '障碍汇总（导入的名单）：名单少于 10 人、表格里没有任何数字时的说明（总数照常显示）',
+    where: '两份报告（导入的名单）：名单少于 10 人、每个计数都是 0 或 fewer than 10 时的说明',
     sample: { min: 10 },
+  },
+  'import.protected.per_query': {
+    where: '两份报告（导入的名单）：说明每次改第 1 步的设置都是一次新的查询、两次查询相比仍可能缩小到小组',
+    sample: {},
   },
   'import.report.computing': { where: '两份报告（导入的名单）：计算期间显示的状态（读屏会读出）', sample: {} },
 
@@ -425,12 +429,24 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.whatif.results_heading': { where: 'What-if（导入的名单）第 2 步：结果小标题（模拟结果）', sample: {} },
   'import.whatif.results_heading_note': { where: 'What-if（导入的名单）第 2 步：结果小标题后的括注', sample: {} },
   'import.whatif.live': {
-    where: '读屏播报：求解状态与三个数（G、L、N；数字或「—」）',
+    where: '读屏播报：求解状态与三个数（G、L、N；数字、「—」或「Too few to show」）',
     sample: { status: 'Optimal plan found', g: '12', l: '0', n: '+12' },
   },
   'import.whatif.status': {
     where: 'What-if（导入的名单）第 2 步：求解状态（status 是 lib 的状态名，code 是状态代码，不翻译）',
     sample: { status: 'Optimal plan found', code: 'OPTIMAL' },
+  },
+  'import.whatif.search_limit': {
+    where: 'What-if（导入的名单）第 2 步：求解器达到搜索上限时的醒目说明（没有证明最优）',
+    sample: {},
+  },
+  'import.whatif.search_limit_greedy': {
+    where: 'What-if（导入的名单）第 2 步：达到搜索上限、显示的是复核通过的简单贪心方案时的补充说明',
+    sample: {},
+  },
+  'import.whatif.size_warning': {
+    where: 'What-if（导入的名单）第 2 步：学生数 × 机会数超过测试过的规模时的提醒',
+    sample: { pairs: 42000, tested: 40000 },
   },
   'import.whatif.mode_line': { where: 'What-if（导入的名单）第 2 步：当前模式（mode 是 lib 的模式名）', sample: { mode: 'Protected mode' } },
   'import.whatif.g': { where: 'What-if（导入的名单）第 2 步：大数字「新增可达 G」；第 3 步基线表的列名', sample: {} },
@@ -438,7 +454,11 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.whatif.l': { where: 'What-if（导入的名单）第 2 步：大数字「失去 L」与失去小节的标题；第 3 步基线表的列名', sample: {} },
   'import.whatif.l_hint': { where: 'What-if（导入的名单）第 2 步：大数字 L 下的说明', sample: {} },
   'import.whatif.n': { where: 'What-if（导入的名单）第 2 步：大数字「净变化 N」；第 3 步基线表的列名', sample: {} },
-  'import.whatif.n_hint': { where: 'What-if（导入的名单）第 2 步：大数字 N 下的说明', sample: {} },
+  'import.whatif.n_hint': { where: 'What-if（导入的名单）第 2 步：大格子「净变化」下的说明（只比较 G 与 L 的档位，没有确切数）', sample: {} },
+  'import.whatif.net.no_change': { where: 'What-if（导入的名单）：净变化——新增与失去都是 0', sample: {} },
+  'import.whatif.net.gain_exceeds_loss': { where: 'What-if（导入的名单）：净变化——新增的档位高于失去的档位', sample: {} },
+  'import.whatif.net.loss_exceeds_gain': { where: 'What-if（导入的名单）：净变化——失去的档位高于新增的档位', sample: {} },
+  'import.whatif.net.unclear': { where: 'What-if（导入的名单）：净变化——两个档位重叠，看不出哪个多', sample: {} },
   'import.whatif.r0': { where: 'What-if（导入的名单）第 2 步：方案前可达的对数', sample: {} },
   'import.whatif.r1': { where: 'What-if（导入的名单）第 2 步：方案后可达的对数', sample: {} },
   'import.whatif.total_cost': { where: 'What-if（导入的名单）第 2 步：总成本', sample: {} },
@@ -453,15 +473,11 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.whatif.selected_none': { where: 'What-if（导入的名单）第 2 步：方案没有启用任何措施时', sample: {} },
   'import.whatif.selected_item': {
     where: 'What-if（导入的名单）第 2 步：每项选中的措施（name 是主办方写的名称或措施的显示名）',
-    sample: { name: 'Support measure 1: Device loan', students: 12, subtotal: '$340', fixed: '$100', per_student: '$240' },
+    sample: { name: 'Support measure 1: Device loan', students: '10–19', subtotal: '$300–$480', fixed: '$100', per_student: '$200–$380' },
   },
   'import.whatif.capacity_item': {
     where: 'What-if（导入的名单）第 2 步：每项措施的名额占用',
-    sample: { name: 'Support measure 1: Device loan', used: 12, capacity: 20 },
-  },
-  'import.whatif.capacity_full': {
-    where: 'What-if（导入的名单）第 2 步：每项措施的名额占用（已满）',
-    sample: { name: 'Support measure 1: Device loan', used: 20, capacity: 20 },
+    sample: { name: 'Support measure 1: Device loan', used: '10–19', capacity: 20 },
   },
   'import.whatif.capacity_unlimited': {
     where: 'What-if（导入的名单）第 2 步：名额不限的措施',
@@ -474,8 +490,8 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.whatif.check_passed': { where: '逐项复核：通过的一项（label 是 lib 的检查名）', sample: { label: 'Within budget' } },
   'import.whatif.check_failed': { where: '逐项复核：没通过的一项（label 是 lib 的检查名）', sample: { label: 'Within budget' } },
   'import.whatif.withheld': {
-    where: 'What-if（导入的名单）第 2 步：因涉及人数很少的组而不显示的说明的条数',
-    sample: { min: 10, count: 2 },
+    where: 'What-if（导入的名单）第 2 步：因含确切计数而不显示的说明的条数',
+    sample: { count: 2 },
   },
   'import.whatif.uncovered_heading': { where: 'What-if（导入的名单）第 2 步：「仍未覆盖」小标题', sample: {} },
   'import.whatif.uncovered_pairs_label': { where: '「仍未覆盖」：方案后仍不可达的对数（整份名单的总数）的标签', sample: {} },
@@ -535,7 +551,7 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   },
   'import.whatif.baseline_why_hidden': { where: '基线对比表：「为什么不可执行」弹窗的第二句', sample: {} },
   'import.whatif.coordination': { where: '基线对比表：D 行的协调轮数（text 是 lib 的说明）', sample: { text: '2 rounds, converged' } },
-  'import.whatif.repaired_net': { where: '基线对比表：先到先得截断后的净变化（已带正负号）', sample: { n: '+3' } },
+  'import.whatif.repaired_net': { where: '基线对比表：先到先得截断后的净变化（已带正负号）', sample: { n: 'More gained than lost' } },
   'import.whatif.details': { where: '基线对比表：打开截断明细弹窗的按钮', sample: {} },
   'import.whatif.repaired_title': {
     where: '基线对比表：截断明细弹窗的标题（approach 是 lib 的做法名）',
@@ -544,7 +560,7 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.whatif.repaired_intro': { where: '基线对比表：截断明细弹窗的第一句', sample: {} },
   'import.whatif.repaired_values': {
     where: '基线对比表：截断明细弹窗里的数字（n 已带正负号，cost 已带 $）',
-    sample: { r1: 20, g: 5, l: 0, n: '+5', cost: '$100' },
+    sample: { r1: '20–29', g: 'fewer than 10', l: '0', n: 'More gained than lost', cost: '$20–$180' },
   },
   'import.whatif.assumptions_heading': { where: 'What-if（导入的名单）第 3 步：假设与不确定性小标题', sample: {} },
   'import.whatif.solver_notes': { where: 'What-if（导入的名单）第 3 步：展开求解器说明的开关', sample: {} },
@@ -567,8 +583,8 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
     sample: { students: 50, opportunities: 2, pairs: 100, date: '2026-12-01' },
   },
   'import.barriers.reachable_now_total': {
-    where: '障碍汇总（导入的名单）：总数行里现在可达的对数（整份名单的总数，与 What-if 的「Reachable before」是同一个数）',
-    sample: { count: 12 },
+    where: '障碍汇总（导入的名单）：总数行里现在可达的对数（与 What-if 的「Reachable before」是同一格；count 是数字或「Too few to show」）',
+    sample: { count: '10–19' },
   },
   'import.barriers.eligibility.region': { where: '读屏标签：资格表外层的横向滚动区域', sample: {} },
   'import.barriers.eligibility.caption': { where: '障碍汇总（导入的名单）：资格表的表题', sample: {} },
@@ -637,6 +653,10 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.problem.program.device_invalid': { where: `${PROGRAM_PROBLEM}：不认识的设备（value 原样）`, sample: { value: 'phone' } },
   'import.problem.program.grade_invalid': { where: `${PROGRAM_PROBLEM}：年级不合格`, sample: { min: 1, max: 17 } },
   'import.problem.program.grade_range_reversed': { where: `${PROGRAM_PROBLEM}：最低年级高于最高年级`, sample: {} },
+  'import.problem.program.too_few_in_scope': {
+    where: `${PROGRAM_PROBLEM}：年级范围只留下不到 10 名学生，这次不显示任何结果（年级范围控件旁边）`,
+    sample: { min: 10 },
+  },
 
   'import.problem.measure.type_missing': { where: `${MEASURE_PROBLEM}：没选类型`, sample: {} },
   'import.problem.measure.type_invalid': { where: `${MEASURE_PROBLEM}：类型不合格`, sample: {} },

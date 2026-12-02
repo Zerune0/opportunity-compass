@@ -18,8 +18,11 @@ export type { ImportMessageKey, ImportMessageValues } from './messages.en';
 /** 取文字的函数：key 必须是目录里的键。 */
 export type ImportText = (key: ImportMessageKey, values?: ImportMessageValues) => string;
 
-/** 字典里有这个键，且字典的英文与英文源一致（译文没有过期）。 */
-export function isImportKeyTranslated(key: ImportMessageKey): key is ImportMessageKey & MessageKey {
+/**
+ * 字典里有这个键，且字典的英文与英文源一致（译文没有过期）。
+ * 返回 boolean 而不是类型谓词：现在所有键都已并入字典，类型谓词会把「没有翻译」那一支收窄成 never。
+ */
+export function isImportKeyTranslated(key: ImportMessageKey): boolean {
   return (
     Object.prototype.hasOwnProperty.call(dictionaries.en, key) &&
     (dictionaries.en as Record<string, string>)[key] === IMPORT_MESSAGES[key]
@@ -28,7 +31,7 @@ export function isImportKeyTranslated(key: ImportMessageKey): key is ImportMessa
 
 /** 按语言取文字；没有（未过期的）翻译时用英文源。 */
 export function formatImportMessageIn(locale: Locale, key: ImportMessageKey, values: ImportMessageValues = {}): string {
-  if (isImportKeyTranslated(key)) return translate(locale, key, values);
+  if (isImportKeyTranslated(key)) return translate(locale, key as ImportMessageKey & MessageKey, values);
   return IMPORT_MESSAGES[key].replace(/\{(\w+)\}/g, (token: string, name: string) =>
     Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : token,
   );

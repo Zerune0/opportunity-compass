@@ -32,8 +32,10 @@
  *
  * 纯函数、确定性：不读时钟、无随机、无 IO；不修改输入。
  */
-import type { DeviceType, Opportunity, Requirement } from '../types';
+import { checkEligibility } from '../eligibility';
+import type { DeviceType, Opportunity, Requirement, Scenario } from '../types';
 import { DEVICE_TYPES } from '../validation';
+import { MIN_GROUP_SIZE } from './small-cells';
 
 /** 主办方描述的项目的 id 前缀（保留，目录里的机会不得以它开头）。 */
 export const ORGANIZER_PROGRAM_ID_PREFIX = 'org-program-';
@@ -99,6 +101,11 @@ export interface ProgramProblemParams {
   device_invalid: { value: string };
   grade_invalid: { field: 'grade_min' | 'grade_max'; min: number; max: number };
   grade_range_reversed: NoParams;
+  /**
+   * 项目的资格条件（年级范围）只留下少于 min 名名单里的学生（且确实排除了一些人）：这次不给任何结果
+   * （programScopeProblems；不是 buildOrganizerProgram 报的，它不看名单）。
+   */
+  too_few_in_scope: { min: number };
 }
 
 export type ProgramProblemCode = keyof ProgramProblemParams;
@@ -120,6 +127,7 @@ const PROGRAM_PROBLEM_CODE_SET: Record<ProgramProblemCode, true> = {
   device_invalid: true,
   grade_invalid: true,
   grade_range_reversed: true,
+  too_few_in_scope: true,
 };
 
 /** 全部代码（界面层的测试用它检查每个代码都有文字）。 */
@@ -277,4 +285,27 @@ export function buildOrganizerProgram(input: OrganizerProgramInput, n: number = 
     team_requirement: null,
   };
   return { status: 'ok', opportunity };
+}
+
+/**
+ * 主办方自己的项目留下的学生够不够多（C2 评审：跨次查询相减）。主办方可以改第 1 步的年级范围，每改一次就是一次新的查询；
+ * 把范围收窄到只剩几名学生，报告里的名单级总数就只关于这几个人，两次查询一比就能缩小到小组。所以：
+ * 名单里对某个主办方项目**不是**「不符合资格」的学生（符合或无法判断）少于 MIN_GROUP_SIZE 名、而且这个项目确实排除了
+ * 一些学生时，返回 too_few_in_scope（field = grade_min）；页面这次不计算、不显示任何结果。
+ * 名单本身不到 MIN_GROUP_SIZE 名、项目又没有排除任何人时不算（那时所有数字本来就不显示）。
+ * 只返回是否够，不返回留下了几个人（那个数本身就是小组人数）。目录里的机会不看（它们的条件不是主办方设的）。
+ */
+export function programScopeProblems(scenario: Scenario, minGroupSize: number = MIN_GROUP_SIZE): ProgramProblem[] {
+  const problems: ProgramProblem[] = [];
+  for (const o of scenario.opportunities) {
+    if (!isOrganizerProgram(o)) continue;
+    let inScope = 0;
+    for (const s of scenario.students) {
+      if (checkEligibility(s, o, { today: scenario.evaluation_date }).overall !== 'not_eligible') inScope += 1;
+    }
+    if (inScope < minGroupSize && inScope < scenario.students.length) {
+      problems.push({ field: 'grade_min', code: 'too_few_in_scope', params: { min: minGroupSize } });
+    }
+  }
+  return problems;
 }

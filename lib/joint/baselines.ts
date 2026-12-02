@@ -167,6 +167,8 @@ interface Ctx {
   evaluator: JointEvaluator;
   vo: VerifyOptions;
   softGiven: boolean;
+  /** 调用方要截断后的方案时给出（compareBaselinesWithPlans）：行 id → 截断后的方案。不影响任何输出。 */
+  repairedPlans?: Map<BaselineRow['id'], JointPlan>;
 }
 
 interface Measured {
@@ -216,7 +218,12 @@ function truncationNote(kept: number, skipped: number): string {
 }
 
 /** 先到先得截断：按 units 顺序逐个加入，加入后不可执行则跳过。 */
-function firstComeTruncate(ctx: Ctx, units: readonly Pair[], build: (acc: Pair[]) => JointPlan): BaselineRow['repaired'] {
+function firstComeTruncate(
+  ctx: Ctx,
+  id: BaselineRow['id'],
+  units: readonly Pair[],
+  build: (acc: Pair[]) => JointPlan,
+): BaselineRow['repaired'] {
   const acc: Pair[] = [];
   let last: Measured | null = null;
   for (const p of units) {
@@ -227,6 +234,8 @@ function firstComeTruncate(ctx: Ctx, units: readonly Pair[], build: (acc: Pair[]
     }
   }
   const final = last ?? measure(ctx, build([]));
+  // last 是最后一次加入后的 build(acc)（acc 之后不再变），没有加入过时是 build([])：都等于 build(acc)。
+  ctx.repairedPlans?.set(id, build(acc));
   return { ...metricsOf(final.metrics), note: truncationNote(acc.length, units.length - acc.length) };
 }
 
@@ -234,11 +243,25 @@ export function compareBaselines(scenario: Scenario, options?: SolveOptions): Ba
   return compareBaselinesWith(scenario, options);
 }
 
+/**
+ * 与 compareBaselines 相同，另外给出各行截断后的方案（行 id → 方案；只有 repaired 非 null 的行有）。
+ * 只给 ./whatif-imported 用（导入名单要按方案里的学生判断能不能显示截断后的数字）；输出与 compareBaselines 完全相同。
+ */
+export function compareBaselinesWithPlans(
+  scenario: Scenario,
+  options?: SolveOptions,
+): { comparison: BaselineComparison; repairedPlans: Map<BaselineRow['id'], JointPlan> } {
+  const repairedPlans = new Map<BaselineRow['id'], JointPlan>();
+  const comparison = compareBaselinesWith(scenario, options, undefined, repairedPlans);
+  return { comparison, repairedPlans };
+}
+
 /** 与 compareBaselines 相同；maxCoordinationRounds 只供测试注入较小的 D 轮数上限。 */
 export function compareBaselinesWith(
   scenario: Scenario,
   options?: SolveOptions,
   maxCoordinationRounds?: number,
+  repairedPlans?: Map<BaselineRow['id'], JointPlan>,
 ): BaselineComparison {
   const opts: SolveOptions = options ?? {};
   const J = solveJoint(scenario, opts);
@@ -253,6 +276,7 @@ export function compareBaselinesWith(
     evaluator,
     vo,
     softGiven: isGiven(vo.required_intervention_ids) || isGiven(vo.min_gain) || isGiven(vo.fairness_floors),
+    ...(repairedPlans !== undefined ? { repairedPlans } : {}),
   };
 
   const students = [...scenario.students].sort((a, b) => cmpStr(a.id, b.id));
@@ -297,7 +321,7 @@ export function compareBaselinesWith(
       revoked_grant_ids: [],
     };
   };
-  const rowB = rowOf(ctx, 'B_student_side', R0.size + PB.length, buildB(PB), () => firstComeTruncate(ctx, PB, buildB));
+  const rowB = rowOf(ctx, 'B_student_side', R0.size + PB.length, buildB(PB), () => firstComeTruncate(ctx, 'B_student_side', PB, buildB));
 
   // ── C：机构端，按障碍类型贪心 ──
   const U = new Map<string, Set<BarrierType>>();
@@ -376,7 +400,7 @@ export function compareBaselinesWith(
     };
   };
   const rowC = rowOf(ctx, 'C_organizer_side', R0.size + cPairs.length, buildC(cPairs), () =>
-    firstComeTruncate(ctx, cPairs, buildC),
+    firstComeTruncate(ctx, 'C_organizer_side', cPairs, buildC),
   );
 
   // ── D：充分协调的分离式规划器（./baseline-d，不调用 solveJoint）──

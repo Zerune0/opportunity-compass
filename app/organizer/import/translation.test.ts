@@ -8,14 +8,18 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(m =>
 const LOCALES = ['en', 'zh', 'es'] as const satisfies readonly Locale[];
 const ALL_KEYS = Object.keys(IMPORT_MESSAGES) as ImportMessageKey[];
 /** Keys whose dictionary English still equals the source here: these use the dictionaries. */
-const TRANSLATED = ALL_KEYS.filter(isImportKeyTranslated);
+const TRANSLATED = ALL_KEYS.filter(isImportKeyTranslated) as (ImportMessageKey & MessageKey)[];
 /** Keys that are new, or whose English changed after it was translated: these show the English source. */
 const PENDING = ALL_KEYS.filter(key => !isImportKeyTranslated(key));
+/** Templates with no words (only digits, placeholders and punctuation, or a word that is the same in Spanish) are the same in every language. */
+const LANGUAGE_NEUTRAL = new Set(['import.band.zero', 'import.band.range', 'import.band.usd_exact', 'import.band.usd_range', 'import.whatif.uncovered_cause', 'import.program.travel.no']);
 
 describe('Organizer import translation contract', () => {
-  it('the first batch (PR #118) is still served from the dictionaries, apart from keys reworded or removed since', () => {
-    // 150 keys were translated from PR #118. Later work removed 4 of them and reworded 7.
-    expect(TRANSLATED.length).toBeGreaterThanOrEqual(139);
+  it('every C1 + C2 + banding key is in the dictionaries with its current English; only the blind-spot report (C3) keys still fall back to English', () => {
+    const blindSpots = ALL_KEYS.filter(key => key.startsWith('import.blindspots.'));
+    expect(ALL_KEYS.length - blindSpots.length).toBe(450);
+    expect(PENDING).toEqual(blindSpots);
+    expect(TRANSLATED).toHaveLength(450);
   });
 
   for (const locale of LOCALES) {
@@ -24,7 +28,7 @@ describe('Organizer import translation contract', () => {
         const source = IMPORT_MESSAGES[code];
         expect(placeholders(dictionaries[locale][code]), code).toEqual(placeholders(source));
         if (locale === 'en') expect(dictionaries.en[code]).toBe(source);
-        else expect(dictionaries[locale][code], code).not.toBe(source);
+        else if (!LANGUAGE_NEUTRAL.has(code)) expect(dictionaries[locale][code], code).not.toBe(source);
         const sample = IMPORT_MESSAGE_META[code].sample;
         const rendered = formatImportMessageIn(locale, code, sample);
         expect(rendered, code).toBe(translate(locale, code, sample));

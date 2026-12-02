@@ -84,7 +84,8 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
     expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.entry.organizer.heading'));
     expect(html).toContain(escapeHtml(formatImportMessage('import.entry.organizer.intro')));
     expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
-    expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.import_link')}</a>`));
+    expect(html).toContain('href="/organizer/import"');
+    expect(html).toContain(formatImportMessage('import.entry.import_link'));
     // 没有示例场景的 What-if（标题、步骤、场景选择），也没有数据来源选择（正式模式只有导入的名单）。
     expect(html).not.toContain('Organizer What-if');
     expect(html).not.toContain('What-if steps');
@@ -107,7 +108,8 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
     const { html, metadata, tree } = barriers;
     expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.entry.barriers.heading'));
     expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
-    expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.import_link')}</a>`));
+    expect(html).toContain('href="/organizer/import"');
+    expect(html).toContain(formatImportMessage('import.entry.import_link'));
     expect(html).not.toContain('<table');
     expect(html).not.toContain('id="barriers-');
     expect(html).not.toMatch(/sample/i);
@@ -123,7 +125,9 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
 });
 
 /** 数据来源选择里当前的那个链接的文字。 */
-const currentSource = (html: string) => html.match(/<a [^>]*aria-current="page"[^>]*>([^<]*)<\/a>/)?.[1];
+// 文字经 <T>（<span lang=…>）：去掉里面的标签再比。
+const currentSource = (html: string) => html.match(/<a [^>]*aria-current="page"[^>]*>(.*?)<\/a>/)?.[1].replace(/<[^>]*>/g, '');
+const legendOf = (html: string) => html.match(/<p id="data-source-label"[^>]*>(.*?)<\/p>/)?.[1].replace(/<[^>]*>/g, '');
 
 describe('演示模式（默认）照旧', () => {
   it('/organizer：What-if 页（标题、示例说明、场景选择）照旧，页头多一个去导入页的链接；顶部是数据来源选择（缺省示例场景）', async () => {
@@ -134,7 +138,7 @@ describe('演示模式（默认）照旧', () => {
     expect(html).toContain(escapeHtml(SCENARIOS[0].title));
     expect(html).toContain('href="/organizer/barriers"');
     expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.demo_link')}</a>`));
-    expect(html).toContain(`>${formatImportMessage('import.source.legend')}</p>`);
+    expect(legendOf(html)).toBe(formatImportMessage('import.source.legend'));
     expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));
     expect(html).not.toContain(formatImportMessage('import.whatif.heading'));
     expect(metadata.title).toBe('Organizer What-if (Simulated) · Opportunity Compass');
@@ -145,7 +149,7 @@ describe('演示模式（默认）照旧', () => {
     const { html, metadata } = barriers;
     expect(html).toContain('>Barrier summary (Sample)</h1>');
     for (const e of SCENARIOS) expect(html).toContain(`id="barriers-${e.id}"`);
-    expect(html).toContain(`>${formatImportMessage('import.source.legend')}</p>`);
+    expect(legendOf(html)).toBe(formatImportMessage('import.source.legend'));
     expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));
     expect(html).not.toContain(formatImportMessage('import.barriers.heading'));
     expect(metadata.title).toBe('Barrier summary (Sample) · Opportunity Compass');

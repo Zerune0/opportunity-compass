@@ -66,7 +66,7 @@ function expectAccessibleTables(html: string) {
   for (const th of html.match(/<th(?:\s[^>]*)?>/g) ?? []) expect(th).toMatch(/scope="(col|row)"/);
   expect(html).not.toMatch(/<h1|<h4|<h5|<h6/);
   expect(html).not.toMatch(/sample|simulat/i);
-  expect(html).not.toContain(t('import.protected.too_few'));
+  expect(html).not.toContain('Too few to show');
 }
 
 const CATALOG_CAPTIONS = [
