@@ -60,5 +60,11 @@
 }
 .quest-pages .quest-table__deadline .rpg-tag { white-space: nowrap; }
 @media (min-width: 55.01rem) { .quest-pages .rpg-classic-table td.quest-table__deadline { min-width: 11rem; } }
-/* The opportunity title column needs room too, or long titles stack into 6+ lines next to one-word cells (fonts on Linux CI are wider). */
-@media (min-width: 55.01rem) { .quest-pages .rpg-classic-table th[scope="row"] { min-width: 17rem; } }
+/* The table uses table-layout: fixed (globals.css), so min-width on cells is ignored and columns share the width equally;
+   long opportunity titles then stack into 6+ lines next to one-word cells. Give the header columns explicit widths instead
+   (a fixed-layout table takes column widths from its first row). */
+@media (min-width: 55.01rem) {
+  .quest-pages .rpg-classic-table thead th:first-child { width: 26%; }
+  .quest-pages .rpg-classic-table thead th:nth-child(3) { width: 13%; }
+  .quest-pages .rpg-classic-table thead th:last-child { width: 8%; }
+}
