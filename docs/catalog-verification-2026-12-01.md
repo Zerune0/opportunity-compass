@@ -1,5 +1,27 @@
 # A2: first two human-reviewed online batches
 
+## Consolidated follow-up: eight further research records
+
+This branch also includes Backyard Worlds: Planet 9, Disk Detective, Burst
+Chaser, Daily Minor Planet, Sungrazer, Active Asteroids, Gravity Spy and Dark
+Energy Explorers. Jiale Li's final human records dated 2026-12-01 confirm real
+research content and operable controls, without testing answer submission.
+Together with the first six additions, the branch contains 27 real records
+and one sample. It does not meet the 40-record target. The 19-record statement
+below describes the first two batches alone, not this follow-up branch.
+
+All eight fees, numeric weekly commitments, durations, unified deadlines and
+recurrence flags remain null. Observed workflow names/IDs remain unknown.
+Previously completed workflows are not claimed to have reopened; advanced
+Gravity Spy access is not claimed. Sungrazer is independent image analysis,
+not a Zooniverse workflow; its report form state remains unverified. Optional
+credit forms and advanced-user thresholds do not become entry requirements.
+No extra application materials or preparation estimates were invented.
+Device alternatives use manual rules, avoiding a conjunctive list that would
+require a laptop AND phone AND tablet. The dated observation is preserved in
+location notes. Verification of the official equipment excerpts was checked
+against the linked primary sources; it is not a new human task walkthrough.
+
 Reviewer: Jiale Li. Human review date: 2026-12-01, America/New_York.
 Base main: `33a36a070fac63cc1ee47dc1a756cc9d19a42dab`.
 

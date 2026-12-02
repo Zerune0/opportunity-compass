@@ -21,7 +21,7 @@ import { useId } from "react";
 import type { ImportedBaselineRow, ImportedBaselinesResult, ImportedWhatIfBaselines, ImportedWhatIfView } from "@/lib/joint/whatif-imported";
 import type { JointStatus } from "@/lib/types";
 import { renderLine } from "../import/present";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import {
   baselineWhyLine,
   baselineWhyTitleLine,

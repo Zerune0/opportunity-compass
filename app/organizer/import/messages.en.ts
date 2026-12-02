@@ -26,7 +26,7 @@ export const IMPORT_MESSAGES = {
     'This area is for people who run programs for students, such as teachers, counselors and community groups. Start by importing an anonymous list of your students: one row per student, with no names or other details that could identify anyone. The file is read in your browser and never uploaded.',
   'import.entry.barriers.meta_title': 'Barrier summary · Opportunity Compass',
   'import.entry.barriers.meta_description':
-    'Barrier summary for your imported anonymous student list. Groups that are too small show no numbers.',
+    'Barrier summary for your imported anonymous student list. Counts are shown in bands of 10.',
   'import.entry.barriers.heading': 'Barrier summary',
 
   // ── 导入页：页头 ──
@@ -263,7 +263,7 @@ export const IMPORT_MESSAGES = {
   'import.band.usd_exact': '{usd}',
   'import.band.usd_range': '{low}–{high}',
   'import.protected.rule':
-    'Counts of students and of (student, opportunity) pairs are shown in bands of {width}: 0, "fewer than {width}", {width}–{next}, and so on. Amounts worked out from those counts are shown as a range. This way a small group cannot be worked out by adding or subtracting numbers. Only the size of the list is exact.',
+    'Counts of students and of (student, opportunity) pairs are shown in bands of {width}: 0, "fewer than {width}", {width}–{next}, and so on. Amounts worked out from those counts are shown as a range. This way a small group cannot be worked out by adding or subtracting numbers. Only the size of the list is exact. Near the edges, for example when a band reaches the size of the list, a small number can sometimes still be narrowed down. The list stays in your own browser.',
   'import.protected.all_suppressed':
     'This list has fewer than {min} students, so every count shows 0 or "fewer than {min}". Only the size of the list is exact.',
   'import.protected.per_query':

@@ -29,7 +29,7 @@ import type { ClientBridgeInfo } from "@/lib/joint/bridge";
 import { plural, pluralNoun } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import StudentBridge from "./student-bridge";
-import { useImportText } from "./import/text";
+import { useImportText } from "./import/use-import-text";
 import { stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
 
 /** 交给客户端的一个演示场景（已匿名化；底线为示例）。 */

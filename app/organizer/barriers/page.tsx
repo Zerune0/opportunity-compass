@@ -1,3 +1,4 @@
+import { T } from "@/components/rpg/translation";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -72,10 +73,10 @@ function productionNotice() {
     <div className="space-y-4">
       <p>
         <Link href="/organizer" className="inline-flex min-h-11 items-center underline">
-          {importText("import.entry.back_to_organizer")}
+          <T id="import.entry.back_to_organizer" />
         </Link>
       </p>
-      <h1 className="text-2xl font-bold">{importText("import.entry.barriers.heading")}</h1>
+      <h1 className="text-2xl font-bold"><T id="import.entry.barriers.heading" /></h1>
       <ImportedBarriers demo={false} catalog={importedFlowOpportunities()} />
     </div>
   );

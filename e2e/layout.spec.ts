@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  DEMO_OPPORTUNITY_ID,
+  QUEST_IDS,
+  ROUTES,
   SAMPLE_STUDENTS,
   collectConsoleErrors,
   cspViolations,
   loadSampleStudent,
+  settle,
   storeKey,
   watchCspViolations,
 } from "./helpers";
@@ -18,34 +20,6 @@ import {
  * - no console errors and no Content Security Policy violations.
  * Failures name the page, student, width and view, plus a text excerpt.
  */
-
-/** Real opportunities from data/opportunities.json plus the sample one used by the demo. */
-const QUEST_IDS = [DEMO_OPPORTUNITY_ID, "mlh-open-source-week-2026", "noaa-hollings-scholarship-2027", "doe-suli-summer-2027"];
-
-const ROUTES = [
-  "/",
-  "/about",
-  "/guide",
-  "/quests",
-  "/quests/archive",
-  ...QUEST_IDS.map((id) => `/quests/${id}`),
-  "/map",
-  `/map?opp=${DEMO_OPPORTUNITY_ID}`,
-  "/map?opp=doe-suli-summer-2027",
-  "/passport",
-  "/journal",
-  "/organizer",
-  "/organizer?step=2",
-  "/organizer?step=3",
-  "/organizer/barriers",
-  "/connect",
-  "/connect/create",
-  "/connect/talent",
-  "/data",
-  "/account",
-  "/legal/terms",
-  "/legal/privacy",
-];
 
 const WIDTHS = [
   { width: 390, height: 844 },
@@ -134,13 +108,6 @@ async function overflow(page: Page): Promise<{ scrollWidth: number; innerWidth: 
       });
     return { scrollWidth, innerWidth, culprits };
   });
-}
-
-/** Waits until client components have read this browser's data (they read localStorage after mount). */
-async function settle(page: Page): Promise<void> {
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByText(/^Checking this browser's local data/)).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
 for (const student of SAMPLE_STUDENTS) {

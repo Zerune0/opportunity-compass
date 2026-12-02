@@ -368,7 +368,7 @@ describe('分档的计数', () => {
   it('说明如实：计数按 10 一档、金额给范围、加减算不出小组、只有名单大小确切；每次改设置是新的查询；不做过头的保证', () => {
     const rule = formatImportMessage(protectedRuleLine().key, protectedRuleLine().values);
     expect(rule).toBe(
-      'Counts of students and of (student, opportunity) pairs are shown in bands of 10: 0, "fewer than 10", 10–19, and so on. Amounts worked out from those counts are shown as a range. This way a small group cannot be worked out by adding or subtracting numbers. Only the size of the list is exact.',
+      'Counts of students and of (student, opportunity) pairs are shown in bands of 10: 0, "fewer than 10", 10–19, and so on. Amounts worked out from those counts are shown as a range. This way a small group cannot be worked out by adding or subtracting numbers. Only the size of the list is exact. Near the edges, for example when a band reaches the size of the list, a small number can sometimes still be narrowed down. The list stays in your own browser.',
     );
     const perQuery = formatImportMessage('import.protected.per_query');
     expect(perQuery).toMatch(/new query/);

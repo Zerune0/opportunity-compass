@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import type { CountBand } from "@/lib/joint/bands";
 import { renderLine, type ImportLine } from "../import/present";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import { bandLine, savedSummaryLine } from "./present";
 import type { SavedListState } from "./saved-list";
 

@@ -1,3 +1,8 @@
+"use client";
+
+import { translateEngineText } from "@/messages/engine";
+
+import { useTranslation } from "@/components/rpg/translation";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import type { PlanSnapshot, RouteChange, RouteType } from "@/lib/types";
 import { planChanged, safeDiff, triggerLabel } from "./plan-snapshots";
@@ -45,14 +50,15 @@ function textList(value: unknown): string[] {
 
 /** Renders any stored plan shape without throwing; unreadable fields show as Unknown. */
 function PlanSummary({ plan }: { plan: unknown }) {
-  if (!isRecord(plan)) return <p>This stored plan could not be read.</p>;
+  const { t, label: ui, locale } = useTranslation();
+  if (!isRecord(plan)) return <p>{t("This stored plan could not be read.")}</p>;
   if (plan.status === "blocked") {
     const reasons = textList(plan.reasons);
     return (
       <>
-        <p>Status: Blocked. No routes were generated.</p>
+        <p>{t("Status: Blocked. No routes were generated.")}</p>
         {reasons.length > 0 && (
-          <ul className="rpg-list">{reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+          <ul className="rpg-list">{reasons.map((reason, index) => <li key={index}>{translateEngineText(locale, reason)}</li>)}</ul>
         )}
       </>
     );
@@ -60,16 +66,16 @@ function PlanSummary({ plan }: { plan: unknown }) {
   const routes = (Array.isArray(plan.routes) ? plan.routes : []).filter(isRecord);
   return (
     <>
-      <p>Status: Routes available.</p>
-      {routes.length === 0 ? <p>No routes listed.</p> : (
+      <p>{t("Status: Routes available.")}</p>
+      {routes.length === 0 ? <p>{t("No routes listed.")}</p> : (
         <ul className="rpg-list">
           {routes.map((route, index) => {
             const typeLabel = routeTypeLabel(route.type);
-            const title = typeof route.title === "string" && route.title.trim() !== "" ? route.title : typeLabel;
+            const title = typeof route.title === "string" && route.title.trim() !== "" ? ui(route.title) : ui(typeLabel);
             return (
               <li key={typeof route.id === "string" ? `${route.id}-${index}` : index}>
-                <strong>{title}</strong>{title !== typeLabel && ` (${typeLabel})`} · {hoursText(route.total_hours)}
-                {" · "}{costText(route.total_cost_usd)} · Fits deadline: {yesNo(route.feasible_by_deadline)}
+                <strong>{title}</strong>{title !== ui(typeLabel) && ` (${ui(typeLabel)})`} · {ui(hoursText(route.total_hours))}
+                {" · "}{ui(costText(route.total_cost_usd))} · {t("Fits deadline:")} {ui(yesNo(route.feasible_by_deadline))}
               </li>
             );
           })}
@@ -79,59 +85,60 @@ function PlanSummary({ plan }: { plan: unknown }) {
   );
 }
 
-function changeLine(change: RouteChange): string {
-  const parts: string[] = [`${routeTypeLabel(change.route_type)} route: ${change.change}`];
+function changeLine(change: RouteChange, t: ReturnType<typeof useTranslation>["t"], ui: (text: string) => string): string {
+  const parts: string[] = [t("{route} route: {change}", { route: ui(routeTypeLabel(change.route_type)), change: ui(change.change) })];
   const before = finiteNumber(change.hours_before);
   const after = finiteNumber(change.hours_after);
   if (before !== null || after !== null) {
     parts.push(before === after
-      ? `hours unchanged (${before} h)`
-      : `hours ${before === null ? "none" : before} → ${after === null ? "none" : after}`);
+      ? t("hours unchanged ({hours} h)", { hours: before ?? ui("Unknown") })
+      : t("hours {before} → {after}", { before: before ?? ui("none"), after: after ?? ui("none") }));
   }
   const costDelta = finiteNumber(change.cost_delta_usd);
-  if (costDelta) parts.push(`cost ${costDelta > 0 ? "+" : "−"}${money.format(Math.abs(costDelta))}`);
+  if (costDelta) parts.push(t("cost {delta}", { delta: `${costDelta > 0 ? "+" : "−"}${money.format(Math.abs(costDelta))}` }));
   // A route that was removed or added has no "before" or "after" of its own: say "none", not "Unknown".
-  if (change.change === "removed") parts.push(`fits deadline ${yesNo(change.feasible_before)} → none`);
-  else if (change.change === "added") parts.push(`fits deadline none → ${yesNo(change.feasible_after)}`);
+  if (change.change === "removed") parts.push(t("fits deadline {before} → {after}", { before: ui(yesNo(change.feasible_before)), after: ui("none") }));
+  else if (change.change === "added") parts.push(t("fits deadline {before} → {after}", { before: ui("none"), after: ui(yesNo(change.feasible_after)) }));
   else if (change.feasible_before !== change.feasible_after) {
-    parts.push(`fits deadline ${yesNo(change.feasible_before)} → ${yesNo(change.feasible_after)}`);
+    parts.push(t("fits deadline {before} → {after}", { before: ui(yesNo(change.feasible_before)), after: ui(yesNo(change.feasible_after)) }));
   }
   return parts.join(", ");
 }
 
 function ReplayStep({ before, after, open }: { before: PlanSnapshot; after: PlanSnapshot; open: boolean }) {
+  const { t, label: ui, locale } = useTranslation();
   const diff = safeDiff(before.plan, after.plan);
   const changed = diff ? planChanged(before.plan, after.plan, diff) : false;
   const details = (typeof after.trigger_detail === "string" ? after.trigger_detail : "").split("\n").filter((line) => line.trim() !== "");
   return (
     <details open={open}>
       <summary>
-        {after.taken_on}: {triggerLabel(after.trigger)}{open ? " (latest)" : ""}
+        {after.taken_on}: {ui(triggerLabel(after.trigger))}{open ? ` ${t("(latest)")}` : ""}
       </summary>
       <div className="rpg-stack">
-        <h3>Before</h3>
-        <p className="rpg-muted rpg-small">Planned on {before.taken_on}</p>
+        <h3>{t("Before")}</h3>
+        <p className="rpg-muted rpg-small">{t("Planned on {date}", { date: before.taken_on })}</p>
         <PlanSummary plan={before.plan} />
-        <h3>What changed</h3>
-        <p>{triggerLabel(after.trigger)}</p>
-        {details.length > 0 && <ul className="rpg-list">{details.map((line, index) => <li key={index}>{line}</li>)}</ul>}
-        <h3>After</h3>
-        <p className="rpg-muted rpg-small">Planned on {after.taken_on}</p>
+        <h3>{t("What changed")}</h3>
+        <p>{ui(triggerLabel(after.trigger))}</p>
+        {details.length > 0 && <ul className="rpg-list">{details.map((line, index) => <li key={index}>{translateEngineText(locale, line)}</li>)}</ul>}
+        <h3>{t("After")}</h3>
+        <p className="rpg-muted rpg-small">{t("Planned on {date}", { date: after.taken_on })}</p>
         <PlanSummary plan={after.plan} />
-        <h3>Why</h3>
-        {!diff ? <p>This comparison could not be computed from the stored plans.</p> : !changed ? (
-          <p>The routes did not change.</p>
+        <h3>{t("Why")}</h3>
+        {!diff ? <p>{t("This comparison could not be computed from the stored plans.")}</p> : !changed ? (
+          <p>{t("The routes did not change.")}</p>
         ) : (
           <>
-            {diff.status_change && <p>Status: {diff.status_change.from} → {diff.status_change.to}</p>}
+            {diff.status_change && <p>{t("Status: {before} → {after}", { before: ui(diff.status_change.from), after: ui(diff.status_change.to) })}</p>}
             {diff.route_changes.some((change) => change.change !== "unchanged") && (
               <ul className="rpg-list">
                 {diff.route_changes.filter((change) => change.change !== "unchanged").map((change) => (
-                  <li key={change.route_type}>{changeLine(change)}</li>
+                  <li key={change.route_type}>{changeLine(change, t, ui)}</li>
                 ))}
               </ul>
             )}
-            <ul className="rpg-list">{diff.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+            <ul className="rpg-list">{diff.reasons.map((reason, index) => <li key={index}>{translateEngineText(locale, reason)}</li>)}</ul>
           </>
         )}
       </div>
@@ -146,15 +153,16 @@ export function RecommendationReplay({ snapshots, isSample, onClear }: {
   isSample: boolean;
   onClear: () => void;
 }) {
+  const { t, locale } = useTranslation();
   const steps = snapshots.slice(1).map((after, index) => ({ before: snapshots[index], after })).reverse();
   return (
-    <QuestCard>
+    <QuestCard lang={locale}>
       <section className="rpg-stack" aria-labelledby="replay-heading">
-        <h2 id="replay-heading">Recommendation replay</h2>
-        {isSample && <p><StatusTag tone="warning">Sample</StatusTag> This replay uses a sample profile.</p>}
-        <p className="rpg-muted">Replay is stored in this browser only. Each step shows Before → What changed → After → Why.</p>
+        <h2 id="replay-heading">{t("Recommendation replay")}</h2>
+        {isSample && <p><StatusTag tone="warning">{t("Sample")}</StatusTag> {t("This replay uses a sample profile.")}</p>}
+        <p className="rpg-muted">{t("Replay is stored in this browser only. Each step shows Before → What changed → After → Why.")}</p>
         {snapshots.length === 1 && (
-          <p>This is your first plan for this opportunity. Add evidence in your Skill Passport or change your profile, then come back to see what changed and why.</p>
+          <p>{t("This is your first plan for this opportunity. Add evidence in your Skill Passport or change your profile, then come back to see what changed and why.")}</p>
         )}
         {steps.length > 0 && (
           <ol className="rpg-stack">
@@ -167,9 +175,7 @@ export function RecommendationReplay({ snapshots, isSample, onClear }: {
         )}
         {snapshots.length > 0 && (
           <div>
-            <RpgButton variant="secondary" onClick={onClear}>
-              Clear replay history for this opportunity (all profiles in this browser)
-            </RpgButton>
+            <RpgButton variant="secondary" onClick={onClear}> {t("Clear replay history for this opportunity (all profiles in this browser)")} </RpgButton>
           </div>
         )}
       </section>

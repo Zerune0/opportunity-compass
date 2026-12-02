@@ -14,7 +14,7 @@ import { ORGANIZER_PROGRAM_FORMATS } from "@/lib/joint/organizer-program";
 import type { DeviceType, Opportunity, SupportType } from "@/lib/types";
 import { DEVICE_TYPES } from "@/lib/validation";
 import { renderLine, type ImportLine } from "../import/present";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import {
   FORMAT_KEY,
   MEASURE_TYPE_HINT_KEY,

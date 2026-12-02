@@ -1,3 +1,4 @@
+import { T } from "@/components/rpg/translation";
 import type { Metadata } from "next";
 import { SCENARIOS } from "@/lib/joint/scenarios";
 import { findCatalogOpportunity, isDemoMode, sampleProfiles } from "@/lib/data";
@@ -47,8 +48,8 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
 function productionStart() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">{importText("import.entry.organizer.heading")}</h1>
-      <p>{importText("import.entry.organizer.intro")}</p>
+      <h1 className="text-2xl font-bold"><T id="import.entry.organizer.heading" /></h1>
+      <p><T id="import.entry.organizer.intro" /></p>
       <ImportedWhatIf demo={false} catalog={importedFlowOpportunities()} />
     </div>
   );

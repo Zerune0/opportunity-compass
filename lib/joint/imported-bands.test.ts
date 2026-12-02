@@ -27,7 +27,7 @@ import { solveJoint } from './solve';
 import { PROGRAM_INPUT, READY, THREE_MEASURES, importRows, variedRow, type RosterRow } from './testing/imported-fixtures';
 import { verifyPlan } from './verify';
 import { computeWhatIf, defaultWhatIfInput, runWhatIf } from './whatif';
-import { runImportedBaselines, runImportedWhatIf } from './whatif-imported';
+import { IMPORTED_TESTED_PAIR_LIMIT, runImportedBaselines, runImportedWhatIf } from './whatif-imported';
 
 const EVAL = '2026-12-01';
 
@@ -308,7 +308,7 @@ describe('年级范围必须留下至少 10 名学生（每次改设置都是一
 
 // ───────────────────────────── 求解器断崖 ─────────────────────────────
 
-describe('求解器断崖：2,000 名学生 × 自己的项目 + 目录里 19 个机会、三项不限名额的措施', () => {
+describe('求解器断崖：2,000 名学生 × 自己的项目 + 目录里全部机会（现在 27 个）、三项不限名额的措施', () => {
   const rows = importRows(Array.from({ length: 2000 }, (_, k) => variedRow(k)));
   const scenarioAt = (budget: number) => {
     const r = buildImportedScenario({
@@ -324,7 +324,9 @@ describe('求解器断崖：2,000 名学生 × 自己的项目 + 目录里 19 �
 
   it('预算 $3,000：求解器自己只给空方案（G = 0）；导入名单的 What-if 给出复核通过的贪心方案（G > 0），并标明搜索提前停止', { timeout: 60_000 }, () => {
     const s = scenarioAt(3000);
-    expect(s.opportunities).toHaveLength(20);
+    // 测试过的最大规模（IMPORTED_TESTED_PAIR_LIMIT）就是这个场景；目录变大时这里会提醒更新上限。
+    expect(s.students.length * s.opportunities.length).toBeLessThanOrEqual(IMPORTED_TESTED_PAIR_LIMIT);
+    expect(s.opportunities.length).toBeGreaterThanOrEqual(20);
     const raw = solveJoint(s);
     expect([raw.status, raw.G]).toEqual(['SEARCH_LIMIT_REACHED', 0]);
     const t = performance.now();

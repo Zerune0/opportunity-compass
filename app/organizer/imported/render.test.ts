@@ -371,7 +371,7 @@ describe('服务器端渲染（还没读本机数据）', () => {
   it('数据来源选择：两个链接（换来源回到第 1 步），当前的 aria-current="page"，说明连在 aria-describedby 上', () => {
     const html = renderToStaticMarkup(createElement(SourceChoice, { source: 'imported', path: '/organizer/barriers' }));
     expect(html).toMatch(/<nav aria-labelledby="data-source-label" aria-describedby="data-source-hint"/);
-    const links = [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map((m) => ({ attrs: m[1], text: m[2] }));
+    const links = [...html.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map((m) => ({ attrs: m[1], text: m[2].replace(/<[^>]*>/g, '') }));
     expect(links.map((l) => l.text)).toEqual([formatImportMessage('import.source.sample'), formatImportMessage('import.source.imported')]);
     expect(links[0].attrs).toContain('href="/organizer/barriers"');
     expect(links[0].attrs).not.toContain('aria-current');
