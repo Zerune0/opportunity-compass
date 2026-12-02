@@ -5,10 +5,9 @@
  * - 选择是两个链接（next/link，客户端导航），当前的那个 aria-current="page"；浏览器的「后退」回到上一个来源。
  *   换来源时回到第 1 步（链接不带 ?step=）。
  * - 正式模式不渲染这个选择（只有导入的名单）。
- * 本文件没有状态、不读浏览器，服务器组件与客户端组件都能用；文字经 ../import/text。
+ * 本文件只有类型与纯函数（不读浏览器、不用 hook），服务器组件与客户端组件都能用。
+ * 选择本身的组件在 ./source-choice（客户端组件：文字跟随站点语言，要读语言的 context）。
  */
-import Link from "next/link";
-import { useImportText } from "../import/use-import-text";
 
 export type DataSource = "sample" | "imported";
 
@@ -21,42 +20,4 @@ export function sourceFromParam(value: string | string[] | undefined): DataSourc
 /** 导入名单上的两份报告的地址（演示模式带 ?source=imported；正式模式只有导入的名单，不用带）。 */
 export function importedHref(path: "/organizer" | "/organizer/barriers", demo: boolean): string {
   return demo ? `${path}?source=imported` : path;
-}
-
-const LINK_CLASS =
-  "inline-flex min-h-11 items-center rounded border px-3 py-1.5 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]";
-
-/** path = 这一页的地址（/organizer 或 /organizer/barriers）。当前的来源加粗、边框更粗（不只靠颜色）。 */
-export function SourceChoice({ source, path }: { source: DataSource; path: "/organizer" | "/organizer/barriers" }) {
-  const t = useImportText();
-  const options: { value: DataSource; href: string; label: string }[] = [
-    { value: "sample", href: path, label: t("import.source.sample") },
-    { value: "imported", href: `${path}?source=imported`, label: t("import.source.imported") },
-  ];
-  return (
-    <nav aria-labelledby="data-source-label" aria-describedby="data-source-hint" className="min-w-0 space-y-2 rounded border border-gray-300 p-3">
-      <p id="data-source-label" className="font-medium">
-        {t("import.source.legend")}
-      </p>
-      <ul className="flex flex-wrap gap-2">
-        {options.map((o) => {
-          const current = o.value === source;
-          return (
-            <li key={o.value}>
-              <Link
-                href={o.href}
-                aria-current={current ? "page" : undefined}
-                className={`${LINK_CLASS} ${current ? "border-2 border-[color:var(--color-ink)] font-bold" : "border-gray-400 underline"}`}
-              >
-                {o.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <p id="data-source-hint" className="text-sm text-gray-700">
-        {t("import.source.hint")}
-      </p>
-    </nav>
-  );
 }
