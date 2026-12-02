@@ -2,19 +2,21 @@
  * 盲点报告的测试 fixture（明显虚构：example.com、「Fictional」标题）。为了测「计入 / 不计入」，大多数 fixture 机会
  * 标 is_sample: false（只在测试里用，不是真实机会，也不进目录）。评估日 2026-12-01。
  *
- * normalCatalog()：43 条计入的机会（≥ MIN_CATALOG_TOTAL）。
- *   research        online ×6、in_person CA ×2
+ * normalCatalog()：86 条，全部计入（official、不是示例、没过期；≥ MIN_CATALOG_TOTAL）。前 44 条如下，最后 42 条是
+ * 加在加州的线下 research（CA_PADDING），只为让有州代码的线下 + 混合达到 MIN_US_LOCAL_TOTAL（56）。
+ *   research        online ×6、in_person CA ×2（另 + CA_PADDING）
  *   internship      in_person CA ×2、NY、TX、美国没写州；hybrid NY            → 没有线上（命中）
  *   hackathon       online ×4、in_person MA
- *   scholarship     online ×5（其中一条来自 trusted_aggregator，一条截止日 = 评估日，一条没有截止日）
- *   competition     in_person CA ×2、形式未知 ×1（形式已知 2 条 < 3）          → 不判断
+ *   scholarship     online ×5（其中一条截止日 = 评估日，一条没有截止日）
+ *   competition     in_person CA ×2、形式未知 ×1（没有线上，形式已知 2 条 < 5） → 不判断
  *   fellowship      形式未知 ×3                                                 → 不判断
- *   summer_program  hybrid TX ×2、hybrid CA、in_person 加拿大（ON）             → 没有线上（命中）
+ *   summer_program  hybrid TX ×3、hybrid CA、in_person 加拿大（ON）             → 没有线上（命中）
  *   public_service  online ×4（无地区要求）、online 仅限美国、online 仅限 TX
- *   project         online ×3
+ *   project         online ×3（有线上，不到 5 条也不提）
  *   other           0 条
- *   各州线下 + 混合：CA 7、TX 3、NY 2、MA 1（很少），其余 52 个为 0。
- * excludedExtras()：示例 1 条、非示例的 user_posted 1 条、已过截止日 1 条（都不计入）。
+ *   各州线下 + 混合：CA 49（7 + 42）、TX 4、NY 2、MA 1（很少），其余 52 个为 0；有州代码的线下 + 混合合计 56。
+ *   前 44 条里有州代码的线下 + 混合只有 14 条（slice 前 40 条的测试用它测「数据够、地区不判断」）。
+ * excludedExtras()：示例、非示例的 user_posted、trusted_aggregator、已过截止日各 1 条（都不计入）。
  */
 import type { Opportunity, OpportunityCategory, OpportunityLocation, OrganizerImportRow, Requirement } from '../../types';
 
@@ -48,10 +50,10 @@ export function makeOpp(
   };
 }
 
-const ONLINE: OpportunityLocation = { format: 'online', country: null, state: null };
-const inPerson = (country: string | null, state: string | null = null): OpportunityLocation => ({ format: 'in_person', country, state });
-const hybrid = (country: string | null, state: string | null = null): OpportunityLocation => ({ format: 'hybrid', country, state });
-const UNKNOWN_FORMAT: OpportunityLocation = { format: 'unknown', country: null, state: null };
+export const ONLINE: OpportunityLocation = { format: 'online', country: null, state: null };
+export const inPerson = (country: string | null, state: string | null = null): OpportunityLocation => ({ format: 'in_person', country, state });
+export const hybrid = (country: string | null, state: string | null = null): OpportunityLocation => ({ format: 'hybrid', country, state });
+export const unknownFormat = (country: string | null = null, state: string | null = null): OpportunityLocation => ({ format: 'unknown', country, state });
 
 export function regionRequirement(countries: string[], states?: string[], hard = true): Requirement {
   return {
@@ -65,11 +67,14 @@ export function regionRequirement(countries: string[], states?: string[], hard =
   };
 }
 
-function many(prefix: string, n: number, category: OpportunityCategory, location: OpportunityLocation): Opportunity[] {
+export function many(prefix: string, n: number, category: OpportunityCategory, location: OpportunityLocation): Opportunity[] {
   return Array.from({ length: n }, (_, k) => makeOpp(`${prefix}-${k + 1}`, category, location));
 }
 
-/** 43 条计入的机会（见文件头）。 */
+/** 加在加州的线下 research 条数（让有州代码的线下 + 混合合计正好 56）。 */
+export const CA_PADDING = 42;
+
+/** 86 条计入的机会（见文件头）。 */
 export function normalCatalog(): Opportunity[] {
   return [
     ...many('research-online', 6, 'research', ONLINE),
@@ -81,28 +86,29 @@ export function normalCatalog(): Opportunity[] {
     makeOpp('internship-ny-hybrid', 'internship', hybrid('US', 'NY')),
     ...many('hackathon-online', 4, 'hackathon', ONLINE),
     makeOpp('hackathon-ma', 'hackathon', inPerson('US', 'MA')),
-    ...many('scholarship-online', 2, 'scholarship', ONLINE),
-    makeOpp('scholarship-aggregator', 'scholarship', ONLINE, { source_tier: 'trusted_aggregator' }),
+    ...many('scholarship-online', 3, 'scholarship', ONLINE),
     makeOpp('scholarship-due-today', 'scholarship', ONLINE, { deadline: EVAL_DATE }),
     makeOpp('scholarship-rolling', 'scholarship', ONLINE, { deadline: null }),
     ...many('competition-ca', 2, 'competition', inPerson('US', 'CA')),
-    makeOpp('competition-unknown', 'competition', UNKNOWN_FORMAT),
-    ...many('fellowship-unknown', 3, 'fellowship', UNKNOWN_FORMAT),
-    ...many('summer-tx', 2, 'summer_program', hybrid('US', 'TX')),
+    makeOpp('competition-unknown', 'competition', unknownFormat()),
+    ...many('fellowship-unknown', 3, 'fellowship', unknownFormat()),
+    ...many('summer-tx', 3, 'summer_program', hybrid('US', 'TX')),
     makeOpp('summer-ca-hybrid', 'summer_program', hybrid('US', 'CA')),
     makeOpp('summer-canada', 'summer_program', inPerson('CA', 'ON')),
     ...many('service-online', 4, 'public_service', ONLINE),
     makeOpp('service-us-only', 'public_service', ONLINE, { requirements: [regionRequirement(['US'])] }),
     makeOpp('service-tx-only', 'public_service', ONLINE, { requirements: [regionRequirement(['US'], ['TX'])] }),
     ...many('project-online', 3, 'project', ONLINE),
+    ...many('research-ca-padding', CA_PADDING, 'research', inPerson('US', 'CA')),
   ];
 }
 
-/** 不计入的三条：示例、非示例的 user_posted、已过截止日。 */
+/** 不计入的四条：示例、非示例的 user_posted、trusted_aggregator、已过截止日。 */
 export function excludedExtras(): Opportunity[] {
   return [
     makeOpp('sample-online', 'other', ONLINE, { is_sample: true }),
     makeOpp('posted-online', 'other', ONLINE, { source_tier: 'user_posted', posted_by: 'sample-publisher' }),
+    makeOpp('aggregator-ma', 'internship', inPerson('US', 'MA'), { source_tier: 'trusted_aggregator' }),
     makeOpp('expired-ma', 'internship', inPerson('US', 'MA'), { deadline: '2026-11-30' }),
   ];
 }
@@ -129,11 +135,19 @@ export function roster(...groups: OrganizerImportRow[][]): { imported_on: string
   return { imported_on: EVAL_DATE, rows };
 }
 
-/** 收集一个值里的全部字符串（含对象的键之外的所有字符串值）。 */
+/** 收集一个值里的全部字符串值（不含对象的键）。 */
 export function allStrings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
   else if (Array.isArray(value)) for (const v of value) allStrings(v, out);
   else if (typeof value === 'object' && value !== null) for (const v of Object.values(value)) allStrings(v, out);
+  return out;
+}
+
+/** 收集一个值里的全部数字及其所在的键（数组元素沿用数组的键）。 */
+export function numericLeaves(value: unknown, key = '', out: [string, number][] = []): [string, number][] {
+  if (typeof value === 'number') out.push([key, value]);
+  else if (Array.isArray(value)) for (const v of value) numericLeaves(v, key, out);
+  else if (typeof value === 'object' && value !== null) for (const [k, v] of Object.entries(value)) numericLeaves(v, k, out);
   return out;
 }
 

@@ -209,8 +209,10 @@ describe('机会盲点报告 /organizer/blind-spots（C3）：两种模式内容
       const page = (await import('./blind-spots/page')) as unknown as StaticPageModule;
       const tree = page.default();
       const html = renderToStaticMarkup(tree);
-      expect(html).toContain(`>${formatImportMessage('import.blindspots.heading')}</h1>`);
-      expect(html).toMatch(new RegExp(`href="/organizer"[^>]*>${formatImportMessage('import.entry.back_to_organizer')}</a>`));
+      expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.blindspots.heading'));
+      expect(html.match(/<a [^>]*href="\/organizer"[^>]*>(.*?)<\/a>/)?.[1].replace(/<[^>]*>/g, '')).toBe(
+        formatImportMessage('import.entry.back_to_organizer'),
+      );
       expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
       expect(html).not.toMatch(/sample|simulat/i);
       for (const o of samples) expect(html, o.id).not.toContain(escapeHtml(o.title));
@@ -223,6 +225,10 @@ describe('机会盲点报告 /organizer/blind-spots（C3）：两种模式内容
       }
       expect(props).not.toMatch(/"(title|summary|official_url|organizer|source_text)"/);
       expect(props).toContain('"catalog":[{');
+      // 目录口径与 C2 相同：只有 importedFlowOpportunities（不含示例机会、不含占位机会）。
+      const { importedFlowOpportunities } = await import('./imported-catalog');
+      const catalogProp = (componentProps(tree) as { catalog?: { id: string }[] }[]).find((p) => Array.isArray(p.catalog))?.catalog;
+      expect(catalogProp?.map((o) => o.id)).toEqual(importedFlowOpportunities().map((o) => o.id));
       expect(page.metadata.title).toBe(formatImportMessage('import.blindspots.meta_title'));
       expect(JSON.stringify(page.metadata)).not.toMatch(/sample|simulat/i);
     });

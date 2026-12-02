@@ -4,8 +4,8 @@
  * 机会盲点报告（C3，客户端组件）：/organizer/blind-spots 的正文（演示模式与正式模式相同；页面的大标题与返回链接由
  * 服务器端的 ./page.tsx 给）。
  *
- * - 页头说明：只列「值得进一步了解的地方」，不是结论；计数只含本站核实收录的机会，没收录不等于没有；名单是自己的学生，
- *   不代表当地需求，本站的注册人数也从不当作需求；评估日（读到今天的日期之后才显示日期）。
+ * - 页头说明：只列「值得进一步了解的地方」，从不下结论；计数只含在官方网站上核对过的机会，没收录不等于没有；
+ *   名单是自己的学生，不代表当地需求，这页也不拿本站的注册人数当需求；评估日（读到今天的日期之后才显示日期）。
  * - 名单：挂载后经 lib/store 读本机保存的名单（../imported/saved-list，同时取今天的日期）。没有名单时照样出目录部分；
  *   名单状态小节（../imported/ui 的 ListPanel）有导入日期与人数，以及去导入页的链接。
  * - 读到之后先显示「Computing…」（role="status"），用 setTimeout 让浏览器先画出来，再算 buildBlindSpotReport →
@@ -19,7 +19,7 @@ import { renderLine } from "../import/present";
 import { useImportText } from "../import/use-import-text";
 import { useSavedList, type SavedListState } from "../imported/saved-list";
 import { Computing, ListPanel } from "../imported/ui";
-import { asReportInput, type BlindSpotOpportunity } from "./catalog-input";
+import type { BlindSpotOpportunity } from "./catalog-input";
 import { deadlineIntroLine } from "./present";
 import { BlindSpotReportView } from "./report-view";
 
@@ -27,7 +27,7 @@ type ReadState = Exclude<SavedListState, { status: "checking" }>;
 
 function reportFor(catalog: readonly BlindSpotOpportunity[], saved: ReadState): BlindSpotReport {
   return buildBlindSpotReport({
-    opportunities: asReportInput(catalog),
+    opportunities: catalog,
     evaluation_date: saved.today,
     roster: saved.status === "saved" ? saved.record : null,
   });

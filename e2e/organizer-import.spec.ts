@@ -440,16 +440,18 @@ test("the empty template downloads as a CSV with the header row only", async ({ 
 
 /**
  * C3: /organizer/blind-spots. Without a saved list it shows the catalog part only (with a link to the import page);
- * while the catalog has fewer than 40 verified opportunities it says there is not enough data and points to no gap.
- * After a 50-student list is imported, the page shows the list summary and compares the list by place.
+ * while the catalog has fewer than 40 counted opportunities it says there is not enough data and points to no possible gap.
+ * After a 50-student list is imported, the page shows the list summary and lists the places with at least 10 students,
+ * with no number of students for any place. At 390px wide (the phone width the other layout checks use) the page does
+ * not scroll sideways.
  */
-test("opportunity blind spots: says when there is not enough data, and shows the list summary once a list is imported", async ({ page }) => {
+test("opportunity blind spots: says when there is not enough data, and lists places without student counts once a list is imported", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await watchCspViolations(page);
   // The real catalog (no sample opportunities). Fewer than 40 of them can never be enough data.
   const catalog = JSON.parse(readFileSync(`${__dirname}/../data/opportunities.json`, "utf8")) as { is_sample?: boolean }[];
   const realCount = catalog.filter((o) => o.is_sample !== true).length;
-  const notEnough = "Not enough data to point to any gap yet";
+  const notEnough = "Not enough data to point to possible gaps";
   /** Waits until the page has read this browser's data and finished the short "Computing…" status. */
   const settled = async () => {
     await expect(page.getByText(/^Checking this browser's local data/)).toHaveCount(0);
@@ -467,10 +469,16 @@ test("opportunity blind spots: says when there is not enough data, and shows the
   if (realCount < 40) {
     await expect(page.getByRole("heading", { level: 2, name: notEnough, exact: true })).toBeVisible();
     // The verdict says what it is based on: how many count, and how many are needed.
-    await expect(page.getByText(/^Verified opportunities counted: \d+ \(.*\)\. At least 40 are needed before this page points to any gap\.$/)).toBeVisible();
+    await expect(
+      page.getByText(/^Opportunities counted: \d+\. Each one was checked on its official website\. At least 40 are needed before this page points to possible gaps\.$/),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Places worth a closer look" })).toHaveCount(0);
   } else {
-    await expect(page.getByRole("heading", { level: 2, name: notEnough, exact: true }).or(page.getByRole("heading", { level: 2, name: "Places worth a closer look", exact: true }))).toBeVisible();
+    await expect(
+      page
+        .getByRole("heading", { level: 2, name: notEnough, exact: true })
+        .or(page.getByRole("heading", { level: 2, name: "Places worth a closer look", exact: true })),
+    ).toBeVisible();
   }
   // The counts are still shown, as they are.
   await expect(page.getByRole("table", { name: "Counted opportunities by format" })).toBeVisible();
@@ -487,13 +495,31 @@ test("opportunity blind spots: says when there is not enough data, and shows the
   await expect(page).toHaveURL(/\/organizer\/blind-spots$/);
   await expect(page.getByRole("heading", { level: 1, name: "Opportunity blind spots", exact: true })).toBeVisible();
   await settled();
+  // The whole list's size is shown once, in the list summary.
   await expect(page.getByText(/^Imported on \d{4}-\d{2}-\d{2}\. Students in the list: 50\.$/)).toBeVisible();
-  const byPlace = page.getByRole("table", { name: "Your students by place, next to the catalog" });
+  await expect(page.getByRole("heading", { level: 2, name: "Your list by place", exact: true })).toBeVisible();
+  await expect(page.getByText("Only places with at least 10 of your students are listed below. The number of students in each place is not shown.", { exact: true })).toBeVisible();
+  // The place table has no column of student numbers.
+  const byPlace = page.getByRole("table", { name: "Places in your list, next to the catalog" });
   await expect(byPlace).toBeVisible();
+  await expect(byPlace.getByRole("columnheader")).toHaveText([
+    "Place",
+    "In person in the catalog",
+    "Hybrid in the catalog",
+    "Format not known in the catalog",
+    "What this page does",
+  ]);
   const ca = byPlace.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "CA (US)", exact: true }) });
   await expect(ca).toHaveCount(1);
-  await expect(ca.getByRole("cell").first()).toHaveText("50");
-  await expect(page.getByText(/^A count that covers fewer than 10 students shows "Too few to show"\./)).toHaveCount(1);
+  await expect(ca.getByRole("cell")).toHaveCount(4);
+  expect(await ca.innerText()).not.toMatch(/\b50\b/);
+  // No hidden cells on this page, so no "Too few to show" rule either.
+  await expect(page.getByText("Too few to show", { exact: true })).toHaveCount(0);
+
+  // At phone width the page itself does not scroll sideways (wide tables scroll inside their own region).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
   expect(await cspViolations(page)).toEqual([]);
   expect(errors, "console errors").toEqual([]);

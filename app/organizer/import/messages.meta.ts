@@ -720,11 +720,14 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.blindspots.list.none_hint': { where: `${BLIND}：没有保存的名单时，名单状态小节下面的一句说明`, sample: {} },
   'import.blindspots.based_on': { where: `${BLIND}：每条发现与「数据不足」框里，依据列表前的标签`, sample: {} },
   'import.blindspots.insufficient.heading': { where: `${BLIND}：目录数据不足时醒目框的标题（不下结论）`, sample: {} },
-  'import.blindspots.insufficient.body': { where: `${BLIND}：目录数据不足时醒目框的说明`, sample: {} },
+  'import.blindspots.insufficient.body': {
+    where: `${BLIND}：目录数据不足时醒目框的说明（计入的机会不到 min_total 条之前不指出任何可能的空白）`,
+    sample: { min_total: 40 },
+  },
   'import.blindspots.insufficient.tables': { where: `${BLIND}：目录数据不足时醒目框最后一句（下面的表照常给出计数）`, sample: {} },
   'import.blindspots.findings.heading': { where: `${BLIND}：发现小节的标题（数据够时）`, sample: {} },
   'import.blindspots.findings.intro': { where: `${BLIND}：发现小节的说明（每条是线索，不是结论）`, sample: {} },
-  'import.blindspots.findings.none': { where: `${BLIND}：数据够、但没有任何发现时的一句`, sample: {} },
+  'import.blindspots.findings.none': { where: `${BLIND}：数据够、但没有任何发现时的一句（下面照样附目录的依据）`, sample: {} },
 
   'import.blindspots.finding.category_without_online.title': {
     where: `${FINDING}「某类别没有线上机会」的标题（category 是类别的英文名）`,
@@ -748,13 +751,21 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
     where: `${FINDING}「美国几乎没有线下机会的州」：看了多少个州、特区和属地（56 个）`,
     sample: { considered: 56 },
   },
+  'import.blindspots.finding.us_states_few_local.small_catalog': {
+    where: `${FINDING}「美国几乎没有线下机会的州」：目录里带州代码的线下 / 混合机会一共几条（大多数地方为 0 可能只是因为目录小）`,
+    sample: { counted_local: 60, considered: 56 },
+  },
   'import.blindspots.finding.us_states_few_local.none': {
     where: `${FINDING}「美国几乎没有线下机会的州」：0 条的有几个，州代码（逗号分隔，不翻译）`,
     sample: { count: 52, codes: 'AL, AK, AZ' },
   },
   'import.blindspots.finding.us_states_few_local.few': {
-    where: `${FINDING}「美国几乎没有线下机会的州」：只有 1 到 few_max 条的有几个，州代码（逗号分隔，不翻译）`,
+    where: `${FINDING}「美国几乎没有线下机会的州」：有 1 到 few_max 条的有几个，州代码（逗号分隔，不翻译；句子不能依赖 few_max 的值）`,
     sample: { few_max: 1, count: 1, codes: 'MA' },
+  },
+  'import.blindspots.finding.us_states_few_local.format_unknown': {
+    where: `${FINDING}「美国几乎没有线下机会的州」：线下 + 混合不超过 few_max、但有形式未知机会（可能是线下的）的地方，州代码（逗号分隔，不翻译；没有时不显示）`,
+    sample: { few_max: 1, count: 2, codes: 'NM, WY' },
   },
   'import.blindspots.finding.us_states_few_local.check': { where: `${FINDING}「美国几乎没有线下机会的州」：值得了解什么`, sample: {} },
   'import.blindspots.finding.roster_region_few_local.title': {
@@ -762,31 +773,31 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
     sample: { place: 'TX (US)' },
   },
   'import.blindspots.finding.roster_region_few_local.counts': {
-    where: `${FINDING}「名单里的地区几乎没有线下机会」：并列名单里这个地区的学生数与目录里的线下 / 混合条数`,
-    sample: { students: 12, in_person: 0, hybrid: 1 },
+    where: `${FINDING}「名单里的地区几乎没有线下机会」：名单里这里至少有 min_group_size 名学生（不出确切人数），并列目录里的线下 / 混合条数`,
+    sample: { min_group_size: 10, in_person: 0, hybrid: 1 },
   },
   'import.blindspots.finding.roster_region_few_local.side_by_side': {
-    where: `${FINDING}「名单里的地区几乎没有线下机会」：两个数只是并列，名单不是当地需求`,
+    where: `${FINDING}「名单里的地区几乎没有线下机会」：只是把名单和目录并列，名单不是当地需求`,
     sample: {},
   },
 
   'import.blindspots.basis.catalog_counted': {
-    where: `${BASIS}：计入了多少条（按来源等级）、至少需要多少条（数据不足的框里也有）`,
-    sample: { counted: 19, official: 19, trusted_aggregator: 0, min_total: 40 },
+    where: `${BASIS}：计入了多少条（都在官方网站上核对过）、至少需要多少条（数据不足的框里也有）`,
+    sample: { counted: 27, min_total: 40 },
   },
   'import.blindspots.basis.evaluation_date': { where: `${BASIS}：评估日`, sample: { date: '2026-12-01' } },
   'import.blindspots.basis.catalog_excluded': {
-    where: `${BASIS}：目录共几条，没计入的（过期、示例、来源未核实）各几条`,
+    where: `${BASIS}：目录共几条，没计入的（过期、示例、没在官方网站上核对过）各几条`,
     sample: { input_total: 20, expired: 1, made_up: 0, unverified_source: 0 },
   },
   'import.blindspots.basis.category_formats': {
     where: `${BASIS}：某类别按形式的条数（category 是类别的英文名）`,
     sample: { category: 'Internship', total: 7, online: 0, in_person: 5, hybrid: 1, unknown: 1 },
   },
-  'import.blindspots.basis.category_min_known_format': { where: `${BASIS}：判断类别有没有线上机会的门槛`, sample: { min: 3 } },
+  'import.blindspots.basis.category_min_known_format': { where: `${BASIS}：判断类别有没有线上机会的门槛`, sample: { min: 5 } },
   'import.blindspots.basis.us_state_local_summary': {
-    where: `${BASIS}：美国各州、特区和属地里，线下 + 混合为 0 / 很少 / 更多的各有几个`,
-    sample: { considered: 56, with_none: 52, with_few: 1, with_more: 3 },
+    where: `${BASIS}：美国各州、特区和属地里，线下 + 混合为 0 / 1 到 few_max / 不超过 few_max 但有形式未知机会 / 更多的各有几个（四项合计 = considered）`,
+    sample: { considered: 56, with_none: 52, few_max: 1, with_few: 1, with_more: 3, with_format_unknown: 2 },
   },
   'import.blindspots.basis.region_local': {
     where: `${BASIS}：某个地区的线下 / 混合 / 形式未知条数（place 是地区的写法）`,
@@ -810,8 +821,8 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   },
   'import.blindspots.basis.few_local_max': { where: `${BASIS}：「线下机会很少」的门槛`, sample: { max: 1 } },
   'import.blindspots.basis.roster_region_students': {
-    where: `${BASIS}：名单里这个地区的学生数与整份名单人数（不是当地需求；place 是地区的写法）`,
-    sample: { place: 'TX (US)', students: 12, roster_total: 30, min_group_size: 10 },
+    where: `${BASIS}：整份名单人数，这个地区至少有 min_group_size 名学生（不出确切人数；不是当地需求；place 是地区的写法）`,
+    sample: { place: 'TX (US)', roster_total: 40, min_group_size: 10 },
   },
 
   'import.blindspots.not_concluded.heading': { where: `${BLIND}：「不下结论」小节的标题`, sample: {} },
@@ -821,46 +832,57 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
     sample: { counted: 19, min_total: 40 },
   },
   'import.blindspots.not_concluded.category_too_small': {
-    where: `${NOT_CONCLUDED}：某类别形式已知的条数不到门槛（category 是类别的英文名）`,
-    sample: { category: 'Fellowship', known_format: 0, total: 3, min_known_format: 3 },
+    where: `${NOT_CONCLUDED}：某类别没有线上机会，但形式已知的条数不到门槛，所以不说它没有线上机会（category 是类别的英文名）`,
+    sample: { category: 'Fellowship', known_format: 0, total: 3, min_known_format: 5 },
   },
   'import.blindspots.not_concluded.roster_too_small': {
     where: `${NOT_CONCLUDED}：名单不到 10 人，不做地区对照`,
     sample: { student_count: 8, min_group_size: 10 },
   },
-  'import.blindspots.not_concluded.roster_region_count_hidden': {
-    where: `${NOT_CONCLUDED}：某地区的人数不显示（少于 10 人，或为保护另一个小组而不显示；不能只写「少于 10 人」）`,
-    sample: { place: 'TX (US)', min_group_size: 10 },
+  'import.blindspots.not_concluded.roster_other_places': {
+    where: `${NOT_CONCLUDED}：学生少于 min_group_size 名的地方和地点不明的学生不逐个列出、不比较；列出会让人算出很小人数的地方也不列`,
+    sample: { min_group_size: 10 },
   },
-  'import.blindspots.not_concluded.roster_region_unknown': {
-    where: `${NOT_CONCLUDED}：名单里地区不明的学生（人数可以显示时）`,
-    sample: { students: 12 },
-  },
-  'import.blindspots.not_concluded.roster_region_unknown_hidden': {
-    where: `${NOT_CONCLUDED}：名单里地区不明的学生（人数不显示时）`,
-    sample: {},
+  'import.blindspots.not_concluded.us_local_too_few': {
+    where: `${NOT_CONCLUDED}：目录里有美国州代码的线下 + 混合机会不够，不判断任何地方的线下机会多少`,
+    sample: { counted_local: 14, min_local: 56 },
   },
 
   'import.blindspots.roster.heading': { where: `${ROSTER}的标题`, sample: {} },
-  'import.blindspots.roster.intro': { where: `${ROSTER}的说明（学生数只是帮你决定看哪里，不是当地需求）`, sample: {} },
+  'import.blindspots.roster.intro': { where: `${ROSTER}的说明（只是帮你决定看哪里，名单不是当地需求）`, sample: {} },
   'import.blindspots.roster.too_small': {
     where: `${ROSTER}：名单不到 10 人时代替表格的一句`,
     sample: { count: 8, min: 10 },
   },
+  'import.blindspots.roster.listed_only': {
+    where: `${ROSTER}：表上方，只列学生不少于 min 名的地方，不显示每个地方的人数`,
+    sample: { min: 10 },
+  },
+  'import.blindspots.roster.none_listed': {
+    where: `${ROSTER}：一个地方都没有列出时代替表格的一句（不断言是因为人数不够：有的地方为保护小组人数也不列）`,
+    sample: {},
+  },
+  'import.blindspots.roster.others_note': {
+    where: `${ROSTER}：表下固定的一句（学生少于 min 名的地方和地点不明的学生不列出、不比较；列出会让人算出很小人数的地方也不列）`,
+    sample: { min: 10 },
+  },
   'import.blindspots.roster.caption': { where: `${ROSTER}：表题`, sample: {} },
   'import.blindspots.roster.region': { where: `读屏标签：${ROSTER}表外层的横向滚动区域`, sample: {} },
   'import.blindspots.roster.col_place': { where: `${BLIND}：地区对照表与地区分布表的第一列表头`, sample: {} },
-  'import.blindspots.roster.col_students': { where: `${ROSTER}表：学生数一列的表头（格子可能是「Too few to show」）`, sample: {} },
   'import.blindspots.roster.col_in_person': { where: `${ROSTER}表：目录里线下条数一列的表头`, sample: {} },
   'import.blindspots.roster.col_hybrid': { where: `${ROSTER}表：目录里混合条数一列的表头`, sample: {} },
   'import.blindspots.roster.col_unknown': { where: `${ROSTER}表：目录里形式未知条数一列的表头`, sample: {} },
   'import.blindspots.roster.col_status': { where: `${ROSTER}表：状态一列的表头`, sample: {} },
-  'import.blindspots.roster.not_applicable': { where: `${ROSTER}表：地区不明的一行里目录计数格子的文字`, sample: {} },
   'import.blindspots.roster.status.flagged': { where: `${ROSTER_STATUS}：线下 / 混合很少，列在发现里`, sample: {} },
-  'import.blindspots.roster.status.not_flagged': { where: `${ROSTER_STATUS}：线下 / 混合不少，不列`, sample: {} },
-  'import.blindspots.roster.status.count_hidden': { where: `${ROSTER_STATUS}：人数不显示，不判断`, sample: {} },
-  'import.blindspots.roster.status.region_unknown': { where: `${ROSTER_STATUS}：地区不明，不判断`, sample: {} },
+  'import.blindspots.roster.status.not_flagged': {
+    where: `${ROSTER_STATUS}：线下 / 混合多于 max 条，或这里有形式未知的机会，不列`,
+    sample: { max: 1 },
+  },
   'import.blindspots.roster.status.catalog_insufficient': { where: `${ROSTER_STATUS}：目录数据不足，不判断`, sample: {} },
+  'import.blindspots.roster.status.local_insufficient': {
+    where: `${ROSTER_STATUS}：目录里带美国州代码的线下 + 混合机会不到 min 条，不判断任何地方（含美国以外的国家）的线下机会多少`,
+    sample: { min: 56 },
+  },
 
   'import.blindspots.place.us_state': {
     where: `${BLIND}：美国某个州 / 特区 / 属地的写法（state 是州代码，不翻译；填进别的句子的 {place}，也是表格的行头）`,
@@ -870,7 +892,6 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
     where: `${BLIND}：美国以外某个国家的写法（country 是国家代码，不翻译；填进别的句子的 {place}，也是表格的行头）`,
     sample: { country: 'CA' },
   },
-  'import.blindspots.place.unknown': { where: `${ROSTER}表：地区不明的那一行的行头`, sample: {} },
 
   'import.blindspots.catalog.heading': { where: `${CATALOG}的标题`, sample: {} },
   'import.blindspots.catalog.as_listed': { where: `${CATALOG}的说明（这些表只是现有收录情况）`, sample: {} },
@@ -892,11 +913,11 @@ export const IMPORT_MESSAGE_META: Record<ImportMessageKey, ImportMessageMeta> = 
   'import.blindspots.places.us_state_unknown': { where: `${CATALOG}：按地区表里「在美国但没写州」一行`, sample: {} },
   'import.blindspots.places.location_unknown': { where: `${CATALOG}：按地区表里「没写国家」一行`, sample: {} },
   'import.blindspots.places.others_zero': {
-    where: `${CATALOG}：按地区表下面，没列出的州 / 特区 / 属地都是 0`,
+    where: `${CATALOG}：按地区表下面，没列出的州 / 特区 / 属地都是 0，以及没列出的个数（句子不依赖单复数）`,
     sample: { count: 52 },
   },
   'import.blindspots.places.all_zero': {
-    where: `${CATALOG}：按地区表下面，一个州都没列出时（全部是 0）`,
+    where: `${CATALOG}：按地区表下面，一个州都没列出时（全部是 0），以及一共几个（句子不依赖单复数）`,
     sample: { count: 56 },
   },
   'import.blindspots.places.online_note': { where: `${CATALOG}：按地区表下面，线上机会不按地点数`, sample: {} },
