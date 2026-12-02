@@ -1,0 +1,69 @@
+{
+  "today": "2026-12-01",
+  "closing_within_30_days": [
+    {
+      "id": "nasa-texas-aerospace-scholars-senior-2026",
+      "title": "NASA Texas Aerospace Scholars · Senior Experience",
+      "deadline": "2026-12-04",
+      "verified_on": "2026-12-01",
+      "official_url": "https://www.nasa.gov/learning-resources/texas-aerospace-scholars/tas-senior-experience/"
+    },
+    {
+      "id": "smart-scholarship-2027",
+      "title": "SMART Scholarship-for-Service — 2027 Funding",
+      "deadline": "2026-12-04",
+      "verified_on": "2026-12-01",
+      "official_url": "https://www.smartscholarship.org/smart/en?id=smart_eligibility"
+    },
+    {
+      "id": "cooke-transfer-scholarship-2027",
+      "title": "Cooke Undergraduate Transfer Scholarship",
+      "deadline": "2026-12-09",
+      "verified_on": "2026-12-01",
+      "official_url": "https://www.jkcf.org/our-scholarships/undergraduate-transfer-scholarship/"
+    }
+  ],
+  "verification_review": [],
+  "official_links_to_review": [
+    {
+      "id": "noaa-hollings-scholarship-2027",
+      "title": "Ernest F. Hollings Undergraduate Scholarship",
+      "official_url": "https://www.noaa.gov/office-education/undergraduate-scholarships",
+      "status": "unverified",
+      "http_status": 403,
+      "reason": "Request blocked or failed; human review required"
+    },
+    {
+      "id": "planet-hunters-tess",
+      "title": "Planet Hunters TESS",
+      "official_url": "https://www.zooniverse.org/projects/nora-dot-eisner/planet-hunters-tess",
+      "status": "http_missing",
+      "http_status": 404,
+      "reason": "HTTP missing; human review required"
+    },
+    {
+      "id": "smithsonian-transcription-center",
+      "title": "Smithsonian Transcription Center",
+      "official_url": "https://transcription.si.edu/instructions/begin",
+      "status": "unverified",
+      "http_status": 403,
+      "reason": "Request blocked or failed; human review required"
+    },
+    {
+      "id": "foldit",
+      "title": "Foldit — Science Puzzles",
+      "official_url": "https://dev.fold.it/about_foldit",
+      "status": "unverified",
+      "reason": "Network failure or timeout; human review required"
+    },
+    {
+      "id": "nih-sip-2027",
+      "title": "NIH Summer Internship Program — 2027",
+      "official_url": "https://www.training.nih.gov/research-training/pb/sip/",
+      "status": "unverified",
+      "http_status": 403,
+      "reason": "Request blocked or failed; human review required"
+    }
+  ],
+  "note": "Automated review signals only. HTTP success does not verify real tasks or open applications; failures do not prove a project ended. No catalog data changed."
+}
