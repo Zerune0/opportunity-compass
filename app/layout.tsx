@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SiteNav } from "@/components/rpg";
 import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
+import { PwaRegister } from "./pwa-register";
 
 export const metadata: Metadata = {
   title: "Opportunity Compass",
@@ -31,6 +32,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${bungee.variable} ${chivo.variable} ${silkscreen.variable}`}>
       <body className="min-h-screen antialiased">
+        <PwaRegister />
         <header className="shell-bar crt print:hidden">
           <nav className="shell-bar__inner" aria-label="Main navigation">
             <Link href="/" className="shell-mark">

@@ -1,3 +1,4 @@
+import { T } from "@/components/rpg/translation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SCENARIOS } from "@/lib/joint/scenarios";
@@ -30,14 +31,14 @@ export const metadata: Metadata = isDemoMode()
 function ProductionStart() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">{importText("import.entry.organizer.heading")}</h1>
-      <p>{importText("import.entry.organizer.intro")}</p>
+      <h1 className="text-2xl font-bold"><T id="import.entry.organizer.heading" /></h1>
+      <p><T id="import.entry.organizer.intro" /></p>
       <p>
         <Link href="/organizer/import" className="inline-flex min-h-11 items-center font-semibold underline">
-          {importText("import.entry.import_link")}
+          <T id="import.entry.import_link" />
         </Link>
       </p>
-      <p className="text-sm text-gray-700">{importText("import.entry.organizer.not_available")}</p>
+      <p className="text-sm text-gray-700"><T id="import.entry.organizer.not_available" /></p>
     </div>
   );
 }
