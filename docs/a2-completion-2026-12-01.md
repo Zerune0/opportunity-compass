@@ -1,14 +1,15 @@
 # A2 consolidated source review — December 1, 2026
 
-Base: main `652d2f4`; timezone: America/New_York. Reviewer of the supplied
+Synced base: main `4814449` after #119 and #126 merged; timezone: America/New_York. Reviewer of the supplied
 official-source records: Jiale Li. The reviewer supplied the remaining-catalog,
 fifth-batch and sixth-batch reports; these are source reviews, not full signed-in
 application or research-submission tests.
 
-This change consolidates the eight unmerged additions from #119 and 13 further
-source-reviewed records. Main already contains the first six. The proposed
-catalog contains **40 real listings and one explicitly marked sample**. It
-supersedes #119; do not merge the older catalog PR after this one.
+Main already contains 27 real listings after #117 and #119. This change adds
+13 further source-reviewed records, yielding **40 real listings and one
+explicitly marked sample** with no duplicate IDs. The main synchronization
+retains its first-batch human task checks and Sungrazer device correction.
+The synchronized full unit suite passed 3,513 tests with 16 skipped.
 
 ## What the number does and does not mean
 
@@ -72,7 +73,7 @@ HTTP-tested by that run. Public-source browsing is not a substitute for a
 complete, fresh link audit. The script does not send messages or run on a hosted
 weekly schedule. The lead must assign a weekly reviewer and publication process.
 
-The lead should review this PR instead of #119, verify fee scope and source-only
+The lead should review this incremental PR on top of the already merged #119, verify fee scope and source-only
 labels, and update README counts only on merge. Keep promotion conditional on
 remaining task/category/data, privacy and acceptance requirements. No merge,
 scientific answer, application or team notification was submitted by this change.
