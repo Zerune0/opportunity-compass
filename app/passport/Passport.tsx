@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@/components/rpg/translation";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { renderedView, useViewPreference } from "@/components/rpg/view-preference";
 import {
@@ -47,9 +47,17 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     setLinkContext(readLinkContext(current));
   }, []);
 
+  // After a sample is loaded, focus moves to the profile it loaded (counter: each load moves focus once).
+  const profileHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [profileLoads, setProfileLoads] = useState(0);
+  useEffect(() => {
+    if (profileLoads > 0) profileHeadingRef.current?.focus();
+  }, [profileLoads]);
+
   function changeProfile(next: StudentProfile | null) {
     setProfile(next);
     setLinkContext(readLinkContext(next));
+    if (next) setProfileLoads((count) => count + 1);
   }
 
   function deleteEvidence(item: EvidenceItem) {
@@ -115,9 +123,9 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
       </header>
       <SampleProfiles profile={profile} onChange={changeProfile} />
       {profile && <QuestCard>
-        <h2>{t("Current profile")}</h2>
+        <h2 ref={profileHeadingRef} tabIndex={-1}>{t("Current profile")}</h2>
         <p>{profile.display_name}</p>
-        <dl className="rpg-facts">
+        <dl className="rpg-facts max-sm:grid-cols-2">
           <div><dt>{t("Grade")}</dt><dd>{profile.grade ?? t("Unknown")}</dd></div>
           <div><dt>{t("Age")}</dt><dd>{profile.age ?? t("Unknown")}</dd></div>
           <div><dt>{t("Region")}</dt><dd>{[profile.region?.country, profile.region?.state, profile.region?.locality].filter(Boolean).join(", ") || t("Unknown")}</dd></div>

@@ -74,6 +74,28 @@ const DEMO_SCENARIOS: Scenario[] = [
       await expect(selected).toHaveAttribute("aria-selected", "true");
     },
   })),
+  ...["Plan across quests", "Calendar & my results"].map((tab) => ({
+    name: `/journal [tab: ${tab}]`,
+    open: async (page: Page) => {
+      await page.goto("/journal");
+      await settle(page);
+      const selected = page.getByRole("tablist", { name: "Journal sections" }).getByRole("tab", { name: new RegExp(tab) });
+      await selected.click();
+      await expect(selected).toHaveAttribute("aria-selected", "true");
+    },
+  })),
+  ...(["adventure", "classic"] as const).map((view) => ({
+    name: `/map?opp=${DEMO_OPPORTUNITY_ID} [route tab: Practice first, ${view}, diagram open]`,
+    view,
+    open: async (page: Page) => {
+      await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
+      await settle(page);
+      const tab = page.getByRole("tablist", { name: "Choose a route" }).getByRole("tab", { name: /Practice first/ });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      if (view === "classic") await page.getByText("Show the route as a diagram").click();
+    },
+  })),
   { name: "/organizer/import" },
   ...["/organizer?source=imported", "/organizer/barriers?source=imported"].map((path) => ({
     name: `${path} (50-row imported list)`,

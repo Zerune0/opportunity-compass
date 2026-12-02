@@ -3,7 +3,7 @@
 import { useTranslation } from "@/components/rpg/translation";
 
 import { useState, type FormEvent } from "react";
-import { QuestCard, StatusTag } from "@/components/rpg";
+import { StatusTag } from "@/components/rpg";
 import { getJournalEntry, removeMaterial, setMaterialStatus, upsertJournalEntry, upsertMaterial } from "@/lib/store";
 import {
   MATERIAL_KINDS,
@@ -124,8 +124,9 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
         </ul>
       )}
 
-      <QuestCard aria-labelledby="journal-add-material">
-        <h3 id="journal-add-material">{t("Add a material")}</h3>
+      {/* Folded until needed; it stays open after adding, so several materials can be added in a row. */}
+      <details className="rpg-card">
+        <summary id="journal-add-material">{t("Add a material")}</summary>
         <form className="rpg-stack rpg-evidence-form" onSubmit={add}>
           <label>{t("Title")} <input name="title" required /></label>
           <label> {t("Type")} <select name="kind" defaultValue="resume">
@@ -154,7 +155,7 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
             <span role="status">{addedTitle !== null ? t('Added "{title}".', { title: addedTitle }) : label(message)}</span>
           </div>
         </form>
-      </QuestCard>
+      </details>
     </section>
   );
 }

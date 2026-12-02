@@ -1309,5 +1309,20 @@
   "import.note.program_no_prep": "El programa que describiste no requiere tiempo ni costo de preparación aparte de la cuota.",
   "import.note.solver_simulated_imported_list": "Resultados simulados a partir de una lista anónima importada. No representan un impacto real. Accesible solo significa que no hay conflicto de elegibilidad y que las condiciones reales son viables; accesible no significa admitido.",
   "import.note.baselines_d_tie_this_list": "Que la línea base D (planificadores separados coordinados) empate con el solucionador conjunto es un resultado posible y esperado. Un empate no demuestra que el solucionador conjunto no tenga valor, ni que lo tenga; es solo lo que ocurre con esta lista.",
-  "import.note.baselines_simulated_imported_list": "Todos los resultados son simulados a partir de la lista anónima importada y las medidas ingresadas. No representan un impacto real. Accesible no significa admitido."
+  "import.note.baselines_simulated_imported_list": "Todos los resultados son simulados a partir de la lista anónima importada y las medidas ingresadas. No representan un impacto real. Accesible no significa admitido.",
+  "Plan across quests": "Plan entre misiones",
+  "Calendar & my results": "Calendario y mis resultados",
+  "Choose a route": "Elige una ruta",
+  "Other opportunities and future rounds ({count})": "Otras oportunidades y futuras convocatorias ({count})",
+  "Sample student {name}": "Estudiante de ejemplo {name}",
+  "Map: {title} – Opportunity Compass": "Mapa: {title} – Opportunity Compass",
+  "Grade {grade}": "Grado {grade}",
+  "{hours} h a week": "{hours} h por semana",
+  "Devices: {devices}": "Dispositivos: {devices}",
+  "Evidence items: {count}": "Elementos de evidencia: {count}",
+  "Change": "Cambiar",
+  "Record": "Registrar",
+  "Switch to another sample student ({count})": "Cambiar a otro estudiante de ejemplo ({count})",
+  "Weekly timeline ({count} weeks)": "Cronograma semanal ({count} semanas)",
+  "Show the route as a diagram": "Mostrar la ruta como diagrama"
 }

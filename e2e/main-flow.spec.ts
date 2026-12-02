@@ -18,9 +18,15 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
     await expect(page.getByRole("heading", { name: `Main Quest: ${DEMO_OPPORTUNITY_TITLE}` })).toBeVisible();
     await expect(page.getByText("Sample data")).toBeVisible();
+    // The one-click sample lands on the map heading with a page title naming the opportunity.
+    await expect(page.getByRole("heading", { level: 1, name: "Adventure Map" })).toBeFocused();
+    await expect(page).toHaveTitle(`Map: ${DEMO_OPPORTUNITY_TITLE} – Opportunity Compass`);
     const routes = page.getByRole("region", { name: "Preparation routes" });
+    // One route at a time: the route tabs choose which one the map and the steps show.
+    const routeTabs = routes.getByRole("tablist", { name: "Choose a route" });
+    await expect(routeTabs.getByRole("tab", { name: /Learning first/ })).toHaveAttribute("aria-selected", "true");
+    await expect(routeTabs.getByRole("tab", { name: /Practice first/ })).toBeVisible();
     await expect(routes.getByRole("heading", { name: "Learning first", exact: true })).toBeVisible();
-    await expect(routes.getByRole("heading", { name: "Practice first", exact: true })).toBeVisible();
     // Before any new evidence, the notebook step is still to do.
     const notebook = routes.getByRole("article").filter({
       has: page.getByRole("heading", { name: "Explore one public climate dataset in a short notebook" }),

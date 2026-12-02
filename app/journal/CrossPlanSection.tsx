@@ -10,7 +10,7 @@ import { hasOfficialPage } from "@/lib/official-link";
 import { planAcrossOpportunities } from "@/lib/planner";
 import type { JournalEntry, Material, Opportunity, StudentProfile } from "@/lib/types";
 import { missingInfoLabel } from "./missing-info";
-import { CalendarExport } from "./CalendarExport";
+import type { CalendarItem } from "@/lib/calendar";
 import { PlanItemsTable, WeeklyLoadTable } from "./PlanTables";
 
 type Props = {
@@ -20,6 +20,29 @@ type Props = {
   findOpportunity: (id: string) => Opportunity | undefined;
   today: string;
 };
+
+/** Calendar rows for the active (not withdrawn) quests that are in the catalog, in Journal order. */
+export function journalCalendarItems(
+  entries: readonly JournalEntry[],
+  findOpportunity: (id: string) => Opportunity | undefined,
+): CalendarItem[] {
+  return entries.filter((entry) => entry.application !== "withdrawn").flatMap((entry) => {
+    const opp = findOpportunity(entry.opportunity_id);
+    return opp
+      ? [{
+          opportunity_id: opp.id,
+          title: opp.title,
+          deadline: opp.deadline,
+          deadline_note: opp.deadline_note ?? null,
+          // The calendar file labels this "Official page": leave it out for sample / user-posted records.
+          official_url: hasOfficialPage(opp) ? opp.official_url : null,
+          application: entry.application,
+          program_start: opp.time_commitment?.start_date ?? null,
+          program_end: opp.time_commitment?.end_date ?? null,
+        }]
+      : [];
+  });
+}
 
 function TextList({ id, title, items }: { id: string; title: string; items: string[] }) {
   const { label: ui } = useTranslation();
@@ -47,22 +70,6 @@ export function CrossPlanSection({ profile, entries, materials, findOpportunity,
   const missing = active.filter((entry) => !findOpportunity(entry.opportunity_id));
   const withdrawnCount = entries.length - active.length;
   const ids = opps.map((opp) => opp.id);
-  const calendarItems = active.flatMap((entry) => {
-    const opp = findOpportunity(entry.opportunity_id);
-    return opp
-      ? [{
-          opportunity_id: opp.id,
-          title: opp.title,
-          deadline: opp.deadline,
-          deadline_note: opp.deadline_note ?? null,
-          // The calendar file labels this "Official page": leave it out for sample / user-posted records.
-          official_url: hasOfficialPage(opp) ? opp.official_url : null,
-          application: entry.application,
-          program_start: opp.time_commitment?.start_date ?? null,
-          program_end: opp.time_commitment?.end_date ?? null,
-        }]
-      : [];
-  });
 
   // Keep the priority list in step with the current quests (drop removed ones, append new ones).
   const order = priorities === null
@@ -105,8 +112,6 @@ export function CrossPlanSection({ profile, entries, materials, findOpportunity,
           {t("Not included because they are no longer in the catalog: {titles}.", { titles: missing.map((entry) => entry.opportunity_id).join(", ") })}
         </p>
       )}
-
-      <CalendarExport items={calendarItems} today={today} />
 
       {!plan ? (
         <p className="rpg-muted">{t("No active quests with catalog data to plan.")}</p>
