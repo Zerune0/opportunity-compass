@@ -14,7 +14,7 @@
  */
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -30,7 +30,8 @@ import { plural, pluralNoun } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import StudentBridge from "./student-bridge";
 import { useImportText } from "./import/use-import-text";
-import { stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
+import { StepBar } from "./step-bar";
+import { guardStep, stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
 
 /** 交给客户端的一个演示场景（已匿名化；底线为示例）。 */
 export interface ClientScenarioEntry {
@@ -144,29 +145,18 @@ export const ORGANIZER_STEPS: { step: OrganizerStep; label: string }[] = [
   { step: 3, label: "Compare and apply" },
 ];
 
-function StepNav({ step, onGo }: { step: OrganizerStep; onGo: (s: OrganizerStep) => void }) {
-  return (
-    <nav aria-label="What-if steps" className="org-steps">
-      <ol>
-        {ORGANIZER_STEPS.map((s) => (
-          <li key={s.step}>
-            <button type="button" aria-current={step === s.step ? "step" : undefined} onClick={() => onGo(s.step)}>
-              <span className="org-steps__num" aria-hidden="true">{s.step}</span>
-              <span>{s.label}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
+/** 示例场景的步骤条文字（这一页的界面是英文）。 */
+const SAMPLE_STEP_BAR_STEPS = ORGANIZER_STEPS.map((s) => ({ ...s, titleLabel: s.label }));
+const SAMPLE_STEP_STATE_TEXT = { completed: "Completed", upcoming: "Not started" } as const;
 
 export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) {
   const [scenarioId, setScenarioId] = useState<string>(entries[0]?.id ?? "");
   const selectId = useId();
   const descId = useId();
   const entry = entries.find((e) => e.id === scenarioId) ?? entries[0];
-  const [step, goTo] = useOrganizerStep();
+  const { step, reached, goTo, replaceStep, resetReached } = useOrganizerStep();
+  /** 当前设置能不能算出结果（由 ScenarioWhatIf 报上来）；不能时步骤条上第 2、3 步不能点。 */
+  const [canAdvance, setCanAdvance] = useState(true);
   const importT = useImportText();
   if (!entry) return <p>No sample scenarios available.</p>;
   return (
@@ -188,7 +178,15 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
             {importT("import.entry.demo_link")}
           </Link>
         </p>
-        <StepNav step={step} onGo={goTo} />
+        <StepBar
+          label="What-if steps"
+          steps={SAMPLE_STEP_BAR_STEPS}
+          current={step}
+          reached={reached}
+          canAdvance={canAdvance}
+          onGo={goTo}
+          stateText={SAMPLE_STEP_STATE_TEXT}
+        />
         {step === 1 && <div className="space-y-1">
           <label htmlFor={selectId} className="block font-medium">
             Demo scenario (Sample)
@@ -196,7 +194,11 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           <select
             id={selectId}
             value={entry.id}
-            onChange={(e) => setScenarioId(e.target.value)}
+            onChange={(e) => {
+              setScenarioId(e.target.value);
+              // 换了场景：设置回到默认值，之前看过的结果不再算「做过」。
+              resetReached();
+            }}
             aria-describedby={descId}
             className="w-full max-w-full rounded border border-gray-400 bg-white px-2 py-1.5"
           >
@@ -220,6 +222,8 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
         realOpportunityNote={entry.realOpportunityNote}
         step={step}
         onGo={goTo}
+        onReplaceStep={replaceStep}
+        onValidity={setCanAdvance}
       />
     </div>
   );
@@ -232,6 +236,8 @@ function ScenarioWhatIf({
   realOpportunityNote,
   step,
   onGo,
+  onReplaceStep,
+  onValidity,
 }: {
   scenario: Scenario;
   floors: FairnessFloor[];
@@ -239,6 +245,8 @@ function ScenarioWhatIf({
   realOpportunityNote: string | null;
   step: OrganizerStep;
   onGo: (s: OrganizerStep) => void;
+  onReplaceStep: (s: OrganizerStep) => void;
+  onValidity: (valid: boolean) => void;
 }) {
   const defaults = useMemo(() => defaultWhatIfInput(scenario), [scenario]);
   const [enabled, setEnabled] = useState<string[]>(defaults.enabledIds);
@@ -297,6 +305,14 @@ function ScenarioWhatIf({
   );
   const view = computed ? computed.view : null;
   const plan = computed ? computed.plan : null;
+  const valid = view !== null;
+
+  // 步骤条跟「See results」同一条规则：设置不合格时不能去第 2、3 步。
+  useEffect(() => onValidity(valid), [valid, onValidity]);
+  // 设置不合格却在第 2、3 步（直接打开的网址、浏览器的「前进」）：回到第 1 步，那里显示问题。
+  useEffect(() => {
+    if (step !== guardStep(step, valid)) onReplaceStep(guardStep(step, valid));
+  }, [step, valid, onReplaceStep]);
 
   const order = (ids: Iterable<string>) => {
     const set = new Set(ids);

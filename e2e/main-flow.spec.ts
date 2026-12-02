@@ -118,7 +118,7 @@ test("demo main line: sample map → details → journal → evidence → map �
   });
 
   await test.step("Organizer step 3 · Compare and apply: write the simulated support back to the student side", async () => {
-    await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Compare and apply" }).click();
+    await page.getByRole("region", { name: "Step 2 · Results" }).getByRole("button", { name: "Compare and apply" }).click();
     await expect(page).toHaveURL(/[?&]step=3/);
     const step3 = page.getByRole("region", { name: "Step 3 · Compare and apply" });
     await expect(step3.getByRole("table")).toBeVisible();
@@ -144,7 +144,9 @@ test("demo main line: sample map → details → journal → evidence → map �
     await page
       .getByLabel("Demo scenario (Sample)")
       .selectOption({ label: "Sample / simulated scenario: laptop loans and transport support for an in-person opportunity" });
-    await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Compare and apply" }).click();
+    // Steps not reached yet are not clickable in the step bar: go through results.
+    await page.getByRole("button", { name: "See results" }).click();
+    await page.getByRole("region", { name: "Step 2 · Results" }).getByRole("button", { name: "Compare and apply" }).click();
     const bridge = page.getByRole("region", { name: "Send approved support to the student side" });
     await bridge.getByRole("button", { name: "Undo: remove the simulated support written from this scenario" }).click();
     await expect(bridge.getByRole("status")).toContainText("Removed 1 simulated grant.");

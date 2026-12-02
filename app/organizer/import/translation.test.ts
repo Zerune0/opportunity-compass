@@ -16,7 +16,7 @@ const LANGUAGE_NEUTRAL = new Set(['import.band.zero', 'import.band.range', 'impo
 
 describe('Organizer import translation contract', () => {
   it('every key (C1 + C2 + banding) is in the dictionaries with its current English: nothing falls back to English today', () => {
-    expect(ALL_KEYS).toHaveLength(450);
+    expect(ALL_KEYS).toHaveLength(454);
     expect(PENDING).toEqual([]);
     expect(TRANSLATED).toHaveLength(ALL_KEYS.length);
   });
