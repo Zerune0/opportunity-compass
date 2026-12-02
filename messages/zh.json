@@ -2745,5 +2745,7 @@
   "quests.table.formatUnknown": "参与方式未知",
   "quests.table.time": "时间",
   "quests.table.unknownNote": "未知：请向主办方确认。",
-  "organizer.barriers.summary.col_what": "统计内容"
+  "organizer.barriers.summary.col_what": "统计内容",
+  "organizer.ui.d_ties_short": "在这个场景里，基线 D 与联合求解器结果相同。",
+  "organizer.ui.tip.d_ties": "结果相同说明什么"
 }

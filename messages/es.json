@@ -2745,5 +2745,7 @@
   "quests.table.formatUnknown": "Modalidad desconocida",
   "quests.table.time": "Tiempo",
   "quests.table.unknownNote": "Desconocido: confírmalo con el organizador.",
-  "organizer.barriers.summary.col_what": "Qué se cuenta"
+  "organizer.barriers.summary.col_what": "Qué se cuenta",
+  "organizer.ui.d_ties_short": "En este escenario, la referencia D empata con el solucionador conjunto.",
+  "organizer.ui.tip.d_ties": "Qué significa un empate"
 }

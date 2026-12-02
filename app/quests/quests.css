@@ -58,3 +58,5 @@
   .quest-pages .rpg-classic-table td:last-child { min-width: 0; }
   .quest-pages .rpg-classic-table td .rpg-button { white-space: nowrap; }
 }
+.quest-pages .quest-table__deadline .rpg-tag { white-space: nowrap; }
+@media (min-width: 55.01rem) { .quest-pages .rpg-classic-table td.quest-table__deadline { min-width: 11rem; } }

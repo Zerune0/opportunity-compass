@@ -980,7 +980,7 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
         <BigNumber label={importT("import.whatif.n")} value={signed(view.N)} hint="N = G − L" />
       </div>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-gray-700">{t("organizer.ui.r0")}</dt>
         <dd>{view.R0_count !== null ? pl(t, "organizer.ui.pair_count", view.R0_count) : "—"}</dd>
         <dt className="text-gray-700">{t("organizer.ui.r1")}</dt>
@@ -1424,7 +1424,8 @@ function BaselinesTable({ st, view }: { st: ST; view: WhatIfView }) {
       )}
       {b.d_ties_joint === true && (
         <p className="mt-2 text-sm text-gray-700">
-          {t("organizer.ui.d_ties")}
+          {t("organizer.ui.d_ties_short")}
+          <InfoTip label={t("organizer.ui.tip.d_ties")}>{t("organizer.ui.d_ties")}</InfoTip>
         </p>
       )}
       {b.d_ties_joint === false && (

@@ -2745,5 +2745,7 @@
   "quests.table.formatUnknown": "Format unknown",
   "quests.table.time": "Time",
   "quests.table.unknownNote": "Unknown: confirm with the organizer.",
-  "organizer.barriers.summary.col_what": "What is counted"
+  "organizer.barriers.summary.col_what": "What is counted",
+  "organizer.ui.d_ties_short": "Baseline D ties the joint solver on this scenario.",
+  "organizer.ui.tip.d_ties": "What a tie means"
 }

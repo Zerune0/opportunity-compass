@@ -56,7 +56,8 @@ test.describe("touch on a phone", () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);
     // Below the button, so it does not cover the field above it.
-    expect(box.y).toBeGreaterThanOrEqual(target!.y + target!.height - 1);
+    const after = (await button.boundingBox())!; // the tap may have scrolled the page
+    expect(box.y).toBeGreaterThanOrEqual(after.y + after.height - 1);
     await page.getByRole("heading", { level: 1 }).tap();
     await expect(panel).toBeHidden();
   });

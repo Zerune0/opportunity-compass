@@ -122,7 +122,7 @@ export function ImportedResults({ view, names }: { view: ImportedWhatIfView; nam
         <BigNumber label={t("import.whatif.n")} value={netText(t, view.net)} hint={t("import.whatif.n_hint")} words />
       </div>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-gray-700">{t("import.whatif.r0")}</dt>
         <dd>{bandText(t, view.R0_count)}</dd>
         <dt className="text-gray-700">{t("import.whatif.r1")}</dt>
