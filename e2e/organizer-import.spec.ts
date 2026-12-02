@@ -437,3 +437,64 @@ test("the empty template downloads as a CSV with the header row only", async ({ 
   expect(await cspViolations(page)).toEqual([]);
   expect(errors, "console errors").toEqual([]);
 });
+
+/**
+ * C3: /organizer/blind-spots. Without a saved list it shows the catalog part only (with a link to the import page);
+ * while the catalog has fewer than 40 verified opportunities it says there is not enough data and points to no gap.
+ * After a 50-student list is imported, the page shows the list summary and compares the list by place.
+ */
+test("opportunity blind spots: says when there is not enough data, and shows the list summary once a list is imported", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  // The real catalog (no sample opportunities). Fewer than 40 of them can never be enough data.
+  const catalog = JSON.parse(readFileSync(`${__dirname}/../data/opportunities.json`, "utf8")) as { is_sample?: boolean }[];
+  const realCount = catalog.filter((o) => o.is_sample !== true).length;
+  const notEnough = "Not enough data to point to any gap yet";
+  /** Waits until the page has read this browser's data and finished the short "Computing…" status. */
+  const settled = async () => {
+    await expect(page.getByText(/^Checking this browser's local data/)).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Computing…" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Counts in the catalog", exact: true })).toBeVisible();
+  };
+
+  await page.goto("/organizer/blind-spots");
+  await expect(page).toHaveTitle("Opportunity blind spots · Opportunity Compass");
+  await expect(page.getByRole("heading", { level: 1, name: "Opportunity blind spots", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to Organizer", exact: true })).toHaveAttribute("href", "/organizer");
+  await settled();
+  await expect(page.getByText("No anonymous student list is saved in this browser yet.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Import an anonymous student list", exact: true })).toHaveAttribute("href", "/organizer/import");
+  if (realCount < 40) {
+    await expect(page.getByRole("heading", { level: 2, name: notEnough, exact: true })).toBeVisible();
+    // The verdict says what it is based on: how many count, and how many are needed.
+    await expect(page.getByText(/^Verified opportunities counted: \d+ \(.*\)\. At least 40 are needed before this page points to any gap\.$/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Places worth a closer look" })).toHaveCount(0);
+  } else {
+    await expect(page.getByRole("heading", { level: 2, name: notEnough, exact: true }).or(page.getByRole("heading", { level: 2, name: "Places worth a closer look", exact: true }))).toBeVisible();
+  }
+  // The counts are still shown, as they are.
+  await expect(page.getByRole("table", { name: "Counted opportunities by format" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Counted opportunities by category and format" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Your list by place" })).toHaveCount(0);
+  expect(await page.getByRole("main").innerText()).not.toMatch(/sample|simulat/i);
+
+  // Import a 50-student list (all in CA) and follow the link from the import result.
+  await openImportPage(page);
+  await chooseFile(page, "roster-50.csv", rosterOf(50));
+  const result = resultRegion(page);
+  await expect(result.getByRole("heading", { name: "Your imported list — it stays in this browser and is never uploaded." })).toBeVisible();
+  await result.getByRole("link", { name: "Opportunity blind spots compared with this list", exact: true }).click();
+  await expect(page).toHaveURL(/\/organizer\/blind-spots$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Opportunity blind spots", exact: true })).toBeVisible();
+  await settled();
+  await expect(page.getByText(/^Imported on \d{4}-\d{2}-\d{2}\. Students in the list: 50\.$/)).toBeVisible();
+  const byPlace = page.getByRole("table", { name: "Your students by place, next to the catalog" });
+  await expect(byPlace).toBeVisible();
+  const ca = byPlace.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "CA (US)", exact: true }) });
+  await expect(ca).toHaveCount(1);
+  await expect(ca.getByRole("cell").first()).toHaveText("50");
+  await expect(page.getByText(/^A count that covers fewer than 10 students shows "Too few to show"\./)).toHaveCount(1);
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});

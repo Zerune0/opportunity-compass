@@ -10,7 +10,8 @@
  * 本文件不要 import lib/joint/scenarios（那个文件顶层导入了场景 JSON，会把示例学生的姓名、学校打包进浏览器），也不要 import lib/data。
  * 结果区下方的「回到学生端的桥」（./student-bridge）是明确标注的本地演示操作：拿同一次计算的方案明细
  * （runWhatIfWithPlan 的 plan，不再求解一次），只渲染关于载入档案的一句话，不渲染方案明细里的任何学生信息。
- * 页头另有去导入页（/organizer/import）的链接，文字经 ./import/text 取（只 import 文字表，不带示例数据）。
+ * 页头另有去导入页（/organizer/import）与机会盲点报告（/organizer/blind-spots，./blind-spots/entry-link）的链接，
+ * 文字经 ./import/text 取（只 import 文字表，不带示例数据）。
  */
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
@@ -29,6 +30,7 @@ import type { ClientBridgeInfo } from "@/lib/joint/bridge";
 import { plural, pluralNoun } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import StudentBridge from "./student-bridge";
+import { BlindSpotsLink } from "./blind-spots/entry-link";
 import { useImportText } from "./import/text";
 import { stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
 
@@ -188,6 +190,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
             {importT("import.entry.demo_link")}
           </Link>
         </p>
+        <BlindSpotsLink />
         <StepNav step={step} onGo={goTo} />
         {step === 1 && <div className="space-y-1">
           <label htmlFor={selectId} className="block font-medium">

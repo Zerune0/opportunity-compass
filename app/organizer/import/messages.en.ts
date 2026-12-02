@@ -1,6 +1,7 @@
 /**
  * /organizer/import，以及 /organizer、/organizer/barriers 上和导入的名单有关的全部英文文字（C1 的导入页与入口；
- * C2 的数据来源选择、导入名单上的 What-if 与障碍汇总、lib 问题代码的说明）：一张平铺的模板表。
+ * C2 的数据来源选择、导入名单上的 What-if 与障碍汇总、lib 问题代码的说明；C3 的机会盲点报告 /organizer/blind-spots
+ * 与各页上去那里的链接）：一张平铺的模板表。
  * lib/joint 里已有的固定英文（标签、状态说明、假设、基线说明、障碍汇总的行名与说明）照示例页面的做法直接显示，不抄进这里。
  *
  * 规则（给维护 messages/ 的队友）：
@@ -589,6 +590,157 @@ export const IMPORT_MESSAGES = {
     'Baseline D (coordinated separate planners) tying with the joint solver is an expected possible outcome. A tie does not show that the joint solver has no value, nor that it has value; it is only what happens on this list.',
   'import.note.baselines_simulated_imported_list':
     'All results are simulated from the imported anonymous list and the measures entered. They do not represent real-world impact. Reachable does not mean admitted.',
+
+  // ── C3：机会盲点报告（/organizer/blind-spots）与各页上去那里的链接 ──
+  'import.blindspots.entry.link': 'Opportunity blind spots: places worth a closer look',
+  'import.blindspots.entry.for_list': 'Opportunity blind spots compared with this list',
+  'import.blindspots.meta_title': 'Opportunity blind spots · Opportunity Compass',
+  'import.blindspots.meta_description':
+    'Counts of the verified opportunities in this catalog by category, format and place, with leads that may be worth a closer look. When there is not enough data, no conclusions are drawn.',
+  'import.blindspots.heading': 'Opportunity blind spots',
+  'import.blindspots.intro.leads': 'This page lists places that may be worth a closer look. They are leads to check, not conclusions.',
+  'import.blindspots.intro.catalog_only':
+    'The counts include only opportunities that this site has verified and listed. If the catalog has nothing for a place, that does not mean the place has no opportunities.',
+  'import.blindspots.intro.not_demand':
+    'Your imported list shows your own students only. It does not show how much need there is in a place. This site never uses its own sign-up numbers as a measure of need either.',
+  'import.blindspots.intro.deadline': 'Opportunities whose deadline has already passed are not counted.',
+  'import.blindspots.intro.deadline_date': 'The counts are for {date}. Opportunities whose deadline was before that day are not counted.',
+  'import.blindspots.list.none_hint':
+    'Without a list, this page shows the catalog only. With a list, it also shows where your students are, next to the catalog counts.',
+  'import.blindspots.based_on': 'Based on:',
+  'import.blindspots.insufficient.heading': 'Not enough data to point to any gap yet',
+  'import.blindspots.insufficient.body': 'This page draws no conclusions until the catalog has enough verified opportunities.',
+  'import.blindspots.insufficient.tables': 'The tables below still show the counts as they are.',
+  'import.blindspots.findings.heading': 'Places worth a closer look',
+  'import.blindspots.findings.intro': 'Each item is a lead to check, not a conclusion. Under each one is the data it is based on.',
+  'import.blindspots.findings.none': 'Nothing stands out under the rules on this page. That does not mean there are no gaps.',
+
+  // ── C3：发现（lib/blind-spots 的 FINDING_CODES） ──
+  'import.blindspots.finding.category_without_online.title': '{category}: no online opportunities in the catalog',
+  'import.blindspots.finding.category_without_online.counts':
+    'In this category the catalog lists {total} opportunities: {in_person} in person, {hybrid} hybrid, 0 online and {unknown} with a format that is not known.',
+  'import.blindspots.finding.category_without_online.unknown': 'An opportunity whose format is not known could still be online.',
+  'import.blindspots.finding.category_without_online.hybrid':
+    'Hybrid opportunities are not counted as online, because they need some time in person.',
+  'import.blindspots.finding.category_without_online.check':
+    'Worth checking: there may be online opportunities of this kind that the catalog does not list yet.',
+  'import.blindspots.finding.us_states_few_local.title': 'US places with few or no in-person or hybrid opportunities in the catalog',
+  'import.blindspots.finding.us_states_few_local.intro':
+    'This looks at all {considered} US states, DC and territories. The codes are US postal codes.',
+  'import.blindspots.finding.us_states_few_local.none': 'With none ({count}): {codes}.',
+  'import.blindspots.finding.us_states_few_local.few': 'With at least 1 but no more than {few_max} ({count}): {codes}.',
+  'import.blindspots.finding.us_states_few_local.check':
+    'Worth checking: there may be in-person programs in these places that the catalog does not list yet.',
+  'import.blindspots.finding.roster_region_few_local.title': '{place}: few in-person or hybrid opportunities in the catalog',
+  'import.blindspots.finding.roster_region_few_local.counts':
+    'Students in your list who are here: {students}. In-person opportunities in the catalog here: {in_person}. Hybrid opportunities in the catalog here: {hybrid}.',
+  'import.blindspots.finding.roster_region_few_local.side_by_side':
+    'These two numbers are only shown side by side. Your list is not a measure of need here, and the catalog may be missing programs here.',
+
+  // ── C3：依据（lib/blind-spots 的 BASIS_CODES） ──
+  'import.blindspots.basis.catalog_counted':
+    'Verified opportunities counted: {counted} ({official} checked on official sites, {trusted_aggregator} from trusted listing sites). At least {min_total} are needed before this page points to any gap.',
+  'import.blindspots.basis.evaluation_date': 'Date used: {date}. Opportunities with a deadline before this day are not counted.',
+  'import.blindspots.basis.catalog_excluded':
+    'Opportunities in the catalog: {input_total}. Not counted: {expired} past their deadline, {made_up} made-up examples and {unverified_source} from sources this site has not verified.',
+  'import.blindspots.basis.category_formats':
+    '{category} in the catalog: {total} in all. Online: {online}. In person: {in_person}. Hybrid: {hybrid}. Format not known: {unknown}.',
+  'import.blindspots.basis.category_min_known_format':
+    'A category is checked only when at least {min} of its opportunities have a known format.',
+  'import.blindspots.basis.us_state_local_summary':
+    'US states, DC and territories by in-person and hybrid opportunities in the catalog ({considered} places in all): none in {with_none}, a few in {with_few}, more in {with_more}.',
+  'import.blindspots.basis.region_local':
+    '{place} in the catalog: {in_person} in person, {hybrid} hybrid and {format_unknown} with a format that is not known. Those with an unknown format are not counted as in person.',
+  'import.blindspots.basis.us_state_unknown_local':
+    'In the US with no state given: {in_person} in person, {hybrid} hybrid and {format_unknown} with a format that is not known. These could be in any state.',
+  'import.blindspots.basis.location_unknown_local':
+    'With no country given: {in_person} in person, {hybrid} hybrid and {format_unknown} with a format that is not known. These could be anywhere.',
+  'import.blindspots.basis.online_region_requirements':
+    'Online opportunities in the catalog: {no_region_requirement} with no place requirement, {region_limited} limited to certain places and {region_unclear} with a place rule that is not clear. Online opportunities are not counted as being in any place.',
+  'import.blindspots.basis.region_online':
+    'Online opportunities for {place}. With no place requirement: {no_region_requirement}. Open to this place: {includes_region}. Not open to it: {excludes_region}. Open to only part of it, or not clear: {partial_or_unclear}.',
+  'import.blindspots.basis.few_local_max':
+    'A place counts as having few when its number of in-person and hybrid opportunities in the catalog is {max} or less, including 0.',
+  'import.blindspots.basis.roster_region_students':
+    'Your list: {students} of your {roster_total} students are in {place}. A place is looked at only when at least {min_group_size} of your students are there. Your students are not a measure of need in that place.',
+
+  // ── C3：不下结论（lib/blind-spots 的 NOT_CONCLUDED_CODES） ──
+  'import.blindspots.not_concluded.heading': 'Where there is not enough data',
+  'import.blindspots.not_concluded.intro': 'This page does not judge the items below. Each one says why.',
+  'import.blindspots.not_concluded.catalog_too_small':
+    'The whole catalog: verified opportunities counted {counted}, needed at least {min_total}. No gaps are pointed out until then.',
+  'import.blindspots.not_concluded.category_too_small':
+    '{category}: of its {total} opportunities, the number with a known format is {known_format}, and at least {min_known_format} are needed. Whether it has online opportunities is not judged.',
+  'import.blindspots.not_concluded.roster_too_small':
+    'Students in your list: {student_count}. Comparing places needs at least {min_group_size}, so no place is compared.',
+  'import.blindspots.not_concluded.roster_region_count_hidden':
+    '{place}: the number of your students here is not shown. It is either fewer than {min_group_size}, or it is hidden to protect another small group. This place is not judged.',
+  'import.blindspots.not_concluded.roster_region_unknown':
+    'Students in your list with no known place: {students}. Without a place, they are not compared.',
+  'import.blindspots.not_concluded.roster_region_unknown_hidden':
+    'Some students in your list have no known place. Their number is not shown, to protect small groups. Without a place, they are not compared.',
+
+  // ── C3：名单的地区对照（lib/blind-spots 的 ROSTER_REGION_STATUSES） ──
+  'import.blindspots.roster.heading': 'Your list by place',
+  'import.blindspots.roster.intro':
+    'Your students are shown next to the catalog counts only to help you decide where to look. They are not a measure of need in any place.',
+  'import.blindspots.roster.too_small':
+    'Students in your list: {count}. A place-by-place comparison needs at least {min}, so this page does not compare places.',
+  'import.blindspots.roster.caption': 'Your students by place, next to the catalog',
+  'import.blindspots.roster.region': 'Your students by place (scrolls horizontally)',
+  'import.blindspots.roster.col_place': 'Place',
+  'import.blindspots.roster.col_students': 'Your students',
+  'import.blindspots.roster.col_in_person': 'In person in the catalog',
+  'import.blindspots.roster.col_hybrid': 'Hybrid in the catalog',
+  'import.blindspots.roster.col_unknown': 'Format not known in the catalog',
+  'import.blindspots.roster.col_status': 'What this page does',
+  'import.blindspots.roster.not_applicable': 'Not applicable',
+  'import.blindspots.roster.status.flagged':
+    'Few in-person or hybrid opportunities in the catalog here. Listed under "Places worth a closer look".',
+  'import.blindspots.roster.status.not_flagged': 'Not listed. The catalog has more than a few in-person or hybrid opportunities here.',
+  'import.blindspots.roster.status.count_hidden': 'Not judged: the number of your students here is not shown.',
+  'import.blindspots.roster.status.region_unknown': 'Not judged: the place is not known.',
+  'import.blindspots.roster.status.catalog_insufficient': 'Not judged: the catalog does not have enough data yet.',
+
+  // ── C3：地区的写法（州代码、国家代码原样，不翻译） ──
+  'import.blindspots.place.us_state': '{state} (US)',
+  'import.blindspots.place.country': '{country} (country)',
+  'import.blindspots.place.unknown': 'Place not known',
+
+  // ── C3：目录分布表 ──
+  'import.blindspots.catalog.heading': 'Counts in the catalog',
+  'import.blindspots.catalog.as_listed':
+    'These tables only show what the catalog lists now. A 0 means nothing is listed, not that nothing exists.',
+  'import.blindspots.catalog.totals': 'Opportunities in the catalog: {input_total}. Counted here: {counted}.',
+  'import.blindspots.catalog.col_count': 'Opportunities',
+  'import.blindspots.format.caption': 'Counted opportunities by format',
+  'import.blindspots.format.col': 'Format',
+  'import.blindspots.format.online': 'Online',
+  'import.blindspots.format.in_person': 'In person',
+  'import.blindspots.format.hybrid': 'Hybrid',
+  'import.blindspots.format.unknown': 'Format not known',
+  'import.blindspots.format.total': 'All counted',
+  'import.blindspots.category.caption': 'Counted opportunities by category and format',
+  'import.blindspots.category.region': 'Category and format table (scrolls horizontally)',
+  'import.blindspots.category.col': 'Category',
+  'import.blindspots.category.col_all': 'All formats',
+  'import.blindspots.places.caption': 'Counted in-person, hybrid and unknown-format opportunities by place',
+  'import.blindspots.places.region': 'Place table (scrolls horizontally)',
+  'import.blindspots.places.us_state_unknown': 'In the US, no state given',
+  'import.blindspots.places.location_unknown': 'No country given',
+  'import.blindspots.places.others_zero': 'Every other US state, DC and territory has 0 in every column ({count} places).',
+  'import.blindspots.places.all_zero': 'Every one of the {count} US states, DC and territories has 0 in every column.',
+  'import.blindspots.places.online_note': 'Online opportunities are not counted by place. The next table counts them by who may join.',
+  'import.blindspots.online.caption': 'Counted online opportunities by place requirement',
+  'import.blindspots.online.col': 'Place requirement',
+  'import.blindspots.online.no_region_requirement': 'No place requirement',
+  'import.blindspots.online.region_limited': 'Limited to certain places',
+  'import.blindspots.online.region_unclear': 'Place rule not clear',
+  'import.blindspots.excluded.caption': 'Opportunities in the catalog that are not counted',
+  'import.blindspots.excluded.col': 'Reason',
+  'import.blindspots.excluded.expired': 'Deadline before {date}',
+  'import.blindspots.excluded.sample': 'Made-up example',
+  'import.blindspots.excluded.unverified_source': 'Source not verified by this site',
 } as const;
 
 export type ImportMessageKey = keyof typeof IMPORT_MESSAGES;

@@ -190,3 +190,60 @@ describe('演示模式的 ?source=imported：服务器端直接渲染导入的�
     expect(barriers.html).toContain('>Barrier summary (Sample)</h1>');
   });
 });
+
+/** 演示模式下目录里的示例机会（正式模式会把它们藏起来）。 */
+async function sampleOpportunities() {
+  const { catalogOpportunities } = await import('@/lib/data');
+  return catalogOpportunities({ demo: true }).filter((o) => o.is_sample === true);
+}
+
+type StaticPageModule = { default: () => ReactElement; metadata: { title?: unknown; description?: unknown } };
+
+describe('机会盲点报告 /organizer/blind-spots（C3）：两种模式内容一样，只有真实机会', () => {
+  for (const demoMode of ['0', '1']) {
+    it(`NEXT_PUBLIC_DEMO_MODE=${demoMode}：大标题、返回 /organizer 的链接、去 /organizer 等入口；HTML 与交给浏览器的 props 里没有示例机会、没有 sample / simulat`, async () => {
+      const samples = await sampleOpportunities();
+      expect(samples.length, 'data still has a sample opportunity to hide').toBeGreaterThan(0);
+      vi.stubEnv('NEXT_PUBLIC_DEMO_MODE', demoMode);
+      vi.resetModules();
+      const page = (await import('./blind-spots/page')) as unknown as StaticPageModule;
+      const tree = page.default();
+      const html = renderToStaticMarkup(tree);
+      expect(html).toContain(`>${formatImportMessage('import.blindspots.heading')}</h1>`);
+      expect(html).toMatch(new RegExp(`href="/organizer"[^>]*>${formatImportMessage('import.entry.back_to_organizer')}</a>`));
+      expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
+      expect(html).not.toMatch(/sample|simulat/i);
+      for (const o of samples) expect(html, o.id).not.toContain(escapeHtml(o.title));
+      // 交给浏览器的 props：只有真实机会，而且只带报告要用的字段（没有标题等长文本）。
+      const props = JSON.stringify(componentProps(tree));
+      expect(props).not.toContain('"is_sample":true');
+      for (const o of samples) {
+        expect(props, o.id).not.toContain(`"id":"${o.id}"`);
+        expect(props, o.id).not.toContain(JSON.stringify(o.title).slice(1, -1));
+      }
+      expect(props).not.toMatch(/"(title|summary|official_url|organizer|source_text)"/);
+      expect(props).toContain('"catalog":[{');
+      expect(page.metadata.title).toBe(formatImportMessage('import.blindspots.meta_title'));
+      expect(JSON.stringify(page.metadata)).not.toMatch(/sample|simulat/i);
+    });
+  }
+
+  it('正式模式的 /organizer 与 /organizer/barriers 都有去盲区报告的链接（只有一个去导入页的链接，没有表格）', async () => {
+    const { organizer, barriers } = await loadPages('0');
+    const link = new RegExp(`href="/organizer/blind-spots"[^>]*>${formatImportMessage('import.blindspots.entry.link')}</a>`);
+    for (const { html } of [organizer, barriers]) {
+      expect(html).toMatch(link);
+      expect(html.match(/href="\/organizer\/import"/g)).toHaveLength(1);
+      expect(html).not.toContain('<table');
+      expect(html).not.toMatch(/sample|simulat/i);
+    }
+  });
+
+  it('演示模式的 /organizer（示例场景与导入的名单两种视图）也有去盲区报告的链接', async () => {
+    const searches: Record<string, string>[] = [{}, { source: 'imported' }];
+    for (const search of searches) {
+      const { organizer } = await loadPages('1', search);
+      expect(organizer.html, JSON.stringify(search)).toContain('href="/organizer/blind-spots"');
+    }
+  });
+});

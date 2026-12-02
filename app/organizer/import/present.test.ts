@@ -7,7 +7,8 @@
  * - 结果区只有汇总，不显示单个学生、不按取值分组；拒绝时不出现任何数据单元格的内容；
  * - 页面渲染出来的每段文字、每个 aria-label 都来自目录（或是列名、数字这类机器值）；
  * - 源码守卫：不碰网络、console、时钟和随机数，浏览器存储只经 lib/store（C2：保存导入的名单）；页面不 import messages.meta。
- * C2 的两份报告（../imported/）的有参数的文字也并进这里的目录检查（../imported/test-lines 的 importedReportLines）。
+ * C2 的两份报告（../imported/）的有参数的文字也并进这里的目录检查（../imported/test-lines 的 importedReportLines）；
+ * C3 的机会盲点报告（../blind-spots/）同样（../blind-spots/test-lines 的 blindSpotReportLines）。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ import {
   type RowErrorParams,
 } from '@/lib/organizer-import';
 import type { OrganizerImportRecord } from '@/lib/types';
+import { blindSpotReportLines } from '../blind-spots/test-lines';
 import { importedReportLines } from '../imported/test-lines';
 import ImportPage, { ImportResultArea, type ImportOutcome, type SavedList } from './import-page';
 import { IMPORT_MESSAGES, type ImportMessageKey } from './messages.en';
@@ -224,6 +226,8 @@ function corpus(): ImportLine[] {
     ...SAVED_RECORDS.flatMap((r) => [...savedLinesOf(r), savedUnchangedLine(r)]),
     // C2：导入名单上的两份报告。
     ...importedReportLines(t),
+    // C3：机会盲点报告。
+    ...blindSpotReportLines(t),
   ];
   return [...lines, ...nested];
 }
@@ -315,6 +319,12 @@ describe('参数正好填满占位符，类型与示例一致', () => {
       '../imported/whatif-results.tsx',
       '../imported/barriers-imported.tsx',
       '../imported/barrier-tables.tsx',
+      // C3：机会盲点报告与入口链接。
+      '../blind-spots/page.tsx',
+      '../blind-spots/blind-spots.tsx',
+      '../blind-spots/report-view.tsx',
+      '../blind-spots/present.ts',
+      '../blind-spots/entry-link.tsx',
     ].map((p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8'));
     const unused = (Object.keys(IMPORT_MESSAGES) as ImportMessageKey[]).filter(
       (k) => !produced.has(k) && !sources.some((src) => src.includes(`"${k}"`) || src.includes(`'${k}'`)),
@@ -716,6 +726,8 @@ describe('页面渲染出来的文字都来自目录', () => {
     expect(html).toContain(escapeHtml(formatImportMessage('import.saved.stored')));
     expect(html).toMatch(/href="\/organizer\?source=imported"[^>]*>What-if on this list<\/a>/);
     expect(html).toMatch(/href="\/organizer\/barriers\?source=imported"[^>]*>Barrier summary for this list<\/a>/);
+    // C3：也有去机会盲点报告的链接。
+    expect(html).toMatch(/href="\/organizer\/blind-spots"[^>]*>Opportunity blind spots compared with this list<\/a>/);
     expect(html).not.toMatch(/not available yet/i);
     expect(formatImportMessage('import.saved.stored')).toMatch(/never uploaded, not synced to an account and not included in backups/);
   });

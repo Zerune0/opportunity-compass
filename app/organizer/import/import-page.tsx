@@ -5,7 +5,7 @@
  *
  * - 文件只在浏览器里读（File.text()），不发任何网络请求，从不上传。
  * - 导入成功（没有任何问题）的名单经 lib/store 的 saveOrganizerImport 保存在这台设备的浏览器里（只有这一个存储键，
- *   不同步、不进备份；「Delete everything」会清掉），两份报告（What-if、障碍汇总）从那里读。导入日期由这里
+ *   不同步、不进备份；「Delete everything」会清掉），报告（What-if、障碍汇总、机会盲点）从那里读。导入日期由这里
  *   （../today）取。存不下时（saveOrganizerImport 返回 false）名单只留在这一页，并明说；原来保存的名单也清掉，
  *   免得报告还在用旧名单。新选的文件只有导入成功才替换保存的名单（整份拒绝、有行内错误都不动它）。
  * - 打开页面时（挂载后，setTimeout）读保存的名单，作为「当前的名单」显示：导入日期、学生数、每列留空数（同样保护）。
@@ -26,6 +26,7 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "rea
 import { checkRosterFile, importRoster, type ImportResult } from "@/lib/organizer-import";
 import { clearOrganizerImport, loadOrganizerImport, saveOrganizerImport } from "@/lib/store";
 import type { OrganizerImportRecord, OrganizerImportRow } from "@/lib/types";
+import { BLIND_SPOTS_PATH } from "../blind-spots/entry-link";
 import { localToday } from "../today";
 import {
   CSV_MIME_TYPE,
@@ -470,6 +471,11 @@ function ListDetails({
             <li>
               <Link href="/organizer/barriers?source=imported" className="inline-flex min-h-11 items-center font-semibold underline">
                 {t("import.saved.link_barriers")}
+              </Link>
+            </li>
+            <li>
+              <Link href={BLIND_SPOTS_PATH} className="inline-flex min-h-11 items-center font-semibold underline">
+                {t("import.blindspots.entry.for_list")}
               </Link>
             </li>
           </ul>
