@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@/components/rpg/translation";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { StatusTag } from "@/components/rpg";
 import { resolveRecordDate } from "@/lib/journal";
 import type { JournalEntry, JournalEvent } from "@/lib/types";
@@ -27,6 +27,7 @@ function Line({
   actions,
   clearEvent,
   hint,
+  hasRecord,
   today,
   onRecord,
 }: {
@@ -37,6 +38,8 @@ function Line({
   /** Shown only when this line has a record to clear. */
   clearEvent?: JournalEvent;
   hint?: ReactNode;
+  /** Something is recorded on this line (the toggle then reads "Change" instead of "Record"). */
+  hasRecord: boolean;
   today: string;
   onRecord: RecordHandler;
 }) {
@@ -44,10 +47,20 @@ function Line({
   const dateId = useId();
   const [date, setDate] = useState(today);
   const on = resolveRecordDate(date, today);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
 
   function clear() {
     if (!clearEvent || !window.confirm(t(CLEAR_CONFIRM))) return;
     onRecord(clearEvent, on);
+    recorded();
+  }
+
+  /** After a record is made, fold the controls away again and leave focus on their toggle (never on a removed button). */
+  function recorded() {
+    const details = detailsRef.current;
+    if (!details) return;
+    details.open = false;
+    details.querySelector<HTMLElement>("summary")?.focus();
   }
 
   return (
@@ -55,37 +68,43 @@ function Line({
       <dt><strong>{translateLabel(label)}</strong></dt>
       <dd className="rpg-stack">
         <span><StatusTag tone={tone}>{translateLabel(value)}</StatusTag></span>
-        {hint && <span className="rpg-muted rpg-small">{typeof hint === "string" ? translateLabel(hint) : hint}</span>}
-        <span className="rpg-row">
-          <label className="rpg-field rpg-small" htmlFor={dateId}> {t("Date to record")} <input
-              id={dateId}
-              type="date"
-              value={date}
-              max={today}
-              onChange={(event) => setDate(event.target.value)}
-            />
-          </label>
-        </span>
-        <span className="rpg-row">
-          {actions.map((action) => (
-            <button
-              key={action.event}
-              type="button"
-              className={`rpg-button ${action.primary ? "rpg-button--primary" : "rpg-button--secondary"}`}
-              onClick={() => onRecord(action.event, on)}
-            >
-              {translateLabel(action.label)}
-            </button>
-          ))}
-          {clearEvent && (
-            <button type="button" className="rpg-button rpg-button--secondary" onClick={clear}> {t("Clear this record")} </button>
-          )}
-        </span>
-        {date && on !== date && (
-          <span className="rpg-muted rpg-small">
-            {t("That date is in the future or not a valid date, so {today} (today) will be used.", { today })}
-          </span>
-        )}
+        {/* The current record stays visible; the date and record buttons open on demand ("Record" / "Change"). */}
+        <details ref={detailsRef} className="journal-status-change">
+          <summary>{t(hasRecord ? "Change" : "Record")}<span className="sr-only">: {translateLabel(label)}</span></summary>
+          <div className="rpg-stack">
+            {hint && <span className="rpg-muted rpg-small">{typeof hint === "string" ? translateLabel(hint) : hint}</span>}
+            <span className="rpg-row">
+              <label className="rpg-field rpg-small" htmlFor={dateId}> {t("Date to record")} <input
+                  id={dateId}
+                  type="date"
+                  value={date}
+                  max={today}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+              </label>
+            </span>
+            <span className="rpg-row">
+              {actions.map((action) => (
+                <button
+                  key={action.event}
+                  type="button"
+                  className={`rpg-button ${action.primary ? "rpg-button--primary" : "rpg-button--secondary"}`}
+                  onClick={() => { onRecord(action.event, on); recorded(); }}
+                >
+                  {translateLabel(action.label)}
+                </button>
+              ))}
+              {clearEvent && (
+                <button type="button" className="rpg-button rpg-button--secondary" onClick={clear}> {t("Clear this record")} </button>
+              )}
+            </span>
+            {date && on !== date && (
+              <span className="rpg-muted rpg-small">
+                {t("That date is in the future or not a valid date, so {today} (today) will be used.", { today })}
+              </span>
+            )}
+          </div>
+        </details>
       </dd>
     </div>
   );
@@ -149,6 +168,7 @@ export function StatusLines({
       <dl className="rpg-facts rpg-facts--wide">
         <Line
           label={t("Your application")}
+          hasRecord={entry.application !== "preparing"}
           value={applicationValue}
           tone={entry.application === "submitted" ? "success" : entry.application === "withdrawn" ? "danger" : "neutral"}
           actions={applicationActions}
@@ -158,6 +178,7 @@ export function StatusLines({
         />
         <Line
           label={t("Eligibility confirmed by the organizer")}
+          hasRecord={entry.eligibility_confirmation !== "unconfirmed"}
           value={eligibilityLabels[entry.eligibility_confirmation]}
           tone={entry.eligibility_confirmation === "confirmed" ? "success" : entry.eligibility_confirmation === "rejected" ? "danger" : "neutral"}
           actions={eligibilityActions}
@@ -168,6 +189,7 @@ export function StatusLines({
         />
         <Line
           label={t("Admission decision")}
+          hasRecord={entry.decision !== "pending"}
           value={decisionLabels[entry.decision]}
           tone={entry.decision === "admitted" ? "success" : entry.decision === "not_admitted" ? "danger" : "neutral"}
           actions={decisionActions}
@@ -178,6 +200,7 @@ export function StatusLines({
         />
         <Line
           label={t("Participation")}
+          hasRecord={entry.participated !== null}
           value={participationLabel(entry.participated)}
           tone={entry.participated === true ? "success" : entry.participated === false ? "warning" : "neutral"}
           actions={participationActions}

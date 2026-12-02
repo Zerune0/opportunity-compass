@@ -6,6 +6,7 @@ import { useState } from "react";
 import { catalogOpportunities, sampleProfiles } from "@/lib/data";
 import { saveProfile } from "@/lib/store";
 import type { StudentProfile } from "@/lib/types";
+import { sampleStudentName } from "@/components/rpg/sample-name";
 
 /**
  * The demo pairing: Maya and the fully specified sample opportunity, so every check has a clear answer in the demo
@@ -13,6 +14,20 @@ import type { StudentProfile } from "@/lib/types";
  */
 export const demoMapProfileId = "sample-maya";
 export const demoMapOpportunityId = "sample-climate-code-club-2027";
+
+/** Set just before the one-click sample opens the map, so the map moves focus to its heading once (a full load). */
+export const MAP_FOCUS_REQUEST_KEY = "oc:map_focus_heading";
+
+/** True once after the one-click sample opened the map; clears the request. Storage errors count as no request. */
+export function takeMapFocusRequest(): boolean {
+  try {
+    const requested = window.sessionStorage.getItem(MAP_FOCUS_REQUEST_KEY) === "1";
+    window.sessionStorage.removeItem(MAP_FOCUS_REQUEST_KEY);
+    return requested;
+  } catch {
+    return false;
+  }
+}
 
 export function mapHref(opportunityId: string): string {
   return `/map?opp=${encodeURIComponent(opportunityId)}`;
@@ -37,13 +52,14 @@ export function LoadSampleAndOpenMap({ opportunityId = demoMapOpportunityId }: {
       setError("Could not save the sample profile in this browser.");
       return;
     }
+    try { window.sessionStorage.setItem(MAP_FOCUS_REQUEST_KEY, "1"); } catch { /* Focus simply stays at the top. */ }
     // A full load, so the map reads the profile just saved (it reads storage once on mount).
     window.location.assign(mapHref(opportunityId));
   }
   return (
     <div className="rpg-stack" lang={locale}>
       <button type="button" className="rpg-button rpg-button--primary" onClick={start}>
-        {t("Load {name} and show the map", { name: sample.display_name })}
+        {t("Load {name} and show the map", { name: sampleStudentName(sample.display_name, t) })}
       </button>
       <p className="rpg-small rpg-muted">
         {t("Sample: a fictional student, labelled Sample. You can switch or clear it in the Skill Passport.")}

@@ -172,9 +172,9 @@ for (const student of SAMPLE_STUDENTS) {
           const response = await page.goto(route);
           expect(response?.status(), `HTTP status of ${route}`).toBeLessThan(400);
           await check(route);
-          // Quest Details: every tab, since only the selected panel is visible.
-          if (route.startsWith("/quests/")) {
-            const tabs = page.getByRole("tablist", { name: "Opportunity details" }).getByRole("tab");
+          // Pages with tabs (Quest Details, Journal sections, Map routes): every tab, since only the selected panel is visible.
+          for (const tablist of await page.getByRole("tablist").all()) {
+            const tabs = tablist.getByRole("tab");
             const count = await tabs.count();
             for (let i = 1; i < count; i++) {
               const tab = tabs.nth(i);
@@ -183,6 +183,7 @@ for (const student of SAMPLE_STUDENTS) {
               await expect(tab).toHaveAttribute("aria-selected", "true");
               await check(route, ` [tab: ${name}]`);
             }
+            if (count > 1) await tabs.first().click();
           }
         }
 

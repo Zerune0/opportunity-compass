@@ -15,7 +15,9 @@ import {
 } from "@/lib/store";
 import { catalogOpportunities } from "@/lib/data";
 import type { JournalEntry, Material, Opportunity, StudentProfile } from "@/lib/types";
-import { CrossPlanSection } from "./CrossPlanSection";
+import { Tabs } from "@/components/rpg/Tabs";
+import { CalendarExport } from "./CalendarExport";
+import { CrossPlanSection, journalCalendarItems } from "./CrossPlanSection";
 import { MaterialsSection } from "./MaterialsSection";
 import { QuestList } from "./QuestList";
 import { RecordSummary } from "./RecordSummary";
@@ -91,54 +93,75 @@ export function JournalPage() {
       )}
 
       {context && profile && (
-        <>
-          <RecordSummary entries={context.entries} profileId={profile.id} isSample={profile.is_sample} findOpportunity={findOpportunity} />
-          <nav className="rpg-row journal-jumps print:hidden" aria-label={t("Journal sections")}>
-            <a href="#journal-record-summary">{t("Your record so far")}</a>
-            <a href="#journal-quests">{t("My quests")}</a>
-            <a href="#journal-materials">{t("My materials")}</a>
-            {context.entries.length > 0 && <a href="#journal-plan">{t("Plan across my quests")}</a>}
-          </nav>
-          <section className="rpg-stack print:hidden" aria-labelledby="journal-quests">
-            <h2 id="journal-quests">{t("My quests")}</h2>
-            {context.entries.length === 0 ? (
-              <div className="rpg-card">
-                <p>{t("Your Journal is empty. Choose an opportunity on the Quest Board, then select “Add to my Quest Journal” on its details page.")} <Link href="/quests">{t("Quest Board")}</Link></p>
-                <p className="rpg-small rpg-muted"> {t("The Adventure / Classic view changes how this list looks once it has a quest.")} </p>
-              </div>
-            ) : (
-              <QuestList
-                entries={context.entries}
-                findOpportunity={findOpportunity}
-                profileId={profile.id}
-                today={context.today}
-                onChange={refresh}
-                view={renderedView(view, viewReady)}
-              />
-            )}
-          </section>
-
-          {/* Printing is for the cross-quest plan only; the editable sections stay on screen. */}
-          <div className="print:hidden">
-            <MaterialsSection
-              profileId={profile.id}
-              materials={context.materials}
-              entries={context.entries}
-              findOpportunity={findOpportunity}
-              onChange={refresh}
-            />
-          </div>
-
-          {context.entries.length > 0 && (
-            <CrossPlanSection
-              profile={profile}
-              entries={context.entries}
-              materials={context.materials}
-              findOpportunity={findOpportunity}
-              today={context.today}
-            />
-          )}
-        </>
+        <Tabs
+          label={t("Journal sections")}
+          tabs={[
+            {
+              id: "quests",
+              label: t("My quests"),
+              badge: String(context.entries.length),
+              content: (
+                <section className="rpg-stack print:hidden" aria-labelledby="journal-quests">
+                  <h2 id="journal-quests">{t("My quests")}</h2>
+                  {context.entries.length === 0 ? (
+                    <div className="rpg-card">
+                      <p>{t("Your Journal is empty. Choose an opportunity on the Quest Board, then select “Add to my Quest Journal” on its details page.")} <Link href="/quests">{t("Quest Board")}</Link></p>
+                      <p className="rpg-small rpg-muted"> {t("The Adventure / Classic view changes how this list looks once it has a quest.")} </p>
+                    </div>
+                  ) : (
+                    <QuestList
+                      entries={context.entries}
+                      findOpportunity={findOpportunity}
+                      profileId={profile.id}
+                      today={context.today}
+                      onChange={refresh}
+                      view={renderedView(view, viewReady)}
+                    />
+                  )}
+                </section>
+              ),
+            },
+            {
+              id: "plan",
+              label: t("Plan across quests"),
+              content: (
+                <>
+                  {context.entries.length > 0 ? (
+                    <CrossPlanSection
+                      profile={profile}
+                      entries={context.entries}
+                      materials={context.materials}
+                      findOpportunity={findOpportunity}
+                      today={context.today}
+                    />
+                  ) : (
+                    <p className="rpg-muted">{t("No active quests with catalog data to plan.")}</p>
+                  )}
+                  {/* Printing is for the cross-quest plan only; the editable sections stay on screen. */}
+                  <div className="print:hidden">
+                    <MaterialsSection
+                      profileId={profile.id}
+                      materials={context.materials}
+                      entries={context.entries}
+                      findOpportunity={findOpportunity}
+                      onChange={refresh}
+                    />
+                  </div>
+                </>
+              ),
+            },
+            {
+              id: "results",
+              label: t("Calendar & my results"),
+              content: (
+                <>
+                  <CalendarExport items={journalCalendarItems(context.entries, findOpportunity)} today={context.today} />
+                  <RecordSummary entries={context.entries} profileId={profile.id} isSample={profile.is_sample} findOpportunity={findOpportunity} />
+                </>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

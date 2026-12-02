@@ -13,14 +13,15 @@ import { alternativeQuestHref } from "./alternative-links";
 import { splitOfficial, stepFields } from "./step-details";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
+import { QuestCard, StatusTag } from "@/components/rpg";
+import { Tabs } from "@/components/rpg/Tabs";
 import { catalogOpportunities } from "@/lib/data";
 import { findAlternatives } from "@/lib/match";
 import { planRoutes } from "@/lib/path";
 import { clearPlanSnapshots, latestPlanSnapshot, loadGrants, loadPlanSnapshots, loadProfile, pushPlanSnapshot } from "@/lib/store";
 import { nextSnapshot } from "./plan-snapshots";
 import { RecommendationReplay } from "./RecommendationReplay";
-import { LoadSampleAndOpenMap, MapStart } from "./SampleMapStart";
+import { LoadSampleAndOpenMap, MapStart, takeMapFocusRequest } from "./SampleMapStart";
 import type { Opportunity, PlanSnapshot, ResourceGrant, RouteStep, StudentProfile } from "@/lib/types";
 
 /** Labels for alternative kinds beyond same_field / next_cycle; unknown kinds get a generic label. */
@@ -131,6 +132,18 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
     setFocusedNode(0);
     setMapZoom(1);
   }, [route?.id]);
+  const mapHeadingRef = useRef<HTMLHeadingElement>(null);
+  const documentTitle = opportunity ? t("Map: {title} – Opportunity Compass", { title: opportunity.title }) : null;
+  const contextLoaded = context !== undefined;
+  useEffect(() => {
+    // Again once the browser data is read: the page metadata may have set the English title in between.
+    if (documentTitle) document.title = documentTitle;
+  }, [documentTitle, contextLoaded]);
+  const mapReady = Boolean(opportunity && context?.profile);
+  useEffect(() => {
+    // After the one-click sample (a full page load), land on the map's heading instead of the top of the page.
+    if (mapReady && takeMapFocusRequest()) mapHeadingRef.current?.focus();
+  }, [mapReady]);
   if (!opportunity) return context
     ? <MapStart hasProfile={Boolean(context.profile)} profileName={context.profile?.display_name} />
     : <PixelLoader label={t("Loading profile…")} />;
@@ -143,7 +156,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   return (
     <div lang={locale} className="rpg-stack rpg-stack--loose">
       <header className="rpg-head crt">
-        <h1>{t("Adventure Map")}</h1>
+        <h1 ref={mapHeadingRef} tabIndex={-1}>{t("Adventure Map")}</h1>
         <h2>{t("Main Quest:")} {opportunity.title}</h2>
         {(opportunity.is_sample || profile?.is_sample) && <p><StatusTag tone="warning">{t("Sample data")}</StatusTag></p>}
         <p className="rpg-muted">{opportunity.organizer}</p>
@@ -182,7 +195,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               <caption>{t("Route comparison")}</caption>
               <thead><tr><th scope="col">{t("Route")}</th><th scope="col">{t("Time")}</th><th scope="col">{t("Cost")}</th><th scope="col">{t("Weeks")}</th><th scope="col">{t("Deadline")}</th><th scope="col">{t("Why this route")}</th></tr></thead>
               <tbody>{plan.routes.map((item) => <tr key={item.id}>
-                <th scope="row"><RpgButton aria-pressed={route?.id === item.id} onClick={() => setSelected(item.id)}>{route?.id === item.id ? t("{title} (selected)", { title: ui(item.title) }) : ui(item.title)}</RpgButton></th>
+                <th scope="row">{route?.id === item.id ? t("{title} (selected)", { title: ui(item.title) }) : ui(item.title)}</th>
                 <td data-label={t("Time")}>{item.total_hours} {t("h")}</td>
                 <td data-label={t("Cost")}>{money.format(item.total_cost_usd)}</td>
                 <td data-label={t("Weeks")}>{item.estimated_weeks ?? t("Unknown")}</td>
@@ -196,106 +209,124 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                 </td>
               </tr>)}</tbody>
             </table>
-          ) : <div className="rpg-route-grid">
-            {plan.routes.map((item) => (
-              <QuestCard key={item.id} aria-current={route?.id === item.id ? "true" : undefined}>
-                <h2>{ui(item.title)}</h2>
+          ) : null}
+          {/* One route at a time: the tabs pick the route; the map and the steps below follow it. */}
+          {route && <Tabs
+            label={t("Choose a route")}
+            param="route"
+            keepAll={false}
+            onChange={setSelected}
+            tabs={plan.routes.map((item) => ({
+              id: item.id,
+              label: ui(item.title),
+              badge: `${item.total_hours} ${t("h")}`,
+              content: item.id !== route.id ? null : <>
+            {classic ? (
+              <div className="rpg-stack">
+                <h2>{ui(route.title)}</h2>
+                <p>{route.total_hours} {t("h")} · {money.format(route.total_cost_usd)} · {t(route.feasible_by_deadline === null ? "Deadline feasibility unknown" : route.feasible_by_deadline ? "Fits deadline" : "Exceeds deadline")} · {t("Estimated weeks:")} {route.estimated_weeks ?? t("Unknown")}</p>
+                {route.type === "competition" && <p>{t("Not an official requirement of this opportunity.")}</p>}
+              </div>
+            ) : (
+              <QuestCard aria-current="true">
+                <h2>{ui(route.title)}</h2>
                 <p className="rpg-score">
-                  <span className="rpg-figure">{item.total_hours}</span>
+                  <span className="rpg-figure">{route.total_hours}</span>
                   <span className="rpg-unit">{t("h")}</span>
-                  <span className="rpg-muted">{money.format(item.total_cost_usd)}</span>
+                  <span className="rpg-muted">{money.format(route.total_cost_usd)}</span>
                 </p>
                 <p>
-                  <StatusTag tone={item.feasible_by_deadline === false ? "warning" : "neutral"}>
-                    {t(item.feasible_by_deadline === null ? "Deadline feasibility unknown" : item.feasible_by_deadline ? "Fits deadline" : "Exceeds deadline")}
+                  <StatusTag tone={route.feasible_by_deadline === false ? "warning" : "neutral"}>
+                    {t(route.feasible_by_deadline === null ? "Deadline feasibility unknown" : route.feasible_by_deadline ? "Fits deadline" : "Exceeds deadline")}
                   </StatusTag>
                 </p>
-                <p>{t("Estimated weeks:")} {item.estimated_weeks ?? t("Unknown")}</p>
-                <p>{translateEngineText(locale, item.rationale)}</p>
-                {item.type === "competition" && <p>{t("Not an official requirement of this opportunity.")}</p>}
-                {item.warnings.map((warning, index) => <p key={index} className="rpg-muted rpg-small">{translateEngineText(locale, warning)}</p>)}
-                <RpgButton aria-pressed={route?.id === item.id} onClick={() => setSelected(item.id)}>{t(route?.id === item.id ? "Selected: {title}" : "Select {title}", { title: ui(item.title) })}</RpgButton>
+                <p>{t("Estimated weeks:")} {route.estimated_weeks ?? t("Unknown")}</p>
+                <p>{translateEngineText(locale, route.rationale)}</p>
+                {route.type === "competition" && <p>{t("Not an official requirement of this opportunity.")}</p>}
+                {route.warnings.map((warning, index) => <p key={index} className="rpg-muted rpg-small">{translateEngineText(locale, warning)}</p>)}
               </QuestCard>
-            ))}
-          </div>}
-          {route && (
-            <section className="rpg-map-diagram rpg-stack" aria-labelledby="route-map-title">
-              <h2 id="route-map-title">{t("The map of preparation routes")}: {ui(route.title)}</h2>
-              <p>{t("Use arrow keys to move between map steps. Press Enter or Space to open step details.")}</p>
-              <div className="rpg-map-zoom" role="group" aria-label={t("Map zoom controls")}>
-                <button type="button" className="rpg-button rpg-button--secondary" disabled={mapZoom <= 0.75} onClick={() => setMapZoom((zoom) => Math.max(0.75, zoom - 0.25))}>{t("Zoom out")}</button>
-                <output aria-live="polite">{t("Map zoom: {percent}%", { percent: Math.round(mapZoom * 100) })}</output>
-                <button type="button" className="rpg-button rpg-button--secondary" disabled={mapZoom >= 2} onClick={() => setMapZoom((zoom) => Math.min(2, zoom + 0.25))}>{t("Zoom in")}</button>
-              </div>
-              <svg className="rpg-route-svg" style={{ width: `${mapZoom * 100}%`, minWidth: `${44 * mapZoom}rem` }} viewBox={`0 0 800 ${Math.max(260, (route.steps.length + 2) * 116)}`} role="list" aria-labelledby="route-map-title" aria-describedby="route-map-help">
-                <desc id="route-map-help">{t("Map start: your current profile.")} {t("Arrow keys move between nodes. Enter opens details.")} {t("Opportunity destination:")} {opportunity.title}</desc>
-                {(() => {
-                  const mapSteps = [{ id: "map-start", title: t("Start here"), kind: "start" as const, detail: profile?.display_name ?? t("Current profile") },
-                    ...route.steps.map((step) => ({ id: step.id, title: stepTitle(step), kind: step.skipped ? "done" as const : step.official === "official_requirement" ? "official" as const : "suggestion" as const, detail: step })),
-                    { id: "map-end", title: opportunity.title, kind: "end" as const, detail: opportunity.title }];
-                  const stepIds = new Set(route.steps.map((step) => step.id));
-                  const mapLinks = route.steps.flatMap((step) => {
-                    const dependencies = step.depends_on.filter((id) => stepIds.has(id));
-                    return (dependencies.length ? dependencies : ["map-start"]).map((from) => ({ from, to: step.id }));
-                  });
-                  const dependentIds = new Set(route.steps.flatMap((step) => step.depends_on));
-                  const leaves = route.steps.filter((step) => !dependentIds.has(step.id));
-                  if (route.steps.length === 0) mapLinks.push({ from: "map-start", to: "map-end" });
-                  else mapLinks.push(...leaves.map((step) => ({ from: step.id, to: "map-end" })));
-                  function moveNode(event: React.KeyboardEvent<SVGGElement>, index: number) {
-                    const node = mapSteps[index];
-                    const interactive = node.kind !== "start" && node.kind !== "end";
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      setFocusedNode(index);
-                      if (interactive) {
-                        const step = node.detail as RouteStep;
-                        openMapStep(step.id);
-                      }
-                      return;
-                    }
-                    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"].includes(event.key)) return;
-                    event.preventDefault();
-                    const next = event.key === "Home" ? 0 : event.key === "End" ? mapSteps.length - 1 : (index + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1) + mapSteps.length) % mapSteps.length;
-                    setFocusedNode(next);
-                    mapNodeRefs.current[next]?.focus();
-                  }
-                  return <>
-                    <defs><marker id="route-map-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" className="rpg-map-arrowhead" /></marker></defs>
-                    {mapLinks.map((link, edgeIndex) => {
-                      const fromIndex = mapSteps.findIndex((node) => node.id === link.from);
-                      const toIndex = mapSteps.findIndex((node) => node.id === link.to);
-                      const fromY = fromIndex * 116 + 43;
-                      const toY = toIndex * 116 + 43;
-                      const laneX = 675 + edgeIndex * 10;
-                      return <path key={`edge-${link.from}-${link.to}`} d={`M 650 ${fromY} H ${laneX} V ${toY} H 654`} className="rpg-map-edge" markerEnd="url(#route-map-arrow)" aria-hidden="true" />;
-                    })}
-                    {mapSteps.map((node, index) => {
-                      const y = index * 116 + 8;
+            )}
+            {(() => {
+              const diagram = (
+              <section className="rpg-map-diagram rpg-stack" aria-labelledby="route-map-title">
+                <h2 id="route-map-title">{t("The map of preparation routes")}: {ui(route.title)}</h2>
+                <p>{t("Use arrow keys to move between map steps. Press Enter or Space to open step details.")}</p>
+                <div className="rpg-map-zoom" role="group" aria-label={t("Map zoom controls")}>
+                  <button type="button" className="rpg-button rpg-button--secondary" disabled={mapZoom <= 0.75} onClick={() => setMapZoom((zoom) => Math.max(0.75, zoom - 0.25))}>{t("Zoom out")}</button>
+                  <output aria-live="polite">{t("Map zoom: {percent}%", { percent: Math.round(mapZoom * 100) })}</output>
+                  <button type="button" className="rpg-button rpg-button--secondary" disabled={mapZoom >= 2} onClick={() => setMapZoom((zoom) => Math.min(2, zoom + 0.25))}>{t("Zoom in")}</button>
+                </div>
+                <svg className="rpg-route-svg" style={{ width: `${mapZoom * 100}%`, minWidth: `${44 * mapZoom}rem` }} viewBox={`0 0 800 ${Math.max(260, (route.steps.length + 2) * 92)}`} role="list" aria-labelledby="route-map-title" aria-describedby="route-map-help">
+                  <desc id="route-map-help">{t("Map start: your current profile.")} {t("Arrow keys move between nodes. Enter opens details.")} {t("Opportunity destination:")} {opportunity.title}</desc>
+                  {(() => {
+                    const mapSteps = [{ id: "map-start", title: t("Start here"), kind: "start" as const, detail: profile?.display_name ?? t("Current profile") },
+                      ...route.steps.map((step) => ({ id: step.id, title: stepTitle(step), kind: step.skipped ? "done" as const : step.official === "official_requirement" ? "official" as const : "suggestion" as const, detail: step })),
+                      { id: "map-end", title: opportunity.title, kind: "end" as const, detail: opportunity.title }];
+                    const stepIds = new Set(route.steps.map((step) => step.id));
+                    const mapLinks = route.steps.flatMap((step) => {
+                      const dependencies = step.depends_on.filter((id) => stepIds.has(id));
+                      return (dependencies.length ? dependencies : ["map-start"]).map((from) => ({ from, to: step.id }));
+                    });
+                    const dependentIds = new Set(route.steps.flatMap((step) => step.depends_on));
+                    const leaves = route.steps.filter((step) => !dependentIds.has(step.id));
+                    if (route.steps.length === 0) mapLinks.push({ from: "map-start", to: "map-end" });
+                    else mapLinks.push(...leaves.map((step) => ({ from: step.id, to: "map-end" })));
+                    function moveNode(event: React.KeyboardEvent<SVGGElement>, index: number) {
+                      const node = mapSteps[index];
                       const interactive = node.kind !== "start" && node.kind !== "end";
-                      const kindLabel = node.kind === "official" ? t("Official requirement") : node.kind === "done" ? t("Completed evidence") : node.kind === "suggestion" ? t("Team suggestion") : node.kind === "start" ? t("Start here") : t("Opportunity destination");
-                      const dependencyDescription = interactive
-                        ? (() => {
-                            const step = node.detail as RouteStep;
-                            const dependencies = step.depends_on.map((id) => route.steps.find((item) => item.id === id)).filter((item): item is RouteStep => Boolean(item)).map(stepTitle);
-                            return dependencies.length ? t("Depends on: {dependencies}", { dependencies: dependencies.join(", ") }) : t("No dependencies");
-                          })()
-                        : node.kind === "start" ? t("Current profile: {name}", { name: String(node.detail) }) : "";
-                      const accessibleLabel = [node.title, kindLabel, dependencyDescription, t("Step {index} of {total}", { index: index + 1, total: mapSteps.length })].filter(Boolean).join(". ");
-                      return <g key={node.id} ref={(element) => { mapNodeRefs.current[index] = element; }} className={`rpg-map-node rpg-map-node--${node.kind}`} transform={`translate(150 ${y})`} role="listitem" tabIndex={index === focusedNode ? 0 : -1} aria-label={accessibleLabel} aria-current={index === focusedNode ? "step" : undefined} onKeyDown={(event) => moveNode(event, index)} onClick={() => { setFocusedNode(index); if (interactive) { const step = node.detail as RouteStep; openMapStep(step.id); } }}>
-                        <rect width="500" height="70" rx="12" />
-                        <circle cx="32" cy="35" r="18" /><text x="32" y="40" textAnchor="middle">{index + 1}</text>
-                        <text x="66" y="29" className="rpg-map-node-title">{node.title.length > 49 ? `${node.title.slice(0, 46)}…` : node.title}</text>
-                        <text x="66" y="52" className="rpg-map-node-kind">{node.kind === "start" ? t("Start here") : node.kind === "end" ? t("Opportunity destination") : kindLabel}</text>
-                      </g>;
-                    })}
-                  </>;
-                })()}
-              </svg>
-              <div className="rpg-map-legend"><span className="rpg-map-legend__official">{t("Official requirement")}</span><span className="rpg-map-legend__suggestion">{t("Team suggestion")}</span><span className="rpg-map-legend__done">{t("Completed evidence")}</span></div>
-            </section>
-          )}
-          {route && (
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setFocusedNode(index);
+                        if (interactive) {
+                          const step = node.detail as RouteStep;
+                          openMapStep(step.id);
+                        }
+                        return;
+                      }
+                      if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"].includes(event.key)) return;
+                      event.preventDefault();
+                      const next = event.key === "Home" ? 0 : event.key === "End" ? mapSteps.length - 1 : (index + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1) + mapSteps.length) % mapSteps.length;
+                      setFocusedNode(next);
+                      mapNodeRefs.current[next]?.focus();
+                    }
+                    return <>
+                      <defs><marker id="route-map-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" className="rpg-map-arrowhead" /></marker></defs>
+                      {mapLinks.map((link, edgeIndex) => {
+                        const fromIndex = mapSteps.findIndex((node) => node.id === link.from);
+                        const toIndex = mapSteps.findIndex((node) => node.id === link.to);
+                        const fromY = fromIndex * 92 + 43;
+                        const toY = toIndex * 92 + 43;
+                        const laneX = 675 + edgeIndex * 10;
+                        return <path key={`edge-${link.from}-${link.to}`} d={`M 650 ${fromY} H ${laneX} V ${toY} H 654`} className="rpg-map-edge" markerEnd="url(#route-map-arrow)" aria-hidden="true" />;
+                      })}
+                      {mapSteps.map((node, index) => {
+                        const y = index * 92 + 8;
+                        const interactive = node.kind !== "start" && node.kind !== "end";
+                        const kindLabel = node.kind === "official" ? t("Official requirement") : node.kind === "done" ? t("Completed evidence") : node.kind === "suggestion" ? t("Team suggestion") : node.kind === "start" ? t("Start here") : t("Opportunity destination");
+                        const dependencyDescription = interactive
+                          ? (() => {
+                              const step = node.detail as RouteStep;
+                              const dependencies = step.depends_on.map((id) => route.steps.find((item) => item.id === id)).filter((item): item is RouteStep => Boolean(item)).map(stepTitle);
+                              return dependencies.length ? t("Depends on: {dependencies}", { dependencies: dependencies.join(", ") }) : t("No dependencies");
+                            })()
+                          : node.kind === "start" ? t("Current profile: {name}", { name: String(node.detail) }) : "";
+                        const accessibleLabel = [node.title, kindLabel, dependencyDescription, t("Step {index} of {total}", { index: index + 1, total: mapSteps.length })].filter(Boolean).join(". ");
+                        return <g key={node.id} ref={(element) => { mapNodeRefs.current[index] = element; }} className={`rpg-map-node rpg-map-node--${node.kind}`} transform={`translate(150 ${y})`} role="listitem" tabIndex={index === focusedNode ? 0 : -1} aria-label={accessibleLabel} aria-current={index === focusedNode ? "step" : undefined} onKeyDown={(event) => moveNode(event, index)} onClick={() => { setFocusedNode(index); if (interactive) { const step = node.detail as RouteStep; openMapStep(step.id); } }}>
+                          <rect width="500" height="70" rx="12" />
+                          <circle cx="32" cy="35" r="18" /><text x="32" y="40" textAnchor="middle">{index + 1}</text>
+                          <text x="66" y="29" className="rpg-map-node-title">{node.title.length > 49 ? `${node.title.slice(0, 46)}…` : node.title}</text>
+                          <text x="66" y="52" className="rpg-map-node-kind">{node.kind === "start" ? t("Start here") : node.kind === "end" ? t("Opportunity destination") : kindLabel}</text>
+                        </g>;
+                      })}
+                    </>;
+                  })()}
+                </svg>
+                <div className="rpg-map-legend"><span className="rpg-map-legend__official">{t("Official requirement")}</span><span className="rpg-map-legend__suggestion">{t("Team suggestion")}</span><span className="rpg-map-legend__done">{t("Completed evidence")}</span></div>
+              </section>
+              );
+              // Classic keeps the plain checklist first; the same diagram (and node → step) is one click away.
+              return classic ? <details className="rpg-stack"><summary>{t("Show the route as a diagram")}</summary>{diagram}</details> : diagram;
+            })()}
             <section className="rpg-stack">
               <h2>{t("Side Quests:")} {ui(route.title)}</h2>
               {route.steps.length === 0 && <p>{t("No preparation steps listed.")}</p>}
@@ -388,18 +419,25 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                       </details>
                     </QuestCard>
                   </li>)}</ol>}
-                  <h3>{t("Weekly timeline")}</h3>
-                  {!profile?.hours_per_week_available ? <p>{t("Add available weekly hours in the Skill Passport to see a timeline.")}</p> : timeline.entries.length ? (
-                    <ol className="rpg-list">{timeline.entries.map((entry) => <li key={entry.id}><strong>{entry.label}</strong> · {entry.title}</li>)}</ol>
-                  ) : <p>{t("No steps remaining to schedule.")}</p>}
+                  {/* Folded: the steps above are the plan; the weeks are a second view of the same steps. */}
+                  {!profile?.hours_per_week_available ? <><h3>{t("Weekly timeline")}</h3><p>{t("Add available weekly hours in the Skill Passport to see a timeline.")}</p></> : timeline.entries.length ? (
+                    <details>
+                      <summary>{t("Weekly timeline ({count} weeks)", { count: Math.max(1, Math.ceil(timeline.hours / profile.hours_per_week_available)) })}</summary>
+                      <ol className="rpg-list">{timeline.entries.map((entry) => <li key={entry.id}><strong>{entry.label}</strong> · {entry.title}</li>)}</ol>
+                    </details>
+                  ) : <><h3>{t("Weekly timeline")}</h3><p>{t("No steps remaining to schedule.")}</p></>}
                 </>;
               })()}
             </section>
-          )}
+              </>,
+            }))}
+          />}
         </section>
       )}
       {alternatives.length > 0 && <QuestCard>
-        <h2>{t("Other opportunities and future rounds")}</h2>
+        {/* Collapsed while routes are shown; open when this opportunity is out of reach, since then it is the next step. */}
+        <details className="rpg-map-alternatives" open={plan?.status === "blocked" ? true : undefined}>
+        <summary>{t("Other opportunities and future rounds ({count})", { count: alternatives.length })}</summary>
         <p className="rpg-muted">{plan?.status === "blocked"
           ? t("These are alternatives; they do not change this opportunity's requirements.")
           : t("These are alternatives, not prerequisites.")}</p>
@@ -410,6 +448,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
           {alternative.kind === "next_cycle" ? ` · ${t("Future round")}` : alternative.kind !== "same_field" && ` · ${ui(alternativeKindLabel(alternative.kind))}`}
           <p>{translateEngineText(locale, alternative.reason)}</p>
         </li>; })}</ul>
+        </details>
       </QuestCard>}
       {plan && profile && snapshots.length > 0 && (
         <RecommendationReplay snapshots={snapshots} isSample={profile.is_sample} onClear={clearReplay} />

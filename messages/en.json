@@ -1309,5 +1309,20 @@
   "import.note.program_no_prep": "The program you described needs no preparation time and no preparation cost apart from the fee.",
   "import.note.solver_simulated_imported_list": "Simulated results based on an imported anonymous list. They do not represent real-world impact. Reachable only means no eligibility conflict and workable real-world conditions; reachable does not mean admitted.",
   "import.note.baselines_d_tie_this_list": "Baseline D (coordinated separate planners) tying with the joint solver is an expected possible outcome. A tie does not show that the joint solver has no value, nor that it has value; it is only what happens on this list.",
-  "import.note.baselines_simulated_imported_list": "All results are simulated from the imported anonymous list and the measures entered. They do not represent real-world impact. Reachable does not mean admitted."
+  "import.note.baselines_simulated_imported_list": "All results are simulated from the imported anonymous list and the measures entered. They do not represent real-world impact. Reachable does not mean admitted.",
+  "Plan across quests": "Plan across quests",
+  "Calendar & my results": "Calendar & my results",
+  "Choose a route": "Choose a route",
+  "Other opportunities and future rounds ({count})": "Other opportunities and future rounds ({count})",
+  "Sample student {name}": "Sample student {name}",
+  "Map: {title} – Opportunity Compass": "Map: {title} – Opportunity Compass",
+  "Grade {grade}": "Grade {grade}",
+  "{hours} h a week": "{hours} h a week",
+  "Devices: {devices}": "Devices: {devices}",
+  "Evidence items: {count}": "Evidence items: {count}",
+  "Change": "Change",
+  "Record": "Record",
+  "Switch to another sample student ({count})": "Switch to another sample student ({count})",
+  "Weekly timeline ({count} weeks)": "Weekly timeline ({count} weeks)",
+  "Show the route as a diagram": "Show the route as a diagram"
 }
