@@ -31,6 +31,7 @@ export function StepBar({
   canAdvance,
   onGo,
   stateText,
+  simulated = false,
 }: {
   label: string;
   steps: readonly StepBarStep[];
@@ -40,12 +41,14 @@ export function StepBar({
   onGo: (s: OrganizerStep) => void;
   /** 读屏文字：做过的、还没开始的（当前步骤由 aria-current 说明）。 */
   stateText: Record<Exclude<StepState, "current">, string>;
+  /** Sample scenarios: the title says "(Simulated)" like their metadata title. */
+  simulated?: boolean;
 }) {
   const states = stepStates(current, reached, canAdvance);
   const titleLabel = steps.find((s) => s.step === current)?.titleLabel ?? "";
   useEffect(() => {
-    document.title = stepDocumentTitle(current, titleLabel);
-  }, [current, titleLabel]);
+    document.title = stepDocumentTitle(current, titleLabel, simulated);
+  }, [current, titleLabel, simulated]);
   return (
     <nav aria-label={label} className="org-steps">
       <ol>

@@ -55,11 +55,19 @@ const additionalBackgrounds: Record<string, { name: string; paragraphs: string[]
   },
 };
 
-function location(profile: StudentProfile): string | null {
+const localityKeys = {
+  urban: "passport.locality.urban",
+  suburban: "passport.locality.suburban",
+  rural: "passport.locality.rural",
+} as const satisfies Record<NonNullable<NonNullable<StudentProfile["region"]>["locality"]>, MessageKey>;
+
+/** "US · CA, urban": country, then state and area type (translated); null when no region is recorded. */
+function location(profile: StudentProfile, t: Translate): string | null {
   const region = profile.region;
   if (!region) return null;
-  const parts = [region.state ?? region.country, region.locality].filter(Boolean);
-  return parts.length ? parts.join(", ") : null;
+  const local = [region.state, region.locality ? t(localityKeys[region.locality]) : null].filter(Boolean).join(", ");
+  const parts = [region.country, local].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
 }
 
 function devices(profile: StudentProfile, ui: (text: string) => string): string {
@@ -68,15 +76,15 @@ function devices(profile: StudentProfile, ui: (text: string) => string): string 
   return profile.devices.map((device) => ui(device.replaceAll("_", " "))).join(", ");
 }
 
-/** One line about a sample student: grade, place, weekly hours, devices and evidence count. Missing facts are left out. */
+/** One line about a sample student: grade, place, weekly hours, devices and evidence count. Missing facts say "not provided". */
 export function sampleSummary(profile: StudentProfile, t: Translate, ui: (text: string) => string): string {
   return [
-    profile.grade != null ? t("Grade {grade}", { grade: profile.grade }) : null,
-    location(profile),
-    profile.hours_per_week_available != null ? t("{hours} h a week", { hours: profile.hours_per_week_available }) : null,
+    profile.grade != null ? t("Grade {grade}", { grade: profile.grade }) : t("passport.summary.grade_missing"),
+    location(profile, t) ?? t("passport.summary.location_missing"),
+    profile.hours_per_week_available != null ? t("{hours} h a week", { hours: profile.hours_per_week_available }) : t("passport.summary.hours_missing"),
     t("Devices: {devices}", { devices: devices(profile, ui) }),
     t("Evidence items: {count}", { count: profile.evidence.length }),
-  ].filter((part): part is string => Boolean(part)).join(" · ");
+  ].join(" · ");
 }
 
 type Pending = { kind: "load"; profile: StudentProfile } | { kind: "clear" };

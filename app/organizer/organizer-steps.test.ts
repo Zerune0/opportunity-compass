@@ -54,6 +54,11 @@ describe('step states', () => {
       'Step 3 of 3: Comparison and assumptions – Organizer – Opportunity Compass',
     );
   });
+
+  it('sample scenarios keep "(Simulated)" in the step title, like their metadata title', () => {
+    expect(stepDocumentTitle(1, 'Settings', true)).toBe('Step 1 of 3: Settings – Organizer (Simulated) – Opportunity Compass');
+    expect(stepDocumentTitle(1, 'Settings', false)).toBe('Step 1 of 3: Settings – Organizer – Opportunity Compass');
+  });
 });
 
 describe('StepBar markup', () => {

@@ -22,12 +22,26 @@ describe("compact sample student list", () => {
 
   it("sums up each sample in one line from its recorded facts", () => {
     const maya = sampleProfiles().find((p) => p.id === "sample-maya")!;
-    expect(sampleSummary(maya, tFor("en"), same)).toBe("Grade 11 · CA, urban · 4 h a week · Devices: smartphone · Evidence items: 1");
+    expect(sampleSummary(maya, tFor("en"), same)).toBe("Grade 11 · US · CA, urban · 4 h a week · Devices: smartphone · Evidence items: 1");
     for (const profile of sampleProfiles()) expect(sampleSummary(profile, tFor("en"), same)).not.toMatch(/undefined|null/);
   });
 
-  it("leaves unrecorded facts out instead of guessing", () => {
+  it("translates the area type in Chinese and Spanish", () => {
+    const maya = sampleProfiles().find((p) => p.id === "sample-maya")!;
+    expect(sampleSummary(maya, tFor("zh"), same)).toContain("US · CA, 城市");
+    expect(sampleSummary(maya, tFor("es"), same)).toContain("US · CA, urbano");
+    const ana = sampleProfiles().find((p) => p.id === "sample-ana")!;
+    expect(sampleSummary(ana, tFor("zh"), same)).toContain("US · NY, 郊区");
+    const rural = { ...maya, region: { country: "US", locality: "rural" as const } };
+    expect(sampleSummary(rural, tFor("es"), same)).toContain("US · rural");
+  });
+
+  it("says 'not provided' for unrecorded facts instead of guessing or leaving them out", () => {
     const bare = { id: "x", display_name: "Sample student X", is_sample: true, evidence: [] };
-    expect(sampleSummary(bare, tFor("en"), same)).toBe("Devices: not provided · Evidence items: 0");
+    expect(sampleSummary(bare, tFor("en"), same)).toBe(
+      "Grade not provided · Location not provided · Weekly hours not provided · Devices: not provided · Evidence items: 0",
+    );
+    expect(sampleSummary(bare, tFor("zh"), same)).toContain("年级未提供 · 地区未提供 · 每周时间未提供");
+    expect(sampleSummary(bare, tFor("es"), same)).toContain("Grado sin proporcionar · Ubicación sin proporcionar · Horas semanales sin proporcionar");
   });
 });

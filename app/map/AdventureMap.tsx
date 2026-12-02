@@ -20,6 +20,7 @@ import { findAlternatives } from "@/lib/match";
 import { planRoutes } from "@/lib/path";
 import { clearPlanSnapshots, latestPlanSnapshot, loadGrants, loadPlanSnapshots, loadProfile, pushPlanSnapshot } from "@/lib/store";
 import { nextSnapshot } from "./plan-snapshots";
+import { weeklyTimeline } from "./weekly-timeline";
 import { RecommendationReplay } from "./RecommendationReplay";
 import { LoadSampleAndOpenMap, MapStart, takeMapFocusRequest } from "./SampleMapStart";
 import type { Opportunity, PlanSnapshot, ResourceGrant, RouteStep, StudentProfile } from "@/lib/types";
@@ -341,16 +342,11 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                     dependencies: step.depends_on.map((id) => (() => { const dependency = route.steps.find((item) => item.id === id); return dependency ? stepTitle(dependency) : id; })()).join(", ") || "None",
                   };
                 });
-                const timeline = steps.reduce<{ hours: number; entries: { id: string; label: string; title: string }[] }>((schedule, { step }) => {
-                  const capacity = profile?.hours_per_week_available;
-                  if (step.skipped || !capacity) return schedule;
-                  const start = Math.floor(schedule.hours / capacity) + 1;
-                  const hours = schedule.hours + step.hours;
-                  const end = Math.max(start, Math.ceil(hours / capacity));
-                  return { hours, entries: [...schedule.entries, {
-                    id: step.id, title: stepTitle(step), label: start === end ? t("Week {start}", { start }) : t("Weeks {start}–{end}", { start, end }),
-                  }] };
-                }, { hours: 0, entries: [] });
+                // Week numbers and the heading's count come from one pure function (./weekly-timeline), so they agree.
+                const weekly = profile?.hours_per_week_available ? weeklyTimeline(route.steps, profile.hours_per_week_available) : { weeks: 0, entries: [] };
+                const timeline = { weeks: weekly.weeks, entries: weekly.entries.map(({ id, start, end }) => ({
+                  id, title: stepTitle(route.steps.find((step) => step.id === id)!), label: start === end ? t("Week {start}", { start }) : t("Weeks {start}–{end}", { start, end }),
+                })) };
                 const fields = (item: typeof steps[number]) => [
                   ...item.fields,
                   ["Dependency", item.dependencies],
@@ -422,7 +418,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   {/* Folded: the steps above are the plan; the weeks are a second view of the same steps. */}
                   {!profile?.hours_per_week_available ? <><h3>{t("Weekly timeline")}</h3><p>{t("Add available weekly hours in the Skill Passport to see a timeline.")}</p></> : timeline.entries.length ? (
                     <details>
-                      <summary>{t("Weekly timeline ({count} weeks)", { count: Math.max(1, Math.ceil(timeline.hours / profile.hours_per_week_available)) })}</summary>
+                      <summary>{t("Weekly timeline ({count} weeks)", { count: timeline.weeks })}</summary>
                       <ol className="rpg-list">{timeline.entries.map((entry) => <li key={entry.id}><strong>{entry.label}</strong> · {entry.title}</li>)}</ol>
                     </details>
                   ) : <><h3>{t("Weekly timeline")}</h3><p>{t("No steps remaining to schedule.")}</p></>}
@@ -432,6 +428,25 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               </>,
             }))}
           />}
+          {/* Print only: the tabs show one route, so the other routes' details are printed here (no ids, nothing interactive). */}
+          {route && plan.routes.length > 1 && <div className="hidden print:block rpg-stack" data-print-routes="">
+            {plan.routes.filter((item) => item.id !== route.id).map((item) => <section key={item.id} className="rpg-stack">
+              <h2>{ui(item.title)}</h2>
+              <p>{item.total_hours} {t("h")} · {money.format(item.total_cost_usd)} · {t(item.feasible_by_deadline === null ? "Deadline feasibility unknown" : item.feasible_by_deadline ? "Fits deadline" : "Exceeds deadline")} · {t("Estimated weeks:")} {item.estimated_weeks ?? t("Unknown")}</p>
+              <p>{translateEngineText(locale, item.rationale)}</p>
+              {item.type === "competition" && <p>{t("Not an official requirement of this opportunity.")}</p>}
+              <h3>{t("Side Quests:")} {ui(item.title)}</h3>
+              {item.steps.length === 0 ? <p>{t("No preparation steps listed.")}</p> : <ol className="rpg-list">{item.steps.map((step) => {
+                const prep = opportunity.preparation.find((entry) => entry.id === step.prep_item_id);
+                const fields = stepFields(step, prep);
+                const value = (label: string) => fields.find(([name]) => name === label)?.[1];
+                return <li key={step.id}>
+                  <strong>{stepTitle(step)}</strong> · {value("Time and cost")} · {ui(splitOfficial(value("Official requirement?") ?? "Not recorded").label)}
+                  {step.skipped && <> · {t("Skipped, excluded from totals")}</>}
+                </li>;
+              })}</ol>}
+            </section>)}
+          </div>}
         </section>
       )}
       {alternatives.length > 0 && <QuestCard>

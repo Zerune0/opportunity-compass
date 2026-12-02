@@ -136,7 +136,7 @@ describe('演示模式（默认）照旧', () => {
     expect(html).toContain('>Organizer What-if</h1>');
     expect(html).toContain('Demo scenario (Sample)');
     expect(html).toContain(escapeHtml(SCENARIOS[0].title));
-    expect(html).toContain('href="/organizer/barriers"');
+    expect(html).toContain(`href="/organizer/barriers?scenario=${SCENARIOS[0].id}"`);
     expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.demo_link')}</a>`));
     expect(legendOf(html)).toBe(formatImportMessage('import.source.legend'));
     expect(currentSource(html)).toBe(formatImportMessage('import.source.sample'));

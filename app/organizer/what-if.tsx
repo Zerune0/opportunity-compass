@@ -169,7 +169,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           <p className="text-sm">{WHATIF_LABELS.reachable_not_admission}. This page shows only aggregate counts, never any student&apos;s personal information.</p>
         </div>
         <p className="text-sm">
-          <Link href="/organizer/barriers" className="inline-flex min-h-11 items-center">
+          <Link href={`/organizer/barriers?scenario=${encodeURIComponent(entry.id)}`} className="inline-flex min-h-11 items-center">
             Barrier summary (Sample): counts by barrier type and eligibility
           </Link>
         </p>
@@ -186,6 +186,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           canAdvance={canAdvance}
           onGo={goTo}
           stateText={SAMPLE_STEP_STATE_TEXT}
+          simulated
         />
         {step === 1 && <div className="space-y-1">
           <label htmlFor={selectId} className="block font-medium">

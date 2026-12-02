@@ -39,8 +39,21 @@ export function urlForTab(href: string, ids: readonly string[], id: string, para
 }
 
 /**
+ * The page URL after an in-page link (#target) opened another tab: ?<param>= as for a tab click, plus the #target,
+ * so a reload opens the same tab and scrolls back to the target.
+ */
+export function urlForTabLink(href: string, ids: readonly string[], id: string, targetId: string, param = "tab"): string {
+  const url = new URL(urlForTab(href, ids, id, param));
+  url.hash = targetId ? encodeURIComponent(targetId) : "";
+  return url.toString();
+}
+
+/**
  * Tabs that show one part of a long page at a time (WAI-ARIA tabs pattern, automatic activation).
- * - The chosen tab is kept in ?<param>= (replaceState, so Back still leaves the page) and read on load.
+ * - The chosen tab is kept in ?<param>= (replaceState, so Back still leaves the page) and read on load;
+ *   also when an in-page link opens another tab.
+ * - The badge follows the label after a screen-reader-only ", " so the tab is read as "My quests, 2", not "My quests2"
+ *   (not an aria-label: the name must keep the visible text, axe label-content-name-mismatch).
  * - ArrowLeft / ArrowRight / Home / End move between tabs.
  * - `keepAll` (default): every panel stays rendered; inactive ones are hidden on screen and printed.
  *   With keepAll false, only the active panel has content (for panels that must not exist twice, such as ids).
@@ -87,11 +100,12 @@ export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
       event.preventDefault();
       setChosen(id);
       onChangeRef.current?.(id);
+      window.history.replaceState(window.history.state, "", urlForTabLink(window.location.href, idsKey.split("\n"), id, targetId, param));
       window.setTimeout(() => document.getElementById(targetId)?.scrollIntoView({ block: "start" }));
     }
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, [baseId, idsKey]);
+  }, [baseId, idsKey, param]);
 
   const choose = (id: string, focus = false) => {
     setChosen(id);
@@ -124,6 +138,7 @@ export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
             onClick={() => choose(t.id)}
           >
             {t.label}
+            {t.badge && <span className="sr-only">, </span>}
             {t.badge && <span className="quest-tabs__badge">{t.badge}</span>}
           </button>
         ))}

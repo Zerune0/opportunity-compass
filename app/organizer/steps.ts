@@ -5,7 +5,8 @@
  * - 步骤条（./step-bar）：做过的步骤与当前步骤可以点；还没到过的步骤不能点（只是文字）。
  *   设置不合格时，第 2、3 步一律算「还没开始」，不能点（与第 1 步的「See results」同一条规则）。
  * - 直接打开 ?step=2 / 3 但设置不合格：退回第 1 步（replaceState，不多一条历史），在第 1 步显示问题（guardStep）。
- * - 每一步的 document.title：「Step 2 of 3: Results – Organizer – Opportunity Compass」（stepDocumentTitle）。
+ * - 每一步的 document.title：示例场景「Step 2 of 3: Results – Organizer (Simulated) – Opportunity Compass」，
+ *   导入名单「Step 2 of 3: Results – Organizer – Opportunity Compass」（stepDocumentTitle；与各自的元数据标题一致）。
  * 纯函数（stepFromSearch、stepStates、guardStep、stepDocumentTitle）有测试；hook 只给客户端组件用。
  */
 import { useCallback, useEffect, useState } from "react";
@@ -43,9 +44,13 @@ export function guardStep(step: OrganizerStep, canAdvance: boolean): OrganizerSt
   return canAdvance ? step : 1;
 }
 
-/** document.title for a step, e.g. "Step 2 of 3: Results – Organizer – Opportunity Compass". */
-export function stepDocumentTitle(step: OrganizerStep, label: string): string {
-  return `Step ${step} of ${STEP_COUNT}: ${label} – Organizer – Opportunity Compass`;
+/**
+ * document.title for a step, e.g. "Step 2 of 3: Results – Organizer (Simulated) – Opportunity Compass" for the
+ * sample scenarios (simulated: true, like their metadata title), or without "(Simulated)" for the imported list
+ * (its metadata title is "Organizer · Opportunity Compass").
+ */
+export function stepDocumentTitle(step: OrganizerStep, label: string, simulated = false): string {
+  return `Step ${step} of ${STEP_COUNT}: ${label} – Organizer${simulated ? " (Simulated)" : ""} – Opportunity Compass`;
 }
 
 const max = (a: OrganizerStep, b: OrganizerStep): OrganizerStep => (a > b ? a : b);

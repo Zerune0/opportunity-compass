@@ -64,6 +64,13 @@ test("Journal: three tabs, ?tab= deep link, arrow / Home / End keys, and the vie
   await page.getByRole("link", { name: "Go to My quests" }).click();
   await expect(quests).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "My quests", exact: true })).toBeVisible();
+  // The link updates the URL like a tab click, so a reload keeps My quests open.
+  await expect(page).not.toHaveURL(/[?&]tab=/);
+  await page.reload();
+  await settle(page);
+  await expect(quests).toHaveAttribute("aria-selected", "true");
+  // The tab's accessible name separates the label from its count badge ("My quests, 1"; Chromium may add a space before the comma).
+  await expect(quests).toHaveAccessibleName(/^My quests ?, \d+$/);
   expect(errors).toEqual([]);
 });
 
@@ -90,6 +97,18 @@ for (const view of ["adventure", "classic"] as const) {
     await page.reload();
     await settle(page);
     await expect(tabs.getByRole("tab", { name: /Practice first/ })).toHaveAttribute("aria-selected", "true");
+
+    // Printing shows every route: the other routes' details are print-only (no duplicate ids).
+    await page.emulateMedia({ media: "print" });
+    await expect(routes.getByRole("heading", { name: "Learning first", exact: true })).toBeVisible();
+    await expect(routes.getByRole("heading", { name: /^Side Quests: Learning first/ })).toBeVisible();
+    await expect(routes.getByRole("heading", { name: "Practice first", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => {
+      const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);
+      return ids.filter((id, index) => ids.indexOf(id) !== index);
+    })).toEqual([]);
+    await page.emulateMedia({ media: "screen" });
+    await expect(routes.getByRole("heading", { name: "Learning first", exact: true })).toHaveCount(0);
 
     if (view === "classic") await routes.getByText("Show the route as a diagram").click();
     await expect(routes.getByRole("heading", { name: /^The map of preparation routes: Practice first/ })).toBeVisible();
@@ -125,7 +144,7 @@ test("Passport: compact sample list; loading a sample moves focus to the profile
   await settle(page);
   const samples = page.getByRole("region", { name: "Sample profiles" });
   await expect(samples.getByRole("button", { name: /^Load Sample student / })).toHaveCount(4);
-  await expect(samples.getByText("Grade 11 · CA, urban · 4 h a week · Devices: smartphone · Evidence items: 1")).toBeVisible();
+  await expect(samples.getByText("Grade 11 · US · CA, urban · 4 h a week · Devices: smartphone · Evidence items: 1")).toBeVisible();
   // Background stays behind its disclosure.
   await expect(samples.getByText(/Maya is a fictional 16-year-old/)).toBeHidden();
   await samples.getByText("About Maya · background and goals").click();

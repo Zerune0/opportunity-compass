@@ -106,3 +106,25 @@ test("home page has no Connect link but keeps the sample demo entry and steps", 
   await main.getByText("How the sample demo works").click();
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toBeVisible();
 });
+
+test("top navigation has no Connect link", async ({ page }) => {
+  await page.goto("/quests");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(nav.getByRole("link", { name: "Quests", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Connect" })).toHaveCount(0);
+  await expect(nav.locator('a[href^="/connect"]')).toHaveCount(0);
+});
+
+for (const path of ["/connect", "/connect/create", "/connect/talent"]) {
+  test(`${path} says Connect is not available yet and shows none of the local demo`, async ({ page }) => {
+    await page.goto(path);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 1, name: "Connect is not available yet" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Go to the Quest Board" })).toHaveAttribute("href", "/quests");
+    await expect(page).toHaveTitle("Connect is not available yet · Opportunity Compass");
+    await expect(main.getByRole("navigation", { name: "Connect pages" })).toHaveCount(0);
+    await expect(main.locator("form, input, select, textarea")).toHaveCount(0);
+    const text = await main.innerText();
+    expect(text).not.toMatch(/local demo|sample|publisher|Quest Creator|Talent Board/i);
+  });
+}

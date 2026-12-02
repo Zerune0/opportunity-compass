@@ -6,6 +6,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { StatusTag } from "@/components/rpg";
 import { resolveRecordDate } from "@/lib/journal";
 import type { JournalEntry, JournalEvent } from "@/lib/types";
+import type { MessageKey } from "@/messages/catalog";
 import {
   applicationLabels,
   decisionLabels,
@@ -27,6 +28,7 @@ function Line({
   actions,
   clearEvent,
   hint,
+  shortHint,
   hasRecord,
   today,
   onRecord,
@@ -38,6 +40,8 @@ function Line({
   /** Shown only when this line has a record to clear. */
   clearEvent?: JournalEvent;
   hint?: ReactNode;
+  /** One-line version of the hint, shown next to the current status (the full hint stays inside the toggle). */
+  shortHint?: MessageKey;
   /** Something is recorded on this line (the toggle then reads "Change" instead of "Record"). */
   hasRecord: boolean;
   today: string;
@@ -67,7 +71,7 @@ function Line({
     <div className="rpg-stack">
       <dt><strong>{translateLabel(label)}</strong></dt>
       <dd className="rpg-stack">
-        <span><StatusTag tone={tone}>{translateLabel(value)}</StatusTag></span>
+        <span><StatusTag tone={tone}>{translateLabel(value)}</StatusTag>{shortHint && <span className="rpg-muted rpg-small"> · {t(shortHint)}</span>}</span>
         {/* The current record stays visible; the date and record buttons open on demand ("Record" / "Change"). */}
         <details ref={detailsRef} className="journal-status-change">
           <summary>{t(hasRecord ? "Change" : "Record")}<span className="sr-only">: {translateLabel(label)}</span></summary>
@@ -173,6 +177,7 @@ export function StatusLines({
           tone={entry.application === "submitted" ? "success" : entry.application === "withdrawn" ? "danger" : "neutral"}
           actions={applicationActions}
           hint={entry.application === "withdrawn" ? "You recorded that you withdrew. You can reopen it at any time." : undefined}
+          shortHint={entry.application === "withdrawn" ? "journal.hint.withdrawn_short" : undefined}
           today={today}
           onRecord={onRecord}
         />
@@ -184,6 +189,7 @@ export function StatusLines({
           actions={eligibilityActions}
           clearEvent={entry.eligibility_confirmation !== "unconfirmed" ? "eligibility_cleared" : undefined}
           hint={afterSubmissionHint}
+          shortHint={notSubmitted ? "journal.hint.after_submit_short" : undefined}
           today={today}
           onRecord={onRecord}
         />
@@ -195,6 +201,7 @@ export function StatusLines({
           actions={decisionActions}
           clearEvent={entry.decision !== "pending" ? "decision_cleared" : undefined}
           hint={afterSubmissionHint}
+          shortHint={notSubmitted ? "journal.hint.after_submit_short" : undefined}
           today={today}
           onRecord={onRecord}
         />

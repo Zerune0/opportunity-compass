@@ -17,18 +17,18 @@ test("sample What-if step bar: upcoming steps are text, reached steps stay click
   await expect(steps.getByRole("button")).toHaveCount(1);
   await expect(steps.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "step");
   await expect(steps.getByText("(Not started)")).toHaveCount(2);
-  await expect(page).toHaveTitle("Step 1 of 3: Settings – Organizer – Opportunity Compass");
+  await expect(page).toHaveTitle("Step 1 of 3: Settings – Organizer (Simulated) – Opportunity Compass");
 
   await page.getByRole("button", { name: "See results" }).click();
   await expect(page).toHaveURL(/[?&]step=2/);
   await expect(page.getByRole("heading", { name: "Step 2 · Results" })).toBeFocused();
-  await expect(page).toHaveTitle("Step 2 of 3: Results – Organizer – Opportunity Compass");
+  await expect(page).toHaveTitle("Step 2 of 3: Results – Organizer (Simulated) – Opportunity Compass");
   await expect(steps.getByRole("button", { name: "Settings (Completed)" })).toBeVisible();
   await expect(steps.getByRole("button", { name: "Results" })).toHaveAttribute("aria-current", "step");
   await expect(steps.getByRole("button", { name: /Compare and apply/ })).toHaveCount(0);
 
   await page.getByRole("region", { name: "Step 2 · Results" }).getByRole("button", { name: "Compare and apply" }).click();
-  await expect(page).toHaveTitle("Step 3 of 3: Compare and apply – Organizer – Opportunity Compass");
+  await expect(page).toHaveTitle("Step 3 of 3: Compare and apply – Organizer (Simulated) – Opportunity Compass");
   await expect(steps.getByRole("button")).toHaveCount(3);
 
   // Back on step 1, the steps already reached stay clickable.
@@ -92,5 +92,22 @@ test("barrier summary shows one sample scenario at a time, chosen with ?scenario
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     expect(height / 812, `scenario ${value} height`).toBeLessThanOrEqual(6);
   }
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("the What-if's Barrier summary link opens the sample scenario selected on the What-if", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto("/organizer");
+  await settle(page);
+  const picker = page.getByLabel("Demo scenario (Sample)");
+  const second = picker.locator("option").nth(1);
+  const [value, label] = [await second.getAttribute("value"), (await second.textContent())!];
+  await picker.selectOption(value!);
+  const link = page.getByRole("link", { name: /^Barrier summary \(Sample\)/ });
+  await expect(link).toHaveAttribute("href", `/organizer/barriers?scenario=${encodeURIComponent(value!)}`);
+  await link.click();
+  await expect(page).toHaveURL(/\/organizer\/barriers\?scenario=/);
+  await expect(page.getByRole("heading", { level: 2, name: label })).toBeVisible();
+  await expect(page.getByLabel("Demo scenario (Sample)")).toHaveValue(value!);
   expect(errors, "console errors").toEqual([]);
 });

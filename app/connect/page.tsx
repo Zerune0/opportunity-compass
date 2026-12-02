@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { isDemoMode } from "@/lib/data";
+import { connectMetadata } from "./unavailable";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = connectMetadata(isDemoMode(), {
   title: "Connect (Local demo) · Opportunity Compass",
   description:
     "A local demo of how opportunities could be posted and how students could choose what to share. The publishers are fictional samples and no one is contacted.",
-};
+});
 
 /** Connect 首页（server component）：只链接两个本地演示页面。 */
 export default function ConnectPage() {
+  if (!isDemoMode()) return null;
   return (
     <div className="space-y-6">
       <header className="space-y-2">

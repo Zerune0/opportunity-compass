@@ -5,6 +5,7 @@ import { SiteNav } from "@/components/rpg";
 import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
 import { PwaRegister } from "./pwa-register";
+import { isDemoMode } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Opportunity Compass",
@@ -22,7 +23,8 @@ const navItems = [
   { href: "/passport", label: "Passport" },
   { href: "/journal", label: "Journal" },
   { href: "/organizer", label: "Organizer" },
-  { href: "/connect", label: "Connect" },
+  // Connect is a local sample demo: production mode (isDemoMode() false) leaves it out of the navigation.
+  ...(isDemoMode() ? [{ href: "/connect", label: "Connect" }] : []),
   { href: "/data", label: "Your data" },
 ];
 
