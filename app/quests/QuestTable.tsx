@@ -15,7 +15,7 @@ function reachabilityLabel(reachable: boolean | null | undefined): string {
 }
 
 export type QuestTableProps = {
-    /** Already filtered and ordered, exactly as the card list gets them. */
+    /** Already filtered, ordered and paged ("Show 10 more"), exactly as the card list gets them. */
     items: Opportunity[];
     /** The same explainCatalog() result the cards use; never recomputed here. */
     explanations: BoardExplanations;
@@ -42,10 +42,10 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
             {hasProfile && <><th scope="col">Eligibility</th><th scope="col">Reachability</th></>}
             <th scope="col">Saved</th>
         </tr></thead>
-        <tbody>{items.map(o => {
+        <tbody>{items.map((o, index) => {
             const explanation = explanations.get(o.id);
             const isSaved = saved.includes(o.id);
-            return <tr key={o.id}>
+            return <tr key={o.id} data-board-index={index}>
                 <th scope="row">
                     <Link href={`/quests/${encodeURIComponent(o.id)}`}>{o.title}</Link>
                     <p className="rpg-small rpg-muted">{o.organizer}</p>
