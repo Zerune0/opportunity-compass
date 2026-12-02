@@ -15,6 +15,7 @@
  * - 第 2、3 步只渲染受保护的视图（./whatif-results）。焦点：换步时移到步骤标题（../steps），算完后移到结果标题
  *   （焦点还在步骤标题上时）；点「See results」但设置有问题时移到第一个有问题的控件。
  * - 没有「回到学生端的桥」。结果都标「模拟」；导入的名单从不叫「sample」。
+ * - 名单状态小节下面总有去机会盲点报告（/organizer/blind-spots）的链接（没有名单也能看）。
  * 不 import lib/data、lib/joint/scenarios 或任何 data/*.json（目录机会由服务器端作为 prop 传入）。
  */
 import Link from "next/link";
@@ -28,6 +29,7 @@ import {
   type ImportedWhatIfView,
 } from "@/lib/joint/whatif-imported";
 import type { Opportunity, OrganizerImportRecord, Scenario } from "@/lib/types";
+import { BlindSpotsLink } from "../blind-spots/entry-link";
 import { renderLine } from "../import/present";
 import { useImportText } from "../import/use-import-text";
 import { importText } from "../import/text";
@@ -71,6 +73,7 @@ export default function ImportedWhatIf({ demo, catalog }: { demo: boolean; catal
     <div className="space-y-6">
       {demo && <h1 className="text-2xl font-bold">{t("import.whatif.heading")}</h1>}
       <ListPanel saved={saved} />
+      <BlindSpotsLink />
       {saved.status === "saved" && <ImportedFlow demo={demo} catalog={catalog} record={saved.record} today={saved.today} />}
     </div>
   );

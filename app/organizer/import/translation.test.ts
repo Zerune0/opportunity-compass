@@ -8,15 +8,15 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(m =>
 const LOCALES = ['en', 'zh', 'es'] as const satisfies readonly Locale[];
 const ALL_KEYS = Object.keys(IMPORT_MESSAGES) as ImportMessageKey[];
 /** Keys whose dictionary English still equals the source here: these use the dictionaries. */
-const TRANSLATED = ALL_KEYS.filter(isImportKeyTranslated);
+const TRANSLATED = ALL_KEYS.filter(isImportKeyTranslated) as (ImportMessageKey & MessageKey)[];
 /** Keys that are new, or whose English changed after it was translated: these show the English source. */
 const PENDING = ALL_KEYS.filter(key => !isImportKeyTranslated(key));
 /** Templates with no words (only digits, placeholders and punctuation, or a word that is the same in Spanish) are the same in every language. */
 const LANGUAGE_NEUTRAL = new Set(['import.band.zero', 'import.band.range', 'import.band.usd_exact', 'import.band.usd_range', 'import.whatif.uncovered_cause', 'import.program.travel.no']);
 
 describe('Organizer import translation contract', () => {
-  it('every key (C1 + C2 + banding) is in the dictionaries with its current English: nothing falls back to English today', () => {
-    expect(ALL_KEYS).toHaveLength(454);
+  it('every key (C1 + C2 + banding + C3 blind spots) is in the dictionaries with its current English: nothing falls back to English today', () => {
+    expect(ALL_KEYS).toHaveLength(558);
     expect(PENDING).toEqual([]);
     expect(TRANSLATED).toHaveLength(ALL_KEYS.length);
   });
