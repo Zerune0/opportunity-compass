@@ -76,7 +76,7 @@ HTTP/page-access evidence, not a new personal verification by Jiale Li. No
 verification metadata, costs, hours, task availability or application state was
 changed from these checks. No scientific answer or application was submitted.
 
-## One remaining mandatory user-operated acceptance
+## Historical timed-run procedure (see operator clarification below)
 
 Jiale Li: complete one real A1 run with start/end times recorded and a final
 validated JSON inside 15 minutes. Use a genuinely reviewed ID absent from the
@@ -139,7 +139,7 @@ detail screenshot was captured and the viewport restored.
 This completes A's catalog/deployment follow-up. It does not establish a new
 timed A1 run or a local browser replay of the translation fix.
 
-Current outstanding counts, rather than the earlier pending-merge list:
+Outstanding counts before the subsequent operator timing clarification:
 
 - Jiale Li: **1 mandatory operator task**, the reproducibly timed A1 run.
 - A: **0 independent items left from this run; 1 blocked implementation**,
@@ -152,3 +152,25 @@ Current outstanding counts, rather than the earlier pending-merge list:
 - Foldit remains an unresolved network-access follow-up in the normal weekly
   review process. It is not recategorized as closed, nor a demand to repeat all
   of Jiale Li's official-page reviews.
+
+## Operator timing clarification — final current status
+
+Jiale Li subsequently reported personally timing the previously completed Dark
+Energy Explorers intake review/export run at approximately **five minutes**.
+The prior browser-observed 26/27 export block, 27/27 successful export and the
+two user-supplied JSON files remain the interaction/output evidence. This is
+**operator-reported approximate timing**, not independently measured precise
+start/end timing. Exact start/end timestamps remain unknown; no stopwatch image
+was supplied and no exact timestamps are reconstructed. The reported duration
+is within the 15-minute goal. This closes the outstanding operator timing item
+on that explicitly stated evidence basis.
+
+The newly started Eterna repeat was stopped as unnecessary before loading or
+reviewing a new draft. The five-minute report must not be assigned to that run.
+
+Final current mandatory user task count: **0**. The original 26 official-page
+reviews and 14 task-interface observations do not need repeating. A still has
+one backend-blocked implementation (private authenticated correction queue);
+the lead still owns the queue contract and weekly review process, and B owns
+the expired-Journal badge. The local translation-fix browser replay remains
+unverified; the operator timing report does not establish that separate check.
