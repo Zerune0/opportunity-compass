@@ -1,33 +1,38 @@
+"use client";
 import { StatusTag } from "../../../components/rpg";
 import type { MatchExplanation, MatchReason } from "../../../lib/types";
+import type { MessageKey } from "../../../messages/catalog";
+import { EngineText, useQuestT } from "../quest-i18n";
 
-const reasonLabels: Record<string, string> = {
-  interest: "Interest", eligibility: "Eligibility", reachability: "Reachability", format: "Format",
-  time: "Time", cost: "Cost", device: "Equipment", transport: "Transportation",
+const reasonKeys: Record<string, MessageKey> = {
+  interest: "quests.reason.interest", eligibility: "quests.reason.eligibility", reachability: "quests.reason.reachability", format: "quests.reason.format",
+  time: "quests.reason.time", cost: "quests.reason.cost", device: "quests.reason.device", transport: "quests.reason.transport",
 };
 
 function reasonTone(positive: MatchReason["positive"]) {
-  if (positive === true) return { tone: "success" as const, label: "Works for you" };
-  if (positive === false) return { tone: "danger" as const, label: "A problem" };
-  return { tone: "warning" as const, label: "Not enough information" };
+  if (positive === true) return { tone: "success" as const, key: "quests.reason.works" as const };
+  if (positive === false) return { tone: "danger" as const, key: "quests.reason.problem" as const };
+  return { tone: "warning" as const, key: "quests.reason.notEnough" as const };
 }
 
+/** Headings and tags are translated; the engine's summary and reasons go through EngineText (kept as written when unknown). */
 export function MatchExplanationSection({ match }: { match: MatchExplanation }) {
+  const { t } = useQuestT();
   return (
     <section className="rpg-card" aria-labelledby="match-heading">
-      <h2 id="match-heading">Why this fits / doesn&apos;t fit</h2>
-      <p>{match.summary}</p>
+      <h2 id="match-heading">{t("quests.match.title")}</h2>
+      <p><EngineText text={match.summary} /></p>
       {match.reasons.length > 0 && (
         <ul className="quest-reason-grid">
           {match.reasons.map((reason, index) => {
-            const { tone, label } = reasonTone(reason.positive);
+            const { tone, key } = reasonTone(reason.positive);
             return (
               <li key={`${reason.kind}-${index}`} className="rpg-stack">
                 <h3 className="rpg-row">
-                  <span>{reasonLabels[reason.kind] ?? String(reason.kind)}</span>
-                  <StatusTag tone={tone}>{label}</StatusTag>
+                  <span>{Object.hasOwn(reasonKeys, reason.kind) ? t(reasonKeys[reason.kind]) : String(reason.kind)}</span>
+                  <StatusTag tone={tone}>{t(key)}</StatusTag>
                 </h3>
-                <p>{reason.text}</p>
+                <p><EngineText text={reason.text} /></p>
               </li>
             );
           })}

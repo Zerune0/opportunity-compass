@@ -107,13 +107,13 @@ const LIST_KEY = "oc:v1:organizer_import";
 
 const storedList = (page: Page) => page.evaluate((key) => window.localStorage.getItem(key), LIST_KEY);
 
-/** Imports a list and follows the "What-if on this list" link to the What-if on the imported list (client-side navigation). */
+/** Imports a list and follows the "Plan support (What-if)" link to the What-if on the imported list (client-side navigation). */
 async function importAndOpenWhatIf(page: Page, students: number, content: string = rosterOf(students)): Promise<void> {
   await openImportPage(page);
   await chooseFile(page, `roster-${students}.csv`, content);
   const result = resultRegion(page);
   await expect(result.getByRole("heading", { name: "Your imported list — it stays in this browser and is never uploaded." })).toBeVisible();
-  await result.getByRole("link", { name: "What-if on this list", exact: true }).click();
+  await result.getByRole("link", { name: "Plan support (What-if)", exact: true }).click();
   await expect(page).toHaveURL(/\/organizer\?source=imported$/);
   await expect(page.getByRole("heading", { level: 1, name: "What-if on your imported list" })).toBeVisible();
   await expect(page.getByText(new RegExp(`Students in the list: ${students}\\.$`))).toBeVisible();
@@ -219,8 +219,8 @@ test("a 100-row list imports in the browser within 2 seconds, with no request ca
 
   // The page says where the list is kept, and links to the two reports.
   await expect(result.getByText(/saved only in this browser on this device/)).toBeVisible();
-  await expect(result.getByRole("link", { name: "What-if on this list", exact: true })).toHaveAttribute("href", "/organizer?source=imported");
-  await expect(result.getByRole("link", { name: "Barrier summary for this list", exact: true })).toHaveAttribute(
+  await expect(result.getByRole("link", { name: "Plan support (What-if)", exact: true })).toHaveAttribute("href", "/organizer?source=imported");
+  await expect(result.getByRole("link", { name: "See barrier summary", exact: true })).toHaveAttribute(
     "href",
     "/organizer/barriers?source=imported",
   );
@@ -343,7 +343,7 @@ test("a 50-student list with your own program and one support measure: step 2 sh
   expect(await page.title()).not.toMatch(/sample/i);
 
   // Step 3: the baseline comparison is computed only now, then shown with the assumptions for an imported list.
-  await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Comparison and assumptions" }).click();
+  await results.getByRole("button", { name: "Comparison and assumptions" }).click();
   await expect(page).toHaveURL(/[?&]step=3/);
   const step3 = page.getByRole("region", { name: "Step 3 · Comparison and assumptions" });
   const baselineTable = step3.getByRole("table", { name: "Baseline comparison" });
@@ -405,7 +405,7 @@ test("overlapping gaps on a 40-student list: counts are bands of 10 on both repo
   for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(withoutFixedNumbers(text)), `step 2 has ${n}`).not.toContain(n);
 
   // Step 3: the baseline table shows bands and ranges too.
-  await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Comparison and assumptions" }).click();
+  await results.getByRole("button", { name: "Comparison and assumptions" }).click();
   const step3 = page.getByRole("region", { name: "Step 3 · Comparison and assumptions" });
   const table = step3.getByRole("table", { name: "Baseline comparison" });
   await expect(table).toBeVisible();
@@ -518,6 +518,71 @@ test("the empty template downloads as a CSV with the header row only", async ({ 
   await download.saveAs(path);
   expect(readFileSync(path, "utf8")).toBe(`${HEADER}\r\n`);
   await expect(page.getByText("Download started: opportunity-compass-roster-template.csv", { exact: true })).toBeVisible();
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("after a successful import the file chooser collapses to one line; Replace file reopens it, and an error keeps it open", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  await openImportPage(page);
+  const chooser = page.getByLabel("CSV file, one row per student", { exact: true });
+  await expect(chooser).toBeVisible();
+
+  await chooseFile(page, "roster-12.csv", rosterOf(12));
+  const result = resultRegion(page);
+  await expect(result.getByRole("heading", { name: "Your imported list — it stays in this browser and is never uploaded." })).toBeFocused();
+  // Collapsed: one summary line and a "Replace file" button instead of the chooser.
+  await expect(chooser).toHaveCount(0);
+  await expect(page.getByText(/^List loaded · Students: 12 · Imported on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  // The next steps come first in the result, the barrier summary as the main button.
+  await expect(result.getByRole("link", { name: "See barrier summary", exact: true })).toHaveClass(/rpg-button--primary/);
+  await expect(result.getByRole("link", { name: "Plan support (What-if)", exact: true })).toBeVisible();
+
+  // Still collapsed after a reload (the saved list is the current list).
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/^List loaded · Students: 12 · /)).toBeVisible();
+  await expect(chooser).toHaveCount(0);
+
+  // Replace file reopens the chooser and moves focus to it.
+  await page.getByRole("button", { name: "Replace file", exact: true }).click();
+  await expect(chooser).toBeFocused();
+  // A file with a problem: the chooser stays open, the error heading is focused, and the saved list is unchanged.
+  await chooseFile(page, "broken.csv", "student_name,grade\nAda,10\n");
+  await expect(result.getByRole("heading", { level: 3 })).toBeFocused();
+  await expect(result.getByText(/^Your saved list, imported on \d{4}-\d{2}-\d{2}, was not changed\.$/)).toBeVisible();
+  await expect(chooser).toBeVisible();
+  await expect(page.getByRole("button", { name: "Replace file", exact: true })).toHaveCount(0);
+
+  // A good file collapses it again.
+  await chooseFile(page, "roster-20.csv", rosterOf(20));
+  await expect(page.getByText(/^List loaded · Students: 20 · /)).toBeVisible();
+  await expect(chooser).toHaveCount(0);
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("imported What-if step bar: steps not reached are plain text, the title follows the step, and ?step=2 with incomplete settings lands on step 1", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  await importAndOpenWhatIf(page, 12);
+  const steps = page.getByRole("navigation", { name: "What-if steps" });
+  await expect(steps.getByRole("listitem")).toHaveCount(3);
+  await expect(steps.getByRole("button")).toHaveCount(1);
+  await expect(steps.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "step");
+  await expect(steps.getByText("Results")).toBeVisible();
+  await expect(steps.getByText("(Not started)")).toHaveCount(2);
+  await expect(page).toHaveTitle("Step 1 of 3: Settings – Organizer – Opportunity Compass");
+
+  // Settings are in memory only, so opening ?step=2 directly starts with incomplete settings: back to step 1, problems shown.
+  await page.goto("/organizer?source=imported&step=2");
+  await expect(page.getByRole("heading", { name: "Step 1 · Settings" })).toBeFocused();
+  await expect(page).not.toHaveURL(/step=2/);
+  await expect(page.getByRole("status").filter({ hasText: "Some settings are missing or not valid, so nothing is computed yet." })).toContainText(/Problems to fix: \d+\./);
+  await expect(steps.getByRole("button")).toHaveCount(1);
 
   expect(await cspViolations(page)).toEqual([]);
   expect(errors, "console errors").toEqual([]);

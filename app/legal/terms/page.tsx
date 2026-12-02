@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalDocument } from "../LegalLanguage";
+import { DocumentTitle } from "@/components/rpg/site-language";
 
 export const metadata: Metadata = { title: "Terms (draft) · Opportunity Compass" };
 
@@ -31,5 +32,5 @@ const zh = (
 );
 
 export default function TermsPage() {
-  return <LegalDocument doc="terms" en={{ title: "Terms of Use", body: en }} zh={{ title: "使用条款", body: zh }} />;
+  return <><DocumentTitle id="site.title.terms" /><LegalDocument doc="terms" en={{ title: "Terms of Use", body: en }} zh={{ title: "使用条款", body: zh }} /></>;
 }

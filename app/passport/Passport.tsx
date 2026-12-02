@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@/components/rpg/translation";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import { renderedView, useViewPreference } from "@/components/rpg/view-preference";
 import {
@@ -14,6 +14,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { SavedEvidence } from "./SavedEvidence";
 import { SampleProfiles } from "./SampleProfiles";
 import { StatusHelp } from "./StatusHelp";
+import { evidenceTitle, fieldLabel, joinLabels, profileDisplayName, regionLabel, skillLabel, skillWithLevel } from "@/components/rpg/profile-labels";
 
 /** Browser-only: call from effects and event handlers. */
 function readLinkContext(profile: StudentProfile | null): LinkContext {
@@ -47,15 +48,23 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     setLinkContext(readLinkContext(current));
   }, []);
 
+  // After a sample is loaded, focus moves to the profile it loaded (counter: each load moves focus once).
+  const profileHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [profileLoads, setProfileLoads] = useState(0);
+  useEffect(() => {
+    if (profileLoads > 0) profileHeadingRef.current?.focus();
+  }, [profileLoads]);
+
   function changeProfile(next: StudentProfile | null) {
     setProfile(next);
     setLinkContext(readLinkContext(next));
+    if (next) setProfileLoads((count) => count + 1);
   }
 
   function deleteEvidence(item: EvidenceItem) {
     const linkCount = item.prep_item_ids?.length ?? 0;
     const linkNote = linkCount ? t(" Its links to preparation steps will be removed too.") : "";
-    if (!window.confirm(t('Delete evidence "{title}"?{note}', { title: item.title, note: linkNote }))) return;
+    if (!window.confirm(t('Delete evidence "{title}"?{note}', { title: evidenceTitle(item, t), note: linkNote }))) return;
     const updated = removeEvidence(item.id);
     if (updated) refresh();
     setMessage(updated ? "Evidence deleted." : "Could not delete the evidence.");
@@ -110,23 +119,23 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     <div className="rpg-stack rpg-stack--loose" lang={locale}>
       <header className="rpg-head crt">
       <h1>{t("Skill Passport")}</h1>
-      {profile?.is_sample && <p><StatusTag tone="warning">{t("Sample profile")}</StatusTag> {profile.display_name}</p>}
+      {profile?.is_sample && <p><StatusTag tone="warning">{t("Sample profile")}</StatusTag> {profileDisplayName(profile.display_name, t)}</p>}
       {opportunityId && <a className="rpg-button rpg-button--secondary" href={`/map?opp=${encodeURIComponent(opportunityId)}`}>{t("Return to Adventure Map")}</a>}
       </header>
       <SampleProfiles profile={profile} onChange={changeProfile} />
       {profile && <QuestCard>
-        <h2>{t("Current profile")}</h2>
-        <p>{profile.display_name}</p>
-        <dl className="rpg-facts">
+        <h2 ref={profileHeadingRef} tabIndex={-1}>{t("Current profile")}</h2>
+        <p>{profileDisplayName(profile.display_name, t)}</p>
+        <dl className="rpg-facts max-sm:grid-cols-2">
           <div><dt>{t("Grade")}</dt><dd>{profile.grade ?? t("Unknown")}</dd></div>
           <div><dt>{t("Age")}</dt><dd>{profile.age ?? t("Unknown")}</dd></div>
-          <div><dt>{t("Region")}</dt><dd>{[profile.region?.country, profile.region?.state, profile.region?.locality].filter(Boolean).join(", ") || t("Unknown")}</dd></div>
+          <div><dt>{t("Region")}</dt><dd>{regionLabel(profile.region, t) ?? t("Unknown")}</dd></div>
           <div><dt>{t("Hours per week")}</dt><dd>{profile.hours_per_week_available ?? t("Unknown")}</dd></div>
           <div><dt>{t("Budget (USD)")}</dt><dd>{profile.budget_usd ?? t("Unknown")}</dd></div>
-          <div><dt>{t("Transport")}</dt><dd>{profile.transport?.level ?? t("Unknown")}</dd></div>
-          <div><dt>{t("Devices")}</dt><dd>{profile.devices?.join(", ") ?? t("Unknown")}</dd></div>
-          <div><dt>{t("Skills")}</dt><dd>{profile.skills?.map((skill) => skill.name + " (" + skill.level + ")").join(", ") ?? t("Unknown")}</dd></div>
-          <div><dt>{t("Interests")}</dt><dd>{profile.interests?.join(", ") ?? t("Unknown")}</dd></div>
+          <div><dt>{t("Transport")}</dt><dd>{profile.transport?.level ? uiLabel(profile.transport.level) : t("Unknown")}</dd></div>
+          <div><dt>{t("Devices")}</dt><dd>{profile.devices ? (profile.devices.length ? joinLabels(profile.devices.map((device) => uiLabel(device.replaceAll("_", " "))), t) : uiLabel("none reported")) : t("Unknown")}</dd></div>
+          <div><dt>{t("Skills")}</dt><dd>{profile.skills ? joinLabels(profile.skills.map((skill) => skillWithLevel(skill, t, uiLabel)), t) : t("Unknown")}</dd></div>
+          <div><dt>{t("Interests")}</dt><dd>{profile.interests ? joinLabels(profile.interests.map((interest) => fieldLabel(interest, t)), t) : t("Unknown")}</dd></div>
         </dl>
       </QuestCard>}
       {profile !== undefined && <details className="profile-editor-disclosure" key={profile?.id ?? "new-profile"} open={profile ? undefined : true}>
@@ -143,7 +152,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
             <label>{t("Choose an existing skill")}
               <select value={selectedSkill} onChange={(event) => setSelectedSkill(event.target.value)}>
                 <option value="">{t("Select a skill")}</option>
-                {skillOptions.map((skill) => <option key={skill} value={skill}>{skill}</option>)}
+                {skillOptions.map((skill) => <option key={skill} value={skill}>{skillLabel(skill, t)}</option>)}
               </select>
             </label>
             <RpgButton type="button" variant="secondary" disabled={!selectedSkill} onClick={() => {

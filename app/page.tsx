@@ -1,48 +1,53 @@
 import Link from "next/link";
 import { isDemoMode } from "@/lib/data";
+import { T } from "@/components/rpg/translation";
+import type { MessageKey } from "@/messages/catalog";
 
-const steps = [
-  ["/passport", "Load a sample profile", "Choose a fictional student in Skill Passport."],
-  ["/quests", "Explore an opportunity", "Check eligibility, missing information and practical barriers."],
-  ["/map", "Compare preparation routes", "Add evidence and see what changes, with an explanation."],
-  ["/journal", "Plan your applications", "Add two opportunities to coordinate tasks and deadlines."],
+const steps: [href: string, title: MessageKey, note: MessageKey][] = [
+  ["/passport", "home.demo.step1.title", "home.demo.step1.note"],
+  ["/quests", "home.demo.step2.title", "home.demo.step2.note"],
+  ["/map", "home.demo.step3.title", "home.demo.step3.note"],
+  ["/journal", "home.demo.step4.title", "home.demo.step4.note"],
 ];
 
+/** Server-rendered in English; each `T` leaf switches to the chosen language after loading (components/rpg/translation.tsx). */
 export default function Home() {
   // 正式模式下主办方页没有示例场景，只有导入名单的入口（C1）。
-  const organizerLabel = isDemoMode() ? "Organizer simulation" : "Organizer: import a student list";
+  const organizerLabel: MessageKey = isDemoMode() ? "home.links.organizerDemo" : "home.links.organizerImport";
+  // 正式模式下首页不放 Connect 入口：本地示例演示只在演示模式里有意义，真实 Connect 等有审核人员后再开放。
+  const showConnect = isDemoMode();
   return (
     <div className="rpg-stack rpg-stack--loose home-refresh">
       <section className="home-hero" aria-labelledby="home-title">
-        <p className="home-eyebrow">A bridge between potential and opportunity</p>
-        <h1 id="home-title">Find opportunities.<br /><span>Plan your next step.</span></h1>
-        <p className="home-description">Explore real opportunities, understand the requirements, and build a practical preparation plan.</p>
+        <p className="home-eyebrow"><T id="home.eyebrow" /></p>
+        <h1 id="home-title"><T id="home.title.line1" /><br /><span><T id="home.title.line2" /></span></h1>
+        <p className="home-description"><T id="home.description" /></p>
         <div className="rpg-row home-actions">
-          <Link href="/quests" className="rpg-button rpg-button--primary">Explore opportunities <span aria-hidden="true">→</span></Link>
-          <Link href="/passport" className="rpg-button rpg-button--secondary">Try a sample demo</Link>
+          <Link href="/quests" className="rpg-button rpg-button--primary"><T id="home.cta.explore" /> <span aria-hidden="true">→</span></Link>
+          <Link href="/passport" className="rpg-button rpg-button--secondary"><T id="home.cta.demo" /></Link>
         </div>
-        <p className="rpg-small rpg-muted">No account needed. Your records stay in this browser.</p>
+        <p className="rpg-small rpg-muted"><T id="home.noAccount" /></p>
       </section>
 
       <section aria-labelledby="journey-title" className="rpg-stack">
-        <h2 id="journey-title">From discovery to your next step</h2>
+        <h2 id="journey-title"><T id="home.journey.title" /></h2>
         <div className="home-journey">
-          <article><span className="home-number" aria-hidden="true">01</span><h3>Discover</h3><p>Find opportunities with source links and verified dates. Sample listings are clearly labelled.</p><Link href="/quests">Browse the Quest Board →</Link></article>
-          <article><span className="home-number" aria-hidden="true">02</span><h3>Understand</h3><p>See eligibility, preparation gaps and practical barriers separately. Missing information stays unknown.</p><Link href="/quests">Check an opportunity →</Link></article>
-          <article><span className="home-number" aria-hidden="true">03</span><h3>Prepare</h3><p>Compare routes, record skill evidence, and plan your application tasks and deadlines.</p><Link href="/map">Explore growth routes →</Link></article>
+          <article><span className="home-number" aria-hidden="true">01</span><h3><T id="home.journey.discover.title" /></h3><p><T id="home.journey.discover.body" /></p><Link href="/quests"><T id="home.journey.discover.link" /> →</Link></article>
+          <article><span className="home-number" aria-hidden="true">02</span><h3><T id="home.journey.understand.title" /></h3><p><T id="home.journey.understand.body" /></p><Link href="/quests"><T id="home.journey.understand.link" /> →</Link></article>
+          <article><span className="home-number" aria-hidden="true">03</span><h3><T id="home.journey.prepare.title" /></h3><p><T id="home.journey.prepare.body" /></p><Link href="/map"><T id="home.journey.prepare.link" /> →</Link></article>
         </div>
       </section>
 
       <details className="home-demo">
-        <summary>How the sample demo works <span className="rpg-muted"> · four steps</span></summary>
-        <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}>{title}</Link><p className="rpg-muted">{note}</p></li>)}</ol>
-        <p className="rpg-small rpg-muted">Sample students are fictional. Organizer results are simulations, not real-world impact.</p>
+        <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
+        <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
+        <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
       </details>
 
       <section className="home-footer-note rpg-stack" aria-labelledby="boundaries-title">
-        <h2 id="boundaries-title">Planning support. Your decisions.</h2>
-        <p>Eligibility, practical reachability and admission are different. This app does not predict admission or rank students. You can always apply directly on the official page.</p>
-        <div className="rpg-row"><Link href="/passport">Skill Passport</Link><Link href="/journal">Quest Journal</Link><Link href="/organizer">{organizerLabel}</Link><Link href="/connect">Connect · local sample demo</Link><Link href="/data">Export your data</Link></div>
+        <h2 id="boundaries-title"><T id="home.boundaries.title" /></h2>
+        <p><T id="home.boundaries.body" /></p>
+        <div className="rpg-row"><Link href="/passport"><T id="Skill Passport" /></Link><Link href="/journal"><T id="Quest Journal" /></Link><Link href="/organizer"><T id={organizerLabel} /></Link>{showConnect && <Link href="/connect"><T id="home.links.connectDemo" /></Link>}<Link href="/data"><T id="home.links.exportData" /></Link></div>
       </section>
     </div>
   );

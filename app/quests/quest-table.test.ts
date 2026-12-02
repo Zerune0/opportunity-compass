@@ -36,9 +36,9 @@ const catalog = [posted, official];
 const today = "2026-11-19";
 const profile: StudentProfile = { id: "fixture-student", display_name: "Fixture Student", is_sample: true, grade: 10, interests: ["computer_science"], evidence: [] };
 
-function cards(p: StudentProfile | null = null): string {
+function cards(p: StudentProfile | null = null, list: Opportunity[] = catalog): string {
     vi.mocked(useQuestContext).mockReturnValue({
-        catalog, saved: [official.id], profile: p, grants: [], today, loaded: true, setSaved: () => {},
+        catalog: list, saved: [official.id], profile: p, grants: [], today, loaded: true, setSaved: () => {},
     } as ReturnType<typeof useQuestContext>);
     return renderToStaticMarkup(React.createElement(QuestBoard));
 }
@@ -55,7 +55,7 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
     const tableHtml = table();
 
     it("renders cards before the view preference is read (the board's existing look)", () => {
-        expect(cardHtml).toContain('class="rpg-route-grid"');
+        expect(cardHtml).toMatch(/class="rpg-route-grid[ "]/);
         expect(cardHtml).not.toContain("<table");
     });
 
@@ -91,6 +91,13 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
         }
     });
 
+    it("shows the same format, location, deadline and fee text on cards and rows", () => {
+        for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week; 6 weeks"]) {
+            expect(cardHtml).toContain(text);
+            expect(tableHtml).toContain(text);
+        }
+    });
+
     it("keeps the card order as the row order", () => {
         // User-posted records sort after official ones in both views (catalog lists the posted one first).
         expect(tableHtml.indexOf(official.title)).toBeLessThan(tableHtml.indexOf(posted.title));
@@ -119,5 +126,37 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
             const e = explanations.get(o.id)!;
             expect(html).toContain(`<td data-label="Eligibility">${labels[e.eligibility_overall]}</td>`);
         }
+    });
+});
+
+describe("Quest Board paging: ten results at a time", () => {
+    // Thirteen fictional official fixtures with distinct deadlines, so the deadline order is predictable.
+    const many: Opportunity[] = Array.from({ length: 13 }, (_, i) => ({
+        ...official, id: `fixture-paged-${i}`, title: `Fixture Paged Quest ${String(i).padStart(2, "0")}`,
+        deadline: `2026-12-${String(i + 2).padStart(2, "0")}`,
+    }));
+
+    it("renders the first 10 cards, the count line and one Show more button", () => {
+        const html = cards(null, many);
+        expect(html.match(/data-board-index="/g)).toHaveLength(10);
+        for (const o of many.slice(0, 10)) expect(html).toContain(o.title);
+        for (const o of many.slice(10)) expect(html).not.toContain(o.title);
+        expect(html).toContain("Showing 10 of 13 opportunities.");
+        expect(markupControls(html).filter(c => /^button: Show \d+ more/.test(c))).toEqual(["button: Show 3 more (3 left)"]);
+    });
+
+    it("has no Show more button when everything fits", () => {
+        const html = cards(null, many.slice(0, 10));
+        expect(html).toContain("10 opportunities.");
+        expect(html).not.toContain("more (");
+    });
+
+    it("the table marks every row with its position, like the cards, so focus can move to the first new one", () => {
+        const explanations = explainCatalog(many, null, [], today);
+        const html = renderToStaticMarkup(React.createElement(QuestTable, {
+            items: many.slice(0, 10), explanations, hasProfile: false, showReasons: false, saved: [], loaded: true, today, onToggleSaved: () => {},
+        }));
+        expect(html.match(/<tr data-board-index="/g)).toHaveLength(10);
+        expect(html).toContain('data-board-index="9"');
     });
 });

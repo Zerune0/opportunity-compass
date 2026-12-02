@@ -1,8 +1,11 @@
+"use client";
 import { StatusTag } from "../../components/rpg/StatusTag";
 import { deadlineNotice } from "./deadline-notice";
+import { useQuestT } from "./quest-i18n";
 
 /** Shared by Adventure cards and Classic rows; never a score or an eligibility conclusion. */
 export function ClosingSoonTag({ deadline, today }: { deadline: string | null; today: string }) {
-    const notice = deadlineNotice(deadline, today);
-    return notice ? <StatusTag tone="warning" title="Calendar days to the recorded deadline. Check the official closing time and time zone.">{notice}</StatusTag> : null;
+    const { t } = useQuestT();
+    const notice = deadlineNotice(deadline, today, t);
+    return notice ? <StatusTag tone="warning" title={t("quests.closing.hint")}>{notice}</StatusTag> : null;
 }

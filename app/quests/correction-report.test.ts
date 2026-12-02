@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildCorrectionReport, correctionFields, CORRECTION_URL_MAX } from "./correction-report";
+import { buildCorrectionReport, correctionFields, correctionSummary, CORRECTION_URL_MAX } from "./correction-report";
 import { CorrectionReportPanel } from "./correction-report-panel";
 
 const opportunity = { id: "fixture-机会 & lab", title: "Fixture opportunity", official_url: "https://example.com/official?cycle=2027&lang=en" };
@@ -54,5 +54,21 @@ describe("public correction drafts", () => {
         expect(html).toContain("Information to correct");
         expect(html).not.toContain("issues/new?");
         expect(html).not.toContain("Draft prepared");
+    });
+});
+
+describe("correction report summary line (shown once the draft is prepared)", () => {
+    it("names the field and quotes a short note in full", () => {
+        expect(correctionSummary("deadline", "  The deadline\nmoved to March.  ")).toBe("Field: Deadline · “The deadline moved to March.”");
+    });
+    it("cuts long notes at 60 characters with an ellipsis, without splitting characters", () => {
+        const long = "a".repeat(59) + " 截止日期已经改了，请核对官网";
+        const line = correctionSummary("cost", long);
+        expect(line.startsWith("Field: Fees or travel costs · “")).toBe(true);
+        expect(line.endsWith("…”")).toBe(true);
+        expect(Array.from(line.slice(line.indexOf("“") + 1, line.indexOf("…"))).length).toBeLessThanOrEqual(60);
+    });
+    it("falls back to a neutral label for an unknown field", () => {
+        expect(correctionSummary("profile", "Something else entirely.")).toBe("Field: Other opportunity information · “Something else entirely.”");
     });
 });

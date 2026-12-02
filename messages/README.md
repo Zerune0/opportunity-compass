@@ -1,18 +1,78 @@
-# B1 multilingual interface — integration checkpoint
+# Multilingual interface (English, 中文, Español)
 
-Base: main `3926536` (L1 launch contract present). Branch: `feat/b1-i18n`.
-This is a partial implementation for review, **not a completed B1 acceptance**.
+Status on `release/video` (2026-12-01): every student, organizer and Connect page is translated into Chinese and
+Spanish. `en.json`, `zh.json` and `es.json` have the same 2,699 keys (parity and placeholders are tested), and every
+zh/es value is a real translation except proper names and codes. B1 manual acceptance (VoiceOver, 200% zoom, real
+phones) is still open; see "Required browser acceptance" below.
 
-## Design
+## Coverage
 
-- No new dependencies. `en.json`, `zh.json`, `es.json` contain the same 797 keys.
+| Area | Key prefix | Where |
+| --- | --- | --- |
+| Shell, navigation, home, not-found/error pages, Your data, account, legal notices | `site.`, `home.`, `data.`, `account.`, `backup.` and the original English-text keys | `app/layout.tsx`, `components/rpg/site-language.tsx`, `app/page.tsx`, `app/data/`, `app/account/` |
+| Quest Board, details, archive, saved comparison, organizer questions | `quests.` | `app/quests/` |
+| Journal (tabs, cards, statuses, plan, materials, calendar, My results) | `journal.` and English-text keys | `app/journal/` |
+| Adventure Map (routes, steps, timeline, replay, blocked-route reasons) | `map.` | `app/map/`, `messages/site-engine.ts` |
+| Skill Passport (sample students, profile labels, evidence) | `passport.`, `site.` | `app/passport/`, `components/rpg/profile-labels.ts` |
+| Organizer What-if, barrier summary (sample and imported list), student bridge | `organizer.` (lib/joint sentences: `organizer.lib.*`) | `app/organizer/`, `app/organizer/sample-text.ts` |
+| Organizer import page and imported-list reports | `import.` | `app/organizer/import/`, `app/organizer/imported/` |
+| Connect (home, Quest Creator, Talent Board, the production "not available yet" notice) | `connect.` | `app/connect/`, `app/connect/text.ts` |
+
+## Conventions
+
+- New keys use a page prefix: `quests.`, `site.`, `home.`, `journal.`, `map.`, `passport.`, `organizer.`, `connect.`,
+  `import.` (plus `account.`, `data.`, `backup.` for those pages). Older B1 keys are the English sentence itself;
+  keep them, but do not add more.
+- Add every key to all three files in the same change, with a real zh and es translation. English values that mirror a
+  `lib/` constant (for example `journal.outcomes.disclaimer` = `OUTCOME_PERSONAL_DISCLAIMER`, the `organizer.lib.*`
+  and `connect.*` sentences) must stay identical to the constant; tests compare them.
+- `lib/` stays English and its output is never rewritten. Its fixed sentences are translated at display time by
+  exact or anchored-pattern matching (`messages/engine.ts`, `messages/site-engine.ts`,
+  `app/organizer/sample-text.ts`, `app/connect/text.ts`). A sentence that is not recognised is shown unchanged with
+  `lang="en"`; nothing is guessed.
+- Catalog data stays in English and is marked `lang="en"` inside translated UI: opportunity titles, organizers,
+  summaries, requirement labels, official excerpts, catalog step titles, quoted requirement labels inside translated
+  engine sentences, and the sample-publisher names.
+- The server always renders English (`<html lang="en">`). After hydration the saved language applies:
+  `<html lang>` becomes `zh-Hans` or `es` (`DocumentLanguage`), the tab title follows (`DocumentTitle`), and the
+  main navigation landmark is named in that language. Switching language never reloads or remounts the page.
+- Stored data keeps its machine values and English markers (for example the Journal task suffix ` (suggested)`), so
+  saved Journals and backups work in every language.
+
+## What stays English
+
+- Catalog data and official excerpts (above), and anything a student or organizer typed.
+- Page metadata sent by the server (`<title>` before hydration, link previews), including the production-mode
+  "Connect is not available yet" metadata.
+- Text sent to other people: the organizer question draft and the GitHub correction issue (marked `lang="en"`).
+- Machine-readable content: the anonymous outcome preview (JSON), calendar `.ics` files, backup files, select option
+  values, codes such as `US` / `CA`.
+- Legal documents (English and Chinese; the Spanish page says so).
+
+## Tests
+
+- Key parity and placeholders: `app/site-translation.test.ts`, `app/quests/quests-translation.test.ts`,
+  `app/organizer/sample-i18n.test.ts`, `app/connect/i18n.test.ts`; plus page render tests in zh/es that look for
+  leftover English UI text (for example `app/organizer/imported/barrier-tables-i18n.test.ts`,
+  `app/journal/outcomes-sharing.test.ts`).
+- Browser: `e2e/site-language.spec.ts`, `e2e/quests-i18n.spec.ts`, `e2e/organizer-i18n.spec.ts` (html lang, no
+  leftover English UI, axe in zh/es).
+
+## History: B1 checkpoint (2026-11-30)
+
+The sections below record the first B1 integration and its checks. Their ownership notes are superseded by the
+coverage above.
+
+### Design
+
+- No new dependencies. At this checkpoint `en.json`, `zh.json`, `es.json` contained the same 797 keys.
 - `useTranslation()` uses a shared external store. Server/hydration initially use English; after hydration the explicit saved language wins, then English.
 - `oc:v1:language` is a UI-only localStorage preference, separate from the shared student data store. Storage exceptions fall back to an in-memory preference. Other tabs receive storage updates.
 - Switching language does not reload, change component keys, or replace form trees. Select options retain their original machine-readable values.
 - `t(key, values)` interpolates values once. User data, opportunity names, and official excerpts are never passed through the label dictionary. `label(text)` is only for trusted UI labels, with an English fallback while migration is incomplete.
 - `T` is a client leaf usable from server components. Language attributes are scoped to translated regions; the root remains English while the rest of the site is being migrated. Full-page language handling belongs in the final root-layout integration.
 
-## Implemented
+### Implemented
 
 Navigation labels and language picker; Adventure/Classic hints; dialog Close button; source disclosure labels (official excerpts unchanged); sample map entry; Passport add/edit evidence, profile editor and saved evidence cards; Journal record summary.
 
@@ -37,7 +97,7 @@ Continuation on 2026-11-30 adds:
 - Fixed-sentence presentation adapters in `messages/engine.ts` for requirements versus optional benefits, evidence coverage, route rationales, budget/deadline notices, and common cross-quest plan/reuse notes. Captured names remain literal; unmatched wording is retained rather than guessed. No stored plan/snapshot or decision-engine data is rewritten.
 - Dynamic notices retain message keys or result data so changing language also updates a message that is already visible. Form fields and enum values keep their existing data contract.
 
-## Remaining work / ownership coordination
+### Remaining work / ownership coordination
 
 - B-owned remaining: less-common eligibility/alternative/solver warnings and complex historical replay/conflict explanations still need exact sentence templates. Cross-plan missing-information labels, some current-profile enum summaries, and calendar-file content generated by the lead-owned exporter are still English. Catalog-authored titles and official excerpts intentionally remain original. Do not call this full main-flow translation acceptance.
 - The static inventory fell from 702 candidate sites in 38 files to 487 in 25 files. This excludes dynamic strings and does **not** establish complete translation coverage.
@@ -47,7 +107,7 @@ Continuation on 2026-11-30 adds:
 - Keep default demo mode per L1. L1 currently exposes a **build-time** demo flag: a browser toggle alone cannot safely change server-side catalog lookup. Agree a runtime-mode contract with the lead before adding such a toggle.
 - B5 needs the L6 functions, not just the new OutcomeRecord type; B6 needs reviewer authorization and RLS. Do not expose Reviewed as a student-editable option.
 
-## Checks on this continuation (2026-11-30)
+### Checks on this continuation (2026-11-30)
 
 - Full Vitest suite: 90 files; 3,106 passed, 3 skipped (`--maxWorkers=1`). Concurrent runs hit existing baseline-D / false-feasibility 5-second timeouts; the final suite was run serially after the build, without changing solver code or its timeout.
 - Production build: passed (14 routes); TypeScript and ESLint passed. Commands used the installed package CLI entry points via the bundled Node runtime because this host does not expose `npm` on PATH. Dependencies were restored from the existing lockfile; no dependency/lockfile changes.

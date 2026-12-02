@@ -18,7 +18,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import {
-  BRIDGE_DEMO_NOTICE,
+  BRIDGE_MEMBERSHIP,
   decideBridge,
   opportunitiesNeedingLocalCopy,
   rosterStudentId,
@@ -26,8 +26,11 @@ import {
 } from "@/lib/joint/bridge";
 import type { BridgeDecision, BridgeProfileRef, ClientBridgeInfo } from "@/lib/joint/bridge";
 import type { WhatIfPlanDetail } from "@/lib/joint/whatif";
-import { plural, pluralNoun } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import type { ResourceGrant, Scenario } from "@/lib/types";
+import type { MessageKey, MessageValues } from "@/messages/catalog";
+import { useImportText } from "./import/use-import-text";
+import { useSampleText } from "./use-sample-text";
 import {
   applyBridgeGrants,
   readAppliedBridgeGrants,
@@ -41,21 +44,31 @@ import {
 /** localOpportunityIds：场景里的机会中，已作为本地示例存在本浏览器里的（学生端打得开）。 */
 type LocalData = { profile: BridgeProfileRef | null; applied: ResourceGrant[]; localOpportunityIds: string[] };
 
-const CHECKING_TEXT = "Checking this browser's local data…";
-const EXPLANATION =
-  "It writes the support this plan allocates to the sample profile loaded in this browser as simulated grants, so that Quest Details can show the effect. Nothing leaves this browser.";
-const LOCAL_COPY_NOTE =
-  "This scenario uses a sample opportunity that is not in the student-side catalog. Writing also saves a copy of it in this browser, labelled Sample, so that Quest Details can open it.";
-const PLACEHOLDER_NOTE =
-  "The sample opportunity is not saved in this browser, so there is no Quest Details page to open. Undo, then write again to restore it.";
-const COPY_KEPT_NOTE = " The sample opportunity stays on the Quest Board in this browser.";
-const RECHECK_NOTE = "Quest Details re-checks everything with the profile stored in this browser. Reachable does not mean admitted.";
-const PLAN_CHANGED_NOTE =
-  "The plan shown now differs from what was written. Undo to remove it, then write again if the new plan allows it.";
-const WRITE_FAILED = "Could not write to this browser's storage. No support was written.";
-const WRITE_FAILED_COPY = "Could not save the sample opportunity in this browser, so no support was written.";
-const UNDO_FAILED = "Could not update this browser's storage. Nothing was changed.";
-const DATA_CHANGED = "This browser's data changed, so nothing was written. Check the panel and try again.";
+/** 状态消息存键与参数（不是文字），切换语言时已经显示的消息也跟着换。 */
+type Msg = { key: MessageKey; values?: MessageValues } | null;
+
+/** 单复数：n 显示为 1 时用 `<base>.one`，否则 `<base>.many`（英文与 lib/format 的 plural 一致）。 */
+const countKey = (base: string, n: number) => `${base}.${fmt(n) === "1" ? "one" : "many"}` as MessageKey;
+
+/** decideBridge 的那一句（BRIDGE_MEMBERSHIP）→ 键。 */
+function membershipKey(sentence: string | null): MessageKey | null {
+  if (sentence === BRIDGE_MEMBERSHIP.in_plan) return "organizer.bridge.membership.in_plan";
+  if (sentence === BRIDGE_MEMBERSHIP.not_in_plan) return "organizer.bridge.membership.not_in_plan";
+  if (sentence === BRIDGE_MEMBERSHIP.not_in_scenario) return "organizer.bridge.membership.not_in_scenario";
+  return null;
+}
+
+/** 按钮不可用的原因 → 键（按 decideBridge 的 state，不解析句子）。 */
+const REASON_KEY: Partial<Record<BridgeDecision["state"], MessageKey>> = {
+  not_available: "organizer.bridge.reason.not_available",
+  no_profile: "organizer.bridge.reason.no_profile",
+  not_sample: "organizer.bridge.reason.not_sample",
+  not_in_scenario: "organizer.bridge.membership.not_in_scenario",
+  no_plan: "organizer.bridge.reason.no_plan",
+  not_verified: "organizer.bridge.reason.not_verified",
+  pending_only: "organizer.bridge.reason.nothing",
+  not_allocated: "organizer.bridge.reason.nothing",
+};
 
 const BUTTON_CLASS =
   "min-h-11 rounded border border-gray-400 px-3 py-1.5 text-left hover:border-gray-700 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-600 disabled:hover:border-gray-300";
@@ -82,7 +95,9 @@ export default function StudentBridge({
   plan: WhatIfPlanDetail | null;
 }) {
   const [local, setLocal] = useState<LocalData | null>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<Msg>(null);
+  const { t } = useSampleText();
+  const importT = useImportText();
   const headingId = useId();
   const membershipId = useId();
   const reasonId = useId();
@@ -148,7 +163,7 @@ export default function StudentBridge({
     if (!fresh.can_apply || !matchesShown || readAppliedBridgeGrants(scenario).length > 0) {
       // 焦点留在面板里：写入按钮还在且可用就回到它，否则落到状态消息上。
       focusNext.current = "write";
-      setMessage(DATA_CHANGED);
+      setMessage({ key: "organizer.bridge.data_changed" });
       refresh();
       return;
     }
@@ -160,13 +175,17 @@ export default function StudentBridge({
     });
     if (!storeLocalOpportunities(copies).ok) {
       focusNext.current = "write";
-      setMessage(WRITE_FAILED_COPY);
+      setMessage({ key: "organizer.bridge.write_failed_copy" });
       refresh();
       return;
     }
     const res = applyBridgeGrants(fresh.grants);
     if (res.ok) focusNext.current = "undo";
-    setMessage(res.ok ? `Wrote ${plural(fresh.grants.length, "simulated grant")} in this browser.` : WRITE_FAILED);
+    setMessage(
+      res.ok
+        ? { key: countKey("organizer.bridge.wrote", fresh.grants.length), values: { count: fmt(fresh.grants.length) } }
+        : { key: "organizer.bridge.write_failed" },
+    );
     refresh();
   };
 
@@ -176,8 +195,11 @@ export default function StudentBridge({
     const keptCopy = readLocalOpportunityIds(scenario.opportunities.map((o) => o.id)).length > 0;
     setMessage(
       res.ok
-        ? `Removed ${plural(res.removed, "simulated grant")}. Other grants were not touched.${keptCopy ? COPY_KEPT_NOTE : ""}`
-        : UNDO_FAILED,
+        ? {
+            key: countKey(keptCopy ? "organizer.bridge.removed_kept" : "organizer.bridge.removed", res.removed),
+            values: { count: fmt(res.removed) },
+          }
+        : { key: "organizer.bridge.undo_failed" },
     );
     refresh();
   };
@@ -186,25 +208,25 @@ export default function StudentBridge({
     <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded border border-gray-300 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id={headingId} className="text-lg font-semibold">
-          Send approved support to the student side
+          {t("organizer.bridge.heading")}
         </h2>
         <span className="flex shrink-0 flex-wrap gap-1">
-          <span className={TAG_CLASS}>Local demo</span>
-          <span className={TAG_CLASS}>Simulated</span>
+          <span className={TAG_CLASS}>{t("organizer.bridge.local_demo")}</span>
+          <span className={TAG_CLASS}>{t("organizer.bridge.simulated")}</span>
         </span>
       </div>
       <div role="note" className="rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
-        <p className="font-semibold">{BRIDGE_DEMO_NOTICE}</p>
+        <p className="font-semibold">{t("organizer.bridge.demo_notice")}</p>
       </div>
-      <p className="text-sm text-gray-700">{EXPLANATION}</p>
+      <p className="text-sm text-gray-700">{t("organizer.bridge.explanation")}</p>
       {/* 只在本场景真的可能写入（有可载入的示例档案）且机会不在学生端目录里时才说明。 */}
       {Object.keys(bridge.roster).length > 0 &&
         scenario.opportunities.some((o) => !bridge.quest_opportunity_ids.includes(o.id)) && (
-          <p className="text-sm text-gray-700">{LOCAL_COPY_NOTE}</p>
+          <p className="text-sm text-gray-700">{t("organizer.bridge.local_copy")}</p>
         )}
 
       {local === null ? (
-        <p className="text-sm text-gray-700">{CHECKING_TEXT}</p>
+        <p className="text-sm text-gray-700">{importT("import.saved.checking")}</p>
       ) : (
         <BridgeBody
           scenario={scenario}
@@ -220,7 +242,7 @@ export default function StudentBridge({
       )}
 
       <p ref={statusRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm font-medium">
-        {message}
+        {message ? t(message.key, message.values) : ""}
       </p>
     </section>
   );
@@ -247,15 +269,28 @@ function BridgeBody({
   onWrite: () => void;
   onUndo: () => void;
 }) {
+  const { t, libString } = useSampleText();
   const { profile, applied, localOpportunityIds } = local;
   const membership = decision.membership_sentence;
+  const membershipK = membershipKey(membership);
+  const membershipText = membership === null ? null : membershipK ? t(membershipK) : membership;
+  const reasonK = REASON_KEY[decision.state];
+  const reasonText =
+    decision.reason === null
+      ? null
+      : decision.state === "not_optimal"
+        ? // notOptimalReason：`…The current result is "<状态名>".`，状态名经 lib 的翻译。
+          t("organizer.bridge.reason.not_optimal", { status: libString(/"([^"]*)"\.$/.exec(decision.reason)?.[1] ?? "") })
+        : reasonK
+          ? t(reasonK)
+          : decision.reason;
   // 「不在本场景」时原因与那句话相同：只说一次，按钮的说明指向那句话。
   const reasonIsMembership = decision.reason !== null && decision.reason === membership;
   const describedBy = decision.can_apply ? undefined : reasonIsMembership ? ids.membership : ids.reason;
 
   const membershipLine = membership !== null && (
     <p id={ids.membership} className="font-medium">
-      {membership}
+      {membershipText}
     </p>
   );
 
@@ -272,17 +307,17 @@ function BridgeBody({
             onClick={onWrite}
             className={BUTTON_CLASS}
           >
-            Write simulated support for the loaded sample profile
+            {t("organizer.bridge.write")}
           </button>
           {!decision.can_apply && decision.reason !== null && !reasonIsMembership && (
             <p id={ids.reason} className="min-w-0 text-sm text-gray-700">
-              {decision.reason}
+              {reasonText}
             </p>
           )}
         </div>
         {decision.state === "no_profile" && (
           <p className="text-sm">
-            <Link href="/passport">Open Skill Passport</Link>
+            <Link href="/passport">{t("organizer.bridge.open_passport")}</Link>
           </p>
         )}
       </div>
@@ -302,26 +337,29 @@ function BridgeBody({
   return (
     <div className="space-y-2">
       {membershipLine}
-      <p className="text-sm">Written in this browser: {plural(applied.length, "simulated grant")} from this scenario.</p>
+      <p className="text-sm">{t(countKey("organizer.bridge.written", applied.length), { count: fmt(applied.length) })}</p>
       {others > 0 && (
         <p className="text-sm">
-          {others} of them {pluralNoun(others, "belongs", "belong")} to a sample profile that is not loaded now; Undo removes those too.
+          {t(countKey("organizer.bridge.others", others), { count: others })}
         </p>
       )}
-      {planChanged && <p className="text-sm font-medium">{PLAN_CHANGED_NOTE}</p>}
+      {planChanged && <p className="text-sm font-medium">{t("organizer.bridge.plan_changed")}</p>}
       {questIds.length > 0 && (
         <ul className="space-y-1 text-sm">
           {questIds.map((id) => (
             <li key={id} className="break-words">
-              <Link href={`/quests/${encodeURIComponent(id)}`}>Open Quest Details: {titleOf(id)}</Link>
+              <Link href={`/quests/${encodeURIComponent(id)}`}>
+                {t("organizer.bridge.open_quest")}
+                <span lang="en">{titleOf(id)}</span>
+              </Link>
             </li>
           ))}
         </ul>
       )}
-      {hasPlaceholder && <p className="text-sm text-gray-700">{PLACEHOLDER_NOTE}</p>}
-      <p className="text-sm text-gray-700">{RECHECK_NOTE}</p>
+      {hasPlaceholder && <p className="text-sm text-gray-700">{t("organizer.bridge.placeholder")}</p>}
+      <p className="text-sm text-gray-700">{t("organizer.bridge.recheck")}</p>
       <button type="button" ref={undoRef} onClick={onUndo} className={BUTTON_CLASS}>
-        Undo: remove the simulated support written from this scenario
+        {t("organizer.bridge.undo")}
       </button>
     </div>
   );
