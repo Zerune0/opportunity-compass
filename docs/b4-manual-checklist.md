@@ -26,3 +26,7 @@ The production-build Chromium test in `e2e/keyboard-navigation.spec.ts` passed. 
 ## Reduced-motion browser check — 2026-12-01
 
 With Chromium's `prefers-reduced-motion: reduce` emulation, the same production-build test confirmed that the Map heading's cursor animation is disabled and an SVG map node has no animation and a transition of at most 0.01 ms. This is browser emulation, not an OS-setting or screen-reader acceptance pass; the manual reduced-motion row remains pending.
+
+## Two-quest print layout check — 2026-12-01
+
+The production-build Chromium test in `e2e/journal-print.spec.ts` added two quests for the sample student, switched Journal to print media at a 794 CSS-pixel page width, and confirmed that both opportunity titles, the cross-quest plan and the weekly-load table remain present. The page, both tables and their cells had no horizontal overflow. This is a layout regression check; a human print-preview review for legibility and page breaks remains pending.
