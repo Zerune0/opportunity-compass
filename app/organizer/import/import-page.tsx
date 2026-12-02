@@ -16,6 +16,9 @@
  *   再用 ./text 的 useImportText() 渲染（以后换成 useTranslation().t）。本文件里没有写死的界面文字。
  * - 结果区只给汇总（每列留空数，经 protectCount 做小组人数保护），不按取值分组、不显示单个学生。
  * - 每次出结果（或清除名单）后，焦点移到结果标题：在结果提交到页面之后的 effect 里做（按结果的序号触发）。
+ * - 有一份能用的名单（刚导入成功，或打开页面时读到的保存的名单）时，选文件区收起成一行（学生数、导入日期）和
+ *   「Replace file」按钮（chooserCollapsed）；点它重新打开选文件控件并把焦点放上去。导入出错、删掉名单后选文件区一直打开。
+ *   结果区顶部是两个下一步（障碍汇总为主要按钮、What-if），只在名单已保存时出现（报告从保存的名单读）。
  * - 模板下载：在浏览器里用 Blob + 临时 object URL + <a download> 生成（与 /journal 的日历导出、/data 的备份相同），
  *   不经服务器。
  * - 表格样式在本文件里定义（与障碍汇总页相同的几个类名），不 import ../barriers/detail-tables，
@@ -35,6 +38,7 @@ import {
   downloadStartedLine,
   fileHintLine,
   importLine,
+  loadedListLine,
   presentResult,
   readFailedView,
   renderLine,
@@ -187,6 +191,16 @@ function ColumnGuide() {
   );
 }
 
+/**
+ * 选文件区要不要收起：有一份能用的名单（保存了的，或只留在这一页的），而且这一次没有选出有问题的文件，
+ * 也没有点「Replace file」。
+ */
+export function chooserCollapsed(outcome: ImportOutcome, saved: SavedList, replacing: boolean): boolean {
+  if (replacing) return false;
+  if (saved.status !== "saved" && saved.status !== "page_only") return false;
+  return outcome.kind === "none" || (outcome.kind === "result" && outcome.result.status === "ok");
+}
+
 /** 结果区显示的内容 + 序号（每次出结果加一，焦点 effect 按它触发）。 */
 interface Shown {
   outcome: ImportOutcome;
@@ -205,6 +219,10 @@ function RosterImporter() {
   const run = useRef(0);
   const [shown, setShown] = useState<Shown>({ outcome: { kind: "none" }, seq: 0 });
   const [saved, setSaved] = useState<SavedList>({ status: "checking" });
+  /** 点了「Replace file」：选文件区重新打开（选了文件之后再按结果决定）。 */
+  const [replacing, setReplacing] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const collapsed = chooserCollapsed(shown.outcome, saved, replacing);
 
   // 结果提交到页面之后再移焦点（标题这时一定在页面上）；序号 0 = 还没有结果。
   useEffect(() => {
@@ -220,6 +238,11 @@ function RosterImporter() {
     });
     return () => window.clearTimeout(initialRead);
   }, []);
+
+  // 点「Replace file」后，选文件控件出现在页面上了，把焦点放上去（不留在已经消失的按钮上）。
+  useEffect(() => {
+    if (replacing) fileInput.current?.focus();
+  }, [replacing]);
 
   const show = (outcome: ImportOutcome) => setShown((prev) => ({ outcome, seq: prev.seq + 1 }));
 
@@ -254,6 +277,8 @@ function RosterImporter() {
       }
     }
     if (id !== run.current) return;
+    // 选文件区按这次的结果决定：成功就收起，有问题就开着。
+    setReplacing(false);
     if (next.kind === "result" && next.result.status === "ok") keep(next.result.rows);
     show(next);
   }
@@ -263,6 +288,7 @@ function RosterImporter() {
     run.current += 1;
     clearOrganizerImport();
     setSaved({ status: "none" });
+    setReplacing(false);
     show({ kind: "removed" });
   }
 
@@ -271,27 +297,37 @@ function RosterImporter() {
       <h2 id={headingId} className={SECTION_HEADING}>
         {t("import.page.file.heading")}
       </h2>
-      <div className="space-y-2">
-        <label htmlFor={inputId} className="block font-medium">
-          {t("import.page.file.label")}
-        </label>
-        <p id={hintId} className="text-sm text-gray-700">
-          {renderLine(t, fileHintLine())}
-        </p>
-        <p id={againId} className="text-sm text-gray-700">
-          {t("import.page.file.hint_again")}
-        </p>
-        <input
-          id={inputId}
-          type="file"
-          accept=".csv,text/csv"
-          aria-describedby={`${hintId} ${againId}`}
-          onChange={(event) => {
-            void handleFile(event.currentTarget);
-          }}
-          className={`block max-w-full text-sm ${FILE_BUTTON} ${FOCUS_RING}`}
-        />
-      </div>
+      {collapsed && (saved.status === "saved" || saved.status === "page_only") ? (
+        <div className="org-settings-summary">
+          <p>{renderLine(t, loadedListLine(saved.record))}</p>
+          <button type="button" className="rpg-button rpg-button--secondary" onClick={() => setReplacing(true)}>
+            {t("import.page.file.replace")}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <label htmlFor={inputId} className="block font-medium">
+            {t("import.page.file.label")}
+          </label>
+          <p id={hintId} className="text-sm text-gray-700">
+            {renderLine(t, fileHintLine())}
+          </p>
+          <p id={againId} className="text-sm text-gray-700">
+            {t("import.page.file.hint_again")}
+          </p>
+          <input
+            ref={fileInput}
+            id={inputId}
+            type="file"
+            accept=".csv,text/csv"
+            aria-describedby={`${hintId} ${againId}`}
+            onChange={(event) => {
+              void handleFile(event.currentTarget);
+            }}
+            className={`block max-w-full text-sm ${FILE_BUTTON} ${FOCUS_RING}`}
+          />
+        </div>
+      )}
       <section aria-label={t("import.sr.result_region")} className="space-y-3 rounded border border-gray-400 p-3">
         <ImportResultArea outcome={shown.outcome} saved={saved} headingRef={resultHeading} onRemove={removeList} />
       </section>
@@ -446,6 +482,20 @@ function ListDetails({
       <h3 ref={headingRef} tabIndex={-1} className={RESULT_HEADING}>
         {renderLine(t, title)}
       </h3>
+      {/* 下一步放在最上面（报告从保存的名单读，所以只在已保存时出现）。 */}
+      {saved.status === "saved" && (
+        <div className="space-y-2">
+          <h4 className="font-semibold">{t("import.saved.reports_heading")}</h4>
+          <p className="flex flex-wrap gap-3">
+            <Link href="/organizer/barriers?source=imported" className="rpg-button rpg-button--primary">
+              {t("import.saved.next.barriers")}
+            </Link>
+            <Link href="/organizer?source=imported" className="rpg-button rpg-button--secondary">
+              {t("import.saved.next.whatif")}
+            </Link>
+          </p>
+        </div>
+      )}
       <ul className="list-disc space-y-1 pl-5">
         {notices.map((line, i) => (
           <li key={i}>{renderLine(t, line)}</li>
@@ -461,23 +511,6 @@ function ListDetails({
           {t("import.page.ok.remove")}
         </button>
       </p>
-      {saved.status === "saved" && (
-        <div>
-          <h4 className="font-semibold">{t("import.saved.reports_heading")}</h4>
-          <ul className="mt-1 space-y-1">
-            <li>
-              <Link href="/organizer?source=imported" className="inline-flex min-h-11 items-center font-semibold underline">
-                {t("import.saved.link_whatif")}
-              </Link>
-            </li>
-            <li>
-              <Link href="/organizer/barriers?source=imported" className="inline-flex min-h-11 items-center font-semibold underline">
-                {t("import.saved.link_barriers")}
-              </Link>
-            </li>
-          </ul>
-        </div>
-      )}
       {blank.kind === "hidden" ? (
         <p className="text-sm">{renderLine(t, blank.reason)}</p>
       ) : (

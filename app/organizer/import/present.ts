@@ -381,6 +381,11 @@ export function savedListView(record: OrganizerImportRecord): SavedListView {
   };
 }
 
+/** 名单载入后，选文件区收起成的一行：学生数（名单的大小，本来就确切显示）与导入日期。 */
+export function loadedListLine(record: OrganizerImportRecord): ImportLine {
+  return importLine('import.page.file.loaded', { count: record.rows.length, date: record.imported_on });
+}
+
 /** 新文件没导入成功时：原来保存的名单没变。 */
 export function savedUnchangedLine(record: OrganizerImportRecord): ImportLine {
   return importLine('import.saved.unchanged', { date: record.imported_on });
