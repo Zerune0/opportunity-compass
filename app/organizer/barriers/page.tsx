@@ -18,6 +18,7 @@ import {
   TH_COL_NUM,
   TH_ROW,
 } from "./detail-tables";
+import { ImportT } from "../import/import-t";
 import { importText } from "../import/text";
 import ImportedBarriers from "../imported/barriers-imported";
 import { sourceFromParam, type DataSource } from "../imported/source";
@@ -72,10 +73,10 @@ function productionNotice() {
     <div className="space-y-4">
       <p>
         <Link href="/organizer" className="inline-flex min-h-11 items-center underline">
-          {importText("import.entry.back_to_organizer")}
+          <ImportT id="import.entry.back_to_organizer" />
         </Link>
       </p>
-      <h1 className="text-2xl font-bold">{importText("import.entry.barriers.heading")}</h1>
+      <h1 className="text-2xl font-bold"><ImportT id="import.entry.barriers.heading" /></h1>
       <ImportedBarriers demo={false} catalog={importedFlowOpportunities()} />
     </div>
   );

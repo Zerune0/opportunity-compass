@@ -22,3 +22,11 @@ describe("Journal missing information labels", () => {
     expect(missingInfoLabel("Confirm the program dates", [])).toBe("Confirm the program dates");
   });
 });
+
+it('translates field descriptions while preserving opportunity titles and unknown text', () => {
+  const literalTitle = 'Unknown {name} 学校';
+  expect(missingInfoLabel('opportunity.x.deadline', [{ id: 'x', title: literalTitle }], 'zh'))
+    .toBe(`${literalTitle}: 申请截止日期——请查看官网`);
+  expect(missingInfoLabel('profile.hours_per_week_available', [], 'es')).toContain('horas disponibles');
+  expect(missingInfoLabel('Unrecognized historical sentence {name}', [], 'zh')).toBe('Unrecognized historical sentence {name}');
+});

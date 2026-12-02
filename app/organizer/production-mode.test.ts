@@ -81,7 +81,7 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
   it('/organizer：大标题、说明，下面是导入名单上的 What-if（服务器端渲染时还在读本机数据，有去导入页的链接）；没有任何示例场景', async () => {
     const { organizer } = await loadPages('0');
     const { html, metadata, tree } = organizer;
-    expect(html).toContain(`>${formatImportMessage('import.entry.organizer.heading')}</h1>`);
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.entry.organizer.heading'));
     expect(html).toContain(escapeHtml(formatImportMessage('import.entry.organizer.intro')));
     expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
     expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.import_link')}</a>`));
@@ -105,7 +105,7 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
   it('/organizer/barriers：返回链接、大标题，下面是导入名单上的障碍汇总（还没有表格）；没有任何示例场景', async () => {
     const { barriers } = await loadPages('false');
     const { html, metadata, tree } = barriers;
-    expect(html).toContain(`>${formatImportMessage('import.entry.barriers.heading')}</h1>`);
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.entry.barriers.heading'));
     expect(html).toContain(escapeHtml(formatImportMessage('import.saved.checking')));
     expect(html).toMatch(new RegExp(`href="/organizer/import"[^>]*>${formatImportMessage('import.entry.import_link')}</a>`));
     expect(html).not.toContain('<table');

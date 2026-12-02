@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import type { ProtectedCount } from "@/lib/joint/small-cells";
 import { renderLine, type ImportLine } from "../import/present";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import { savedSummaryLine, shownCount, type ProtectedShown } from "./present";
 import type { SavedListState } from "./saved-list";
 

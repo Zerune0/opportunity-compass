@@ -16,7 +16,7 @@ import { NOT_REMOVABLE_REASONS, NOT_REMOVABLE_REASON_TEXT } from "@/lib/joint/ba
 import type { ProtectedBarrierRow, ProtectedBarrierSummary } from "@/lib/joint/barrier-report-imported";
 import type { ProtectedCount } from "@/lib/joint/small-cells";
 import { renderLine } from "../import/present";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import { allSuppressedLine, barrierTotalsLine, eligibilityWhyTitleLine, protectedRuleLine, reachableNowTotalLine } from "./present";
 import { CAPTION_CLASS, HEAD_ROW_CLASS, ProtectedCountText, ROW_CLASS, ScrollRegion, TD_NUM, TH_COL, TH_COL_NUM, TH_ROW } from "./ui";
 
