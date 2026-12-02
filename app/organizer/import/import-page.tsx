@@ -3,8 +3,13 @@
 /**
  * /organizer/import 的页面内容（客户端组件）。
  *
- * - 文件只在浏览器里读（File.text()），不发任何网络请求，不写任何浏览器存储（localStorage / sessionStorage /
- *   IndexedDB / cookie）。导入的名单只放在 React state 里：刷新、关掉页面或点「Remove this list」就没了。
+ * - 文件只在浏览器里读（File.text()），不发任何网络请求，从不上传。
+ * - 导入成功（没有任何问题）的名单经 lib/store 的 saveOrganizerImport 保存在这台设备的浏览器里（只有这一个存储键，
+ *   不同步、不进备份；「Delete everything」会清掉），两份报告（What-if、障碍汇总）从那里读。导入日期由这里
+ *   （../today）取。存不下时（saveOrganizerImport 返回 false）名单只留在这一页，并明说；原来保存的名单也清掉，
+ *   免得报告还在用旧名单。新选的文件只有导入成功才替换保存的名单（整份拒绝、有行内错误都不动它）。
+ * - 打开页面时（挂载后，setTimeout）读保存的名单，作为「当前的名单」显示：导入日期、学生数、每列留空数（同样保护）。
+ *   「Remove this list」经 clearOrganizerImport 删掉。浏览器存储只经 lib/store，本文件不直接碰存储。
  * - 文件内容、单元格的值、表头不进 console，也不放进抛出的错误（错误监控只抓未处理的错误，这里全部接住）。
  *   页面上也不显示文件名（文件名里可能有学生姓名）。
  * - 校验和全部规则在 lib/organizer-import；文字在 ./messages.en.ts，经 ./present 变成 { key, values }，
@@ -19,9 +24,13 @@
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { checkRosterFile, importRoster, type ImportResult } from "@/lib/organizer-import";
+import { clearOrganizerImport, loadOrganizerImport, saveOrganizerImport } from "@/lib/store";
+import type { OrganizerImportRecord, OrganizerImportRow } from "@/lib/types";
+import { localToday } from "../today";
 import {
   CSV_MIME_TYPE,
   columnGuide,
+  bandLine,
   columnRules,
   downloadStartedLine,
   fileHintLine,
@@ -30,18 +39,31 @@ import {
   readFailedView,
   renderLine,
   rosterDownloads,
+  savedListView,
+  savedUnchangedLine,
+  type BlankCellsView,
   type ImportLine,
   type RosterDownload,
 } from "./present";
 import { useImportText } from "./use-import-text";
 import { useTranslation } from "@/components/rpg/translation";
 
-/** 结果区的状态。导入成功时名单（ImportOk.rows）就在 result 里，只存在于这份 state。 */
+/** 结果区的状态（这一次打开页面之后选的文件的结果）。 */
 export type ImportOutcome =
   | { kind: "none" }
   | { kind: "result"; result: ImportResult }
   | { kind: "read_failed" }
   | { kind: "removed" };
+
+/**
+ * 本机保存的名单：checking = 挂载后还没读；saved = 已保存（打开页面时读到的，或刚导入成功并存好的）；
+ * page_only = 刚导入成功但浏览器存不下，只留在这一页。
+ */
+export type SavedList =
+  | { status: "checking" }
+  | { status: "none" }
+  | { status: "saved"; record: OrganizerImportRecord }
+  | { status: "page_only"; record: OrganizerImportRecord };
 
 // 表格样式（与 ../barriers/detail-tables 的同名常量相同）。
 const CAPTION_CLASS = "pb-1 text-left font-semibold";
@@ -182,6 +204,7 @@ function RosterImporter() {
   /** 每次选文件（以及清除名单）加一；读文件期间又选了别的文件或清除了名单时，读完的结果作废。 */
   const run = useRef(0);
   const [shown, setShown] = useState<Shown>({ outcome: { kind: "none" }, seq: 0 });
+  const [saved, setSaved] = useState<SavedList>({ status: "checking" });
 
   // 结果提交到页面之后再移焦点（标题这时一定在页面上）；序号 0 = 还没有结果。
   useEffect(() => {
@@ -189,7 +212,27 @@ function RosterImporter() {
     resultHeading.current?.focus();
   }, [shown.seq]);
 
+  // 挂载之后才读本机保存的名单（服务器渲染与首次客户端渲染一致）；读到之前用户已经导入或删除了，就不覆盖。
+  useEffect(() => {
+    const initialRead = window.setTimeout(() => {
+      const record = loadOrganizerImport();
+      setSaved((prev) => (prev.status !== "checking" ? prev : record === null ? { status: "none" } : { status: "saved", record }));
+    });
+    return () => window.clearTimeout(initialRead);
+  }, []);
+
   const show = (outcome: ImportOutcome) => setShown((prev) => ({ outcome, seq: prev.seq + 1 }));
+
+  /** 导入成功：整份替换保存的名单。存不下时只留在这一页，原来保存的名单也清掉（报告不再用旧名单）。 */
+  function keep(rows: OrganizerImportRow[]) {
+    const record: OrganizerImportRecord = { imported_on: localToday(), rows };
+    if (saveOrganizerImport(record)) {
+      setSaved({ status: "saved", record });
+    } else {
+      clearOrganizerImport();
+      setSaved({ status: "page_only", record });
+    }
+  }
 
   async function handleFile(input: HTMLInputElement) {
     const file = input.files?.[0] ?? null;
@@ -211,12 +254,15 @@ function RosterImporter() {
       }
     }
     if (id !== run.current) return;
+    if (next.kind === "result" && next.result.status === "ok") keep(next.result.rows);
     show(next);
   }
 
   function removeList() {
     // 让还在读的文件作废，免得它读完后把「List removed」换掉。
     run.current += 1;
+    clearOrganizerImport();
+    setSaved({ status: "none" });
     show({ kind: "removed" });
   }
 
@@ -247,7 +293,7 @@ function RosterImporter() {
         />
       </div>
       <section aria-label={t("import.sr.result_region")} className="space-y-3 rounded border border-gray-400 p-3">
-        <ImportResultArea outcome={shown.outcome} headingRef={resultHeading} onRemove={removeList} />
+        <ImportResultArea outcome={shown.outcome} saved={saved} headingRef={resultHeading} onRemove={removeList} />
       </section>
     </section>
   );
@@ -255,18 +301,38 @@ function RosterImporter() {
 
 const RESULT_HEADING = `text-lg font-semibold ${FOCUS_RING}`;
 
-/** 结果区（导出给测试：用固定的结果渲染，检查文字全部来自目录）。 */
+/** 结果区（导出给测试：用固定的结果与保存状态渲染，检查文字全部来自目录）。 */
 export function ImportResultArea({
   outcome,
+  saved,
   headingRef,
   onRemove,
 }: {
   outcome: ImportOutcome;
+  saved: SavedList;
   headingRef: RefObject<HTMLHeadingElement | null>;
   onRemove: () => void;
 }) {
   const t = useImportText();
-  if (outcome.kind === "none") return <p className="text-sm">{t("import.page.result.empty")}</p>;
+  if (outcome.kind === "none") {
+    // 这一次还没选文件：显示本机保存的名单（有的话）。
+    if (saved.status === "checking") return <p className="text-sm">{t("import.saved.checking")}</p>;
+    if (saved.status === "saved") {
+      const view = savedListView(saved.record);
+      return (
+        <ListDetails
+          title={view.title}
+          notices={view.notices}
+          blankCells={view.blankCells}
+          smallList={view.smallList}
+          saved={saved}
+          headingRef={headingRef}
+          onRemove={onRemove}
+        />
+      );
+    }
+    return <p className="text-sm">{t("import.page.result.empty")}</p>;
+  }
   if (outcome.kind === "removed") {
     return (
       <>
@@ -278,6 +344,8 @@ export function ImportResultArea({
     );
   }
   const view = outcome.kind === "read_failed" ? readFailedView() : presentResult(outcome.result, t);
+  // 新文件没导入成功：保存的名单没动，说一句。
+  const unchanged = view.kind !== "ok" && saved.status === "saved" ? savedUnchangedLine(saved.record) : null;
   const heading = (
     <h3 ref={headingRef} tabIndex={-1} className={RESULT_HEADING}>
       {renderLine(t, view.title)}
@@ -291,6 +359,7 @@ export function ImportResultArea({
         {view.lines.map((line, i) => (
           <p key={i}>{renderLine(t, line)}</p>
         ))}
+        {unchanged !== null && <p className="font-semibold">{renderLine(t, unchanged)}</p>}
       </div>
     );
   }
@@ -302,6 +371,7 @@ export function ImportResultArea({
           {heading}
           <p className="font-semibold">{renderLine(t, view.summary)}</p>
           <p className="text-sm">{t("import.page.row_errors.nothing_imported")}</p>
+          {unchanged !== null && <p className="font-semibold">{renderLine(t, unchanged)}</p>}
         </div>
         {/* 宽表放进横向滚动区域（与障碍汇总页相同做法）：窄屏上「Problem」栏不会被挤成很多行。 */}
         <div className={`relative max-w-full overflow-x-auto ${FOCUS_RING}`} tabIndex={0} role="region" aria-label={t("import.sr.problems_region")}>
@@ -338,21 +408,76 @@ export function ImportResultArea({
     );
   }
 
-  const blank = view.blankCells;
+  return (
+    <ListDetails
+      title={view.title}
+      notices={view.notices}
+      blankCells={view.blankCells}
+      smallList={view.smallList}
+      saved={saved}
+      headingRef={headingRef}
+      onRemove={onRemove}
+    />
+  );
+}
+
+/** 当前的名单（刚导入的，或打开页面时读到的保存的名单）：提示、保存说明、删除按钮、去报告的链接、每列留空数。 */
+function ListDetails({
+  title,
+  notices,
+  blankCells,
+  smallList,
+  saved,
+  headingRef,
+  onRemove,
+}: {
+  title: ImportLine;
+  notices: readonly ImportLine[];
+  blankCells: BlankCellsView;
+  smallList: ImportLine | null;
+  saved: SavedList;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onRemove: () => void;
+}) {
+  const t = useImportText();
+  const blank = blankCells;
   return (
     <div className="space-y-3">
-      {heading}
+      <h3 ref={headingRef} tabIndex={-1} className={RESULT_HEADING}>
+        {renderLine(t, title)}
+      </h3>
       <ul className="list-disc space-y-1 pl-5">
-        {view.notices.map((line, i) => (
+        {notices.map((line, i) => (
           <li key={i}>{renderLine(t, line)}</li>
         ))}
       </ul>
-      <p className="text-sm">{t("import.page.ok.memory")}</p>
+      {saved.status === "page_only" ? (
+        <p className="text-sm font-semibold">{t("import.saved.page_only")}</p>
+      ) : (
+        <p className="text-sm">{t("import.saved.stored")}</p>
+      )}
       <p>
         <button type="button" className="rpg-button rpg-button--secondary" onClick={onRemove}>
           {t("import.page.ok.remove")}
         </button>
       </p>
+      {saved.status === "saved" && (
+        <div>
+          <h4 className="font-semibold">{t("import.saved.reports_heading")}</h4>
+          <ul className="mt-1 space-y-1">
+            <li>
+              <Link href="/organizer?source=imported" className="inline-flex min-h-11 items-center font-semibold underline">
+                {t("import.saved.link_whatif")}
+              </Link>
+            </li>
+            <li>
+              <Link href="/organizer/barriers?source=imported" className="inline-flex min-h-11 items-center font-semibold underline">
+                {t("import.saved.link_barriers")}
+              </Link>
+            </li>
+          </ul>
+        </div>
+      )}
       {blank.kind === "hidden" ? (
         <p className="text-sm">{renderLine(t, blank.reason)}</p>
       ) : (
@@ -380,17 +505,15 @@ export function ImportResultArea({
                     </>
                   )}
                 </th>
-                <td className={TD_NUM}>
-                  {c.count === null ? <span className="text-gray-700">{renderLine(t, blank.suppressed)}</span> : c.count}
-                </td>
+                <td className={TD_NUM}>{renderLine(t, bandLine(c.count))}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {blank.kind === "table" && <p className="text-sm text-gray-700">{renderLine(t, blank.bands)}</p>}
       <p className="text-sm text-gray-700">{t("import.page.ok.no_breakdown")}</p>
-      <p>{t("import.page.ok.not_available")}</p>
-      {view.smallList !== null && <p>{renderLine(t, view.smallList)}</p>}
+      {smallList !== null && <p>{renderLine(t, smallList)}</p>}
       <div>
         <h4 className="font-semibold">{t("import.page.ok.missing_heading")}</h4>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">

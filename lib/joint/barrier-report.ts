@@ -71,16 +71,18 @@
  * 隐私（按构造保证）：返回值只含数字、布尔值与本文件里的固定英文字符串；不含任何学生 id、姓名、学校、
  * 年龄、年级、地区，也不含从学生记录或引擎自由文本（障碍说明、summary）派生的字符串。
  * 小数字提醒：示例场景只有几名学生，计数为 1 时就对应一名学生。这里可以接受，因为每名学生都是标注过的
- * 虚构示例（is_sample）；换成真实数据前必须先做最小分组人数等保护。界面同时显示「示例数据」的说明。
+ * 虚构示例（is_sample）。界面同时显示「示例数据」的说明。
  * 参与形式的档案列 = （有该档案值的学生数）×（该形式的机会数），「按对计、不按人计」挡不住识别；资格明细又按公民身份、
- * 年龄、身份标签（如低收入、第一代大学生）等敏感维度分组，家庭网络也是敏感信息——这些表在用于任何真实数据之前都必须
- * 先做小数字抑制（最小分组人数），页面上也写明这一点。
+ * 年龄、身份标签（如低收入、第一代大学生）等敏感维度分组，家庭网络也是敏感信息。所以真实数据（主办方导入的名单，
+ * origin = 'imported'）不走 summarizeBarriers（它对导入的场景抛错），而走 ./barrier-report-imported 的
+ * summarizeImportedBarriers：同样的计数，每格按背后的**不同学生**人数做最小组规模保护与互补抑制（tallyBarriers 给出
+ * 每格背后的对，BARRIER_CELL 是格子 id）。示例场景的输出不变。
  *
  * 纯函数：不读时钟、无随机、无 IO、不修改输入；同输入同输出。字符串比较不用 localeCompare。
  * 只给服务器端页面（app/organizer/barriers/page.tsx）与测试用；verify.ts 不得 import 本文件。
  */
 import { analyzeReachability } from '../reachability';
-import { BARRIER_TYPES, SUPPORT_RESOLVES } from '../types';
+import { BARRIER_TYPES, SUPPORT_RESOLVES, scenarioOrigin } from '../types';
 import type {
   BarrierType,
   EvalOptions,
@@ -609,7 +611,50 @@ type DemandTally = { pairs: number; eligible: number };
 const zeroCounts = <K extends string>(keys: readonly K[]): Record<K, number> =>
   Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
 
+/**
+ * 每个格子背后的（学生, 机会）对（C2，供 ./barrier-report-imported 做小组人数保护；不进 BarrierSummary）。
+ * 对的编号 = 学生下标 × 机会数 + 机会下标（都按场景里的顺序），所以格子背后的不同学生 = ⌊编号 / 机会数⌋ 去重。
+ * 格子 id 由 BARRIER_CELL 生成；集合大小一定等于 BarrierSummary 里对应的数字（有测试逐格核对）。
+ * 「不显示的余数」（如交通可靠的对、没有未化解障碍的对）不在这里，由调用方用集合差算。
+ */
+export type BarrierCellPairs = ReadonlyMap<string, ReadonlySet<number>>;
+
+/** BarrierSummary 每个计数格子的 id（与输出的字段一一对应）。 */
+export const BARRIER_CELL = {
+  eligibility: (s: OverallEligibility, col: 'pairs' | 'with_unresolved_barrier' | 'could_become_reachable' | 'not_removable') =>
+    `eligibility.${s}.${col}`,
+  detail: (t: EligibilityDetailKey, col: 'not_eligible_pairs' | 'unknown_pairs') => `eligibility_detail.${t}.${col}`,
+  barrier: (k: BarrierRowKey, col: 'affected_pairs' | 'removable_by_approved_measure' | 'not_removable') => `barrier.${k}.${col}`,
+  reason: (k: BarrierRowKey, r: NotRemovableReason) => `barrier.${k}.reason.${r}`,
+  format: (
+    f: OpportunityFormat,
+    col: 'pairs' | 'transport_limited_or_none' | 'transport_not_recorded' | 'home_internet_not_listed' | 'devices_not_recorded',
+  ) => `participation.${f}.${col}`,
+  team: (st: TeamRequirementStatus, col: 'pairs' | 'eligible_pairs') => `team_requirement.${st}.${col}`,
+  materials: (b: MaterialsBurdenBand, col: 'pairs' | 'eligible_pairs') => `materials.${b}.${col}`,
+  summary: (
+    col: 'reachable_now' | 'reachability_unknown' | 'with_unresolved_barrier' | 'with_barrier_resolved_by_existing_support' | 'could_become_reachable',
+  ) => `summary.${col}`,
+  missing: (c: MissingInfoCategory) => `summary.reachability_unknown_by_category.${c}`,
+} as const;
+
+/**
+ * 只给示例场景用（数字原样、按对计，不做小组人数保护）。主办方导入的名单（scenarioOrigin = 'imported'）
+ * 必须用 ./barrier-report-imported 的 summarizeImportedBarriers；把导入的场景交给这里会抛错，
+ * 免得页面不小心渲染出没有保护的数字。
+ */
 export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDeps = {}): BarrierSummary {
+  if (scenarioOrigin(scenario) === 'imported') {
+    throw new Error('summarizeBarriers is for sample scenarios; use summarizeImportedBarriers for an imported list (minimum group size protection).');
+  }
+  return tallyBarriers(scenario, deps).summary;
+}
+
+/**
+ * summarizeBarriers 的实现，另外返回每个格子背后的对（BarrierCellPairs）。不看 origin（导入的名单也能算），
+ * 所以页面不要直接调用它：示例场景用 summarizeBarriers，导入的名单用 summarizeImportedBarriers。
+ */
+export function tallyBarriers(scenario: Scenario, deps: SummarizeBarriersDeps = {}): { summary: BarrierSummary; cells: BarrierCellPairs } {
   const analyze = deps.analyze ?? analyzeReachability;
   const options: EvalOptions = { today: scenario.evaluation_date };
   const students = scenario.students;
@@ -643,8 +688,23 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
   let withResolved = 0;
   let couldBecome = 0;
 
-  for (const student of students) {
-    for (const opp of opportunities) {
+  // 每个格子背后的对（只记录，不影响下面任何数字）。
+  const cells = new Map<string, Set<number>>();
+  let pairIndex = -1;
+  const mark = (id: string) => {
+    let set = cells.get(id);
+    if (set === undefined) {
+      set = new Set<number>();
+      cells.set(id, set);
+    }
+    set.add(pairIndex);
+  };
+
+  for (let si = 0; si < students.length; si++) {
+    const student = students[si];
+    for (let oi = 0; oi < opportunities.length; oi++) {
+      const opp = opportunities[oi];
+      pairIndex = si * opportunities.length + oi;
       // 该对已有的 approved grant（与 analyzeReachability 的匹配规则相同：只有 === null 表示所有机会）。
       const base = existing.filter(
         (g) => g.status === 'approved' && g.student_id === student.id && (g.opportunity_id === null || g.opportunity_id === opp.id),
@@ -655,6 +715,7 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
         : 'unknown';
       const elig = byEligibility.get(overall)!;
       elig.pairs += 1;
+      mark(BARRIER_CELL.eligibility(overall, 'pairs'));
 
       // 新增四部分（都在下面的 continue 之前，每个对都计入）。
       // 资格明细：not_eligible 数 hard 且 not_satisfied 的类型，unknown 数 hard 且 unknown 的类型；每对每类型一次。
@@ -666,22 +727,36 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
         for (const item of items) {
           if (item.hard && item.status === wanted) types.add(detailKeyOf(String(item.requirement_type)));
         }
-        for (const t of types) detail.get(t)![overall === 'not_eligible' ? 'notEligible' : 'unknown'] += 1;
+        for (const t of types) {
+          detail.get(t)![overall === 'not_eligible' ? 'notEligible' : 'unknown'] += 1;
+          mark(BARRIER_CELL.detail(t, overall === 'not_eligible' ? 'not_eligible_pairs' : 'unknown_pairs'));
+        }
       }
 
       // 参与形式：有线下部分的形式数交通，有线上部分的形式数家庭网络（只读档案，不是障碍）。
       const format = formatOf(opp);
       const ft = formats.get(format)!;
       ft.pairs += 1;
+      mark(BARRIER_CELL.format(format, 'pairs'));
       if (format === 'in_person' || format === 'hybrid') {
         const level = transportLevelOf(student);
-        if (level === null) ft.transportNotRecorded += 1;
-        else if (level === 'limited' || level === 'none') ft.transportLimited += 1;
+        if (level === null) {
+          ft.transportNotRecorded += 1;
+          mark(BARRIER_CELL.format(format, 'transport_not_recorded'));
+        } else if (level === 'limited' || level === 'none') {
+          ft.transportLimited += 1;
+          mark(BARRIER_CELL.format(format, 'transport_limited_or_none'));
+        }
       }
       if (format === 'online' || format === 'hybrid') {
         const devices: unknown = student.devices;
-        if (!Array.isArray(devices)) ft.devicesNotRecorded += 1;
-        else if (!devices.includes('home_internet')) ft.internetNotListed += 1;
+        if (!Array.isArray(devices)) {
+          ft.devicesNotRecorded += 1;
+          mark(BARRIER_CELL.format(format, 'devices_not_recorded'));
+        } else if (!devices.includes('home_internet')) {
+          ft.internetNotListed += 1;
+          mark(BARRIER_CELL.format(format, 'home_internet_not_listed'));
+        }
       }
 
       // 组队要求与材料负担（材料只数机会要求的，来自同一个 r）。
@@ -691,21 +766,39 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
         tally.pairs += 1;
         if (overall === 'eligible') tally.eligible += 1;
       }
+      mark(BARRIER_CELL.team(team, 'pairs'));
+      mark(BARRIER_CELL.materials(band, 'pairs'));
+      if (overall === 'eligible') {
+        mark(BARRIER_CELL.team(team, 'eligible_pairs'));
+        mark(BARRIER_CELL.materials(band, 'eligible_pairs'));
+      }
 
-      if (r.reachable === true) reachableNow += 1;
+      if (r.reachable === true) {
+        reachableNow += 1;
+        mark(BARRIER_CELL.summary('reachable_now'));
+      }
       if (r.reachable === null) {
         reachabilityUnknown += 1;
+        mark(BARRIER_CELL.summary('reachability_unknown'));
         const categories = new Set<MissingInfoCategory>();
         if (overall === 'unknown') categories.add('eligibility_unknown');
         for (const field of r.missing_info) categories.add(missingCategoryOf(String(field)));
-        for (const c of categories) missingByCategory[c] += 1;
+        for (const c of categories) {
+          missingByCategory[c] += 1;
+          mark(BARRIER_CELL.missing(c));
+        }
       }
-      if (r.barriers.some((b) => b.resolved)) withResolved += 1;
+      if (r.barriers.some((b) => b.resolved)) {
+        withResolved += 1;
+        mark(BARRIER_CELL.summary('with_barrier_resolved_by_existing_support'));
+      }
 
       const affected = unresolvedRows(r);
       if (affected.size === 0) continue;
       withUnresolved += 1;
       elig.withUnresolved += 1;
+      mark(BARRIER_CELL.summary('with_unresolved_barrier'));
+      mark(BARRIER_CELL.eligibility(overall, 'with_unresolved_barrier'));
 
       // 整对原因：按对算一次，作用于该对受影响的每一行。
       let pairReason: PairReason | null = null;
@@ -719,7 +812,11 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
           const tally = tallies.get(key)!;
           tally.affected += 1;
           tally.reasons[pairReason] += 1;
+          mark(BARRIER_CELL.barrier(key, 'affected_pairs'));
+          mark(BARRIER_CELL.barrier(key, 'not_removable'));
+          mark(BARRIER_CELL.reason(key, pairReason));
         }
+        mark(BARRIER_CELL.eligibility(overall, 'not_removable'));
         continue;
       }
 
@@ -739,8 +836,10 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
       for (const key of affected) {
         const tally = tallies.get(key)!;
         tally.affected += 1;
+        mark(BARRIER_CELL.barrier(key, 'affected_pairs'));
         if (!leftApproved.has(key)) {
           tally.removable += 1;
+          mark(BARRIER_CELL.barrier(key, 'removable_by_approved_measure'));
           continue;
         }
         let reason: NotRemovableReason;
@@ -749,10 +848,16 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
         else if (interventions.some((iv) => supportRowKey(iv.type) === key)) reason = 'other_opportunity_only';
         else reason = 'no_measure';
         tally.reasons[reason] += 1;
+        mark(BARRIER_CELL.barrier(key, 'not_removable'));
+        mark(BARRIER_CELL.reason(key, reason));
       }
       if (withApproved.reachable === true) {
         couldBecome += 1;
         elig.couldBecome += 1;
+        mark(BARRIER_CELL.summary('could_become_reachable'));
+        mark(BARRIER_CELL.eligibility(overall, 'could_become_reachable'));
+      } else {
+        mark(BARRIER_CELL.eligibility(overall, 'not_removable'));
       }
     }
   }
@@ -805,7 +910,7 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
   };
   const materialRows = MATERIALS_BURDEN_ORDER.map(materialRowOf);
 
-  return {
+  const summary: BarrierSummary = {
     is_sample: true,
     pair_count: students.length * opportunities.length,
     student_count: students.length,
@@ -860,4 +965,5 @@ export function summarizeBarriers(scenario: Scenario, deps: SummarizeBarriersDep
     },
     caveats: [...BARRIER_REPORT_CAVEATS],
   };
+  return { summary, cells };
 }

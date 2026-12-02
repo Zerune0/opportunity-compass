@@ -6,8 +6,9 @@
  * - 列表参数在这里用 ", " 连起来；「"表头" (column B)」这种列表项有自己的键（import.header_ref），
  *   所以需要文字函数 t 的地方（列表项、年级名称）由调用方传入 t。
  * - 机器值（列名、取值、州代码）和用户内容（原始表头、单元格的值，lib 已截断到 30 个字符）原样作为参数，不改动。
- * - 结果区只给汇总：不按取值分组、不列单个学生。唯一的计数（每列留空的学生数）经 lib 的 protectCount：
- *   名单少于 MIN_GROUP_SIZE（10）名学生时整张表不显示；否则这一组或其余的人少于 10 名的格子不显示数字。
+ * - 结果区只给汇总：不按取值分组、不列单个学生。唯一的计数（每列留空的学生数）只给档位（lib/joint/bands 的 bandCount：
+ *   0、fewer than 10、10–19……）；名单少于 10 名学生时整张表不显示。名单的学生数照实（主办方手里有这份文件）。
+ * - bandLine / usdRangeLine：导入名单所有页面上计数与由计数算出的金额的唯一写法（../imported 的两份报告也用它们）。
  */
 import {
   COLUMNS,
@@ -24,7 +25,6 @@ import {
   exampleCsv,
   importRoster,
   makeNotice,
-  protectCount,
   templateCsv,
   type ColumnName,
   type HeaderRef,
@@ -33,6 +33,8 @@ import {
   type ImportResult,
   type RowError,
 } from '@/lib/organizer-import';
+import { BAND_WIDTH, bandCount, type CountBand, type UsdRange } from '@/lib/joint/bands';
+import type { OrganizerImportRecord, OrganizerImportRow } from '@/lib/types';
 import { isImportMessageKey, type ImportMessageKey, type ImportMessageValues } from './messages.en';
 import { formatImportMessage, type ImportText } from './text';
 
@@ -246,37 +248,16 @@ export interface ProblemRow {
   problem: ImportLine;
 }
 
-/**
- * 留空数表的一行（这一列有多少名学生是未知）。count 为 null = 人数太少不显示（protectCount 的 suppressed）。
- * missing = 文件里没有这一列。
- */
+/** 留空数表的一行（这一列有多少名学生是未知，只给档位）。missing = 文件里没有这一列。 */
 export interface BlankCellRow {
   column: ColumnName;
-  count: number | null;
+  count: CountBand;
   missing: boolean;
 }
 
-/**
- * 每列留空数经小组人数保护后的结果（null = 不显示）。
- *
- * 除了每格各自经 protectCount，还要防「两格相减」：校验保证 country 为空的学生 state 也一定为空
- * （state 填了而 country 空是行内错误，整份不导入），所以 state 留空数 − country 留空数
- * 正好是「有国家、没填州」的学生数。这个差（或它的补集）是 1–9 人时，state 那一格也不显示，
- * 否则读者用两个显示出来的数一减就得到一个小组的人数。
- */
-export function protectBlankCounts(blank: Readonly<Record<ColumnName, number>>, total: number): Record<ColumnName, number | null> {
-  const out = {} as Record<ColumnName, number | null>;
-  for (const column of COLUMN_NAMES) {
-    const shown = protectCount(blank[column], total);
-    out[column] = shown.kind === 'exact' ? shown.count : null;
-  }
-  if (protectCount(blank.state - blank.country, total).kind === 'suppressed') out.state = null;
-  return out;
-}
-
-/** 留空数表：名单够大时是表格（不显示的格子用 suppressed 那句）；名单少于 MIN_GROUP_SIZE 名学生时整张表不显示。 */
+/** 留空数表：名单够大时是表格（每格是档位，下面一句说明分档）；名单少于 BAND_WIDTH 名学生时整张表不显示。 */
 export type BlankCellsView =
-  | { kind: 'table'; rows: BlankCellRow[]; suppressed: ImportLine }
+  | { kind: 'table'; rows: BlankCellRow[]; bands: ImportLine }
   | { kind: 'hidden'; reason: ImportLine };
 
 export type ResultView =
@@ -306,29 +287,103 @@ export function presentResult(result: ImportResult, t: ImportText = formatImport
     case 'ok': {
       const { summary } = result;
       const total = summary.student_rows;
-      const small = total < MIN_GROUP_SIZE;
-      const counts = protectBlankCounts(summary.blank_cells, total);
       return {
         kind: 'ok',
         title: presentNotice(makeNotice('import_ok', {})),
         notices: result.notices.map(presentNotice),
-        blankCells: small
-          ? { kind: 'hidden', reason: importLine('import.page.ok.blank_hidden', { min: MIN_GROUP_SIZE }) }
-          : {
-              kind: 'table',
-              rows: COLUMN_NAMES.map((column) => ({
-                column,
-                count: counts[column],
-                missing: summary.missing_columns.includes(column),
-              })),
-              suppressed: importLine('import.page.ok.blank_suppressed', { min: MIN_GROUP_SIZE }),
-            },
-        smallList: small ? importLine('import.page.ok.small_list', { min: MIN_GROUP_SIZE }) : null,
+        blankCells: blankCellsView(summary.blank_cells, total, summary.missing_columns),
+        smallList: smallListLine(total),
       };
     }
     default:
       return unreachable(result);
   }
+}
+
+/** 每列留空数（档位）；名单少于 MIN_GROUP_SIZE 名学生时整张表不显示。missing = 文件里没有的列。 */
+function blankCellsView(blank: Readonly<Record<ColumnName, number>>, total: number, missing: readonly ColumnName[]): BlankCellsView {
+  if (total < MIN_GROUP_SIZE) return { kind: 'hidden', reason: importLine('import.page.ok.blank_hidden', { min: MIN_GROUP_SIZE }) };
+  return {
+    kind: 'table',
+    rows: COLUMN_NAMES.map((column) => ({ column, count: bandCount(blank[column]), missing: missing.includes(column) })),
+    bands: bandsRuleLine(),
+  };
+}
+
+// ───────────────────────────── 分档的写法（导入名单的所有页面共用） ─────────────────────────────
+
+/** 一个档位的文字：0、fewer than 10、10–19。 */
+export function bandLine(b: CountBand): ImportLine {
+  if (b.kind === 'zero') return importLine('import.band.zero');
+  if (b.kind === 'fewer_than') return importLine('import.band.fewer_than', { min: b.limit });
+  return importLine('import.band.range', { low: b.low, high: b.high });
+}
+
+const usdText = (x: number): string => `$${Math.round(x * 100) / 100}`;
+
+/** 由计数算出来的金额：确切（不涉及计数时）或范围（$250–$475）。 */
+export function usdRangeLine(r: UsdRange): ImportLine {
+  return r.kind === 'exact'
+    ? importLine('import.band.usd_exact', { usd: usdText(r.usd) })
+    : importLine('import.band.usd_range', { low: usdText(r.low), high: usdText(r.high) });
+}
+
+/** 「计数按 10 一档显示」的说明（两份报告与导入页）。 */
+export function bandsRuleLine(): ImportLine {
+  return importLine('import.protected.rule', { width: BAND_WIDTH, next: 2 * BAND_WIDTH - 1 });
+}
+
+/** 用文字函数把档位写成字符串（放进别的句子的参数里）；null = 没有评估出来（「—」）。 */
+export function bandText(t: ImportText, b: CountBand | null | undefined): string {
+  if (b == null) return '—';
+  const line = bandLine(b);
+  return t(line.key, line.values);
+}
+
+/** 用文字函数把金额（确切或范围）写成字符串；null = 没有评估出来（「—」）。 */
+export function usdRangeText(t: ImportText, r: UsdRange | null | undefined): string {
+  if (r == null) return '—';
+  const line = usdRangeLine(r);
+  return t(line.key, line.values);
+}
+
+function smallListLine(total: number): ImportLine | null {
+  return total < MIN_GROUP_SIZE ? importLine('import.page.ok.small_list', { min: MIN_GROUP_SIZE }) : null;
+}
+
+// ───────────────────────────── 保存在本机的名单（C2） ─────────────────────────────
+
+/** 每列留空（值为 null = 未知）的学生数，由保存的行算出（保存的名单不记得文件里缺了哪些列）。 */
+export function blankCountsOfRows(rows: readonly OrganizerImportRow[]): Record<ColumnName, number> {
+  const out = {} as Record<ColumnName, number>;
+  for (const c of COLUMNS) out[c.name] = rows.filter((r) => r[c.field] === null).length;
+  return out;
+}
+
+/** 打开导入页时本机已保存的名单：标题、导入日期与学生数、每列留空数（同样经保护）。 */
+export interface SavedListView {
+  title: ImportLine;
+  notices: ImportLine[];
+  blankCells: BlankCellsView;
+  smallList: ImportLine | null;
+}
+
+export function savedListView(record: OrganizerImportRecord): SavedListView {
+  const total = record.rows.length;
+  return {
+    title: importLine('import.saved.heading'),
+    notices: [
+      importLine('import.saved.imported_on', { date: record.imported_on }),
+      presentNotice(makeNotice('student_rows', { count: total })),
+    ],
+    blankCells: blankCellsView(blankCountsOfRows(record.rows), total, []),
+    smallList: smallListLine(total),
+  };
+}
+
+/** 新文件没导入成功时：原来保存的名单没变。 */
+export function savedUnchangedLine(record: OrganizerImportRecord): ImportLine {
+  return importLine('import.saved.unchanged', { date: record.imported_on });
 }
 
 /** 浏览器读不了文件（或检查时出了意外）：同样是整份不导入，不显示任何文件内容。 */

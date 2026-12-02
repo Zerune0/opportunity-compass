@@ -3,13 +3,23 @@ import { expect, test, type Page } from "@playwright/test";
 import { collectConsoleErrors, cspViolations, watchCspViolations } from "./helpers";
 
 /**
- * C1: /organizer/import reads an anonymous student list in the browser only.
- * - a 100-row file imports within 2 seconds, with no request that could carry the file and nothing stored;
+ * C1 / C2: /organizer/import reads an anonymous student list in the browser only, and saves a list that imports without
+ * problems on this device (one localStorage key, oc:v1:organizer_import), so the two organizer reports can use it.
+ * - a 100-row file imports within 2 seconds, with no request that could carry the file; the list is saved under its own
+ *   key and nothing else in storage changes;
+ * - the saved list is still there after a reload, and "Remove this list" deletes the key;
  * - a file with a student_name column is rejected and none of its names appear on the page;
  * - a file with bad cells lists the problems by spreadsheet row number;
  * - the empty template downloads as a CSV with the header row only;
+ * - an 8-student list: every count on the barrier summary for the imported list is "0" or "fewer than 10" (only the size of
+ *   the list is exact), and the tab title does not say Sample;
+ * - a 50-student list with "Your program" and one support measure: What-if step 2 shows a solver status and plan totals
+ *   after a short "Computing…" status, and step 3 computes the baseline comparison only when it is opened;
+ * - 40 students with overlapping gaps (12 lack only a laptop, 3 lack both a laptop and transport, 10 lack only transport):
+ *   every count is shown in bands of 10, so none of 3, 12, 13, 15 or 25 appears on either report or in the money;
+ * - opening ?source=imported directly renders the imported view on the server (no sample report first);
  * - no console errors and no Content Security Policy violations throughout.
- * All files are built here from fixed, made-up values (no randomness).
+ * Each test starts in a fresh browser context. All files are built here from fixed, made-up values (no randomness).
  */
 
 const COLUMNS = [
@@ -51,6 +61,86 @@ function rosterOf100(): string {
   return `${HEADER}\r\n${rows.join("\r\n")}\r\n`;
 }
 
+/** n valid rows (California, grades 9–12), varying hours, budget, transport, devices and status; some cells empty. */
+function rosterOf(n: number): string {
+  const grades = ["9", "10", "11", "12"];
+  const hours = ["2", "5", "8", ""];
+  const budgets = ["0", "20", "50", ""];
+  const transports = ["reliable", "limited", "none", ""];
+  const devices = ["laptop", "smartphone;home_internet", "none", ""];
+  const statuses = ["high_school_student", "high_school_student;low_income", ""];
+  const rows = Array.from({ length: n }, (_, i) =>
+    [grades[i % 4], "13_17", "US", "CA", hours[(i + 1) % 4], budgets[(i + 2) % 4], transports[i % 4], devices[(i + 3) % 4], statuses[i % 3]].join(","),
+  );
+  return `${HEADER}\r\n${rows.join("\r\n")}\r\n`;
+}
+
+/**
+ * 40 valid rows (California, grade 10) with overlapping gaps: 12 lack only a laptop, 3 lack both a laptop and transport,
+ * 10 lack only transport, 15 lack nothing. Device row 15, transport row 13, with a barrier 25: 15 + 13 − 25 = 3.
+ */
+function rosterWithGaps(): string {
+  const row = (laptop: boolean, transport: boolean) =>
+    ["10", "13_17", "US", "CA", "10", "100", transport ? "reliable" : "none", laptop ? "laptop;smartphone;home_internet" : "smartphone;home_internet", "high_school_student"].join(",");
+  const rows = [
+    ...Array.from({ length: 12 }, () => row(false, true)),
+    ...Array.from({ length: 3 }, () => row(false, false)),
+    ...Array.from({ length: 10 }, () => row(true, false)),
+    ...Array.from({ length: 15 }, () => row(true, true)),
+  ];
+  return `${HEADER}\r\n${rows.join("\r\n")}\r\n`;
+}
+
+/** Drops numbers that are not counts: dates, fixed row labels ("1–2 items", "3 or more items"), and band bounds such as 10–19. */
+const withoutFixedNumbers = (text: string): string =>
+  text
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
+    .replace(/1–2 items|3 or more items/g, "")
+    .replace(/\b\d+0–\d+9\b/g, "")
+    .replace(/\$[\d.]+/g, "");
+
+/** Every whole number that appears in a text (so "$80" gives 80, "46" gives 46, "2026-12-01" gives 2026, 12, 1). */
+const numbersIn = (text: string): number[] => (text.match(/\d+/g) ?? []).map(Number);
+
+/** The key lib/store.ts saves the imported list under. */
+const LIST_KEY = "oc:v1:organizer_import";
+
+const storedList = (page: Page) => page.evaluate((key) => window.localStorage.getItem(key), LIST_KEY);
+
+/** Imports a list and follows the "What-if on this list" link to the What-if on the imported list (client-side navigation). */
+async function importAndOpenWhatIf(page: Page, students: number, content: string = rosterOf(students)): Promise<void> {
+  await openImportPage(page);
+  await chooseFile(page, `roster-${students}.csv`, content);
+  const result = resultRegion(page);
+  await expect(result.getByRole("heading", { name: "Your imported list — it stays in this browser and is never uploaded." })).toBeVisible();
+  await result.getByRole("link", { name: "What-if on this list", exact: true }).click();
+  await expect(page).toHaveURL(/\/organizer\?source=imported$/);
+  await expect(page.getByRole("heading", { level: 1, name: "What-if on your imported list" })).toBeVisible();
+  await expect(page.getByText(new RegExp(`Students in the list: ${students}\\.$`))).toBeVisible();
+}
+
+/** Step 1: describes "Your program" (in person, Sacramento, CA, free, 4 hours a week, no paid travel). */
+async function describeProgram(page: Page, devices: "none" | "laptop"): Promise<void> {
+  const program = page.getByRole("group", { name: "Your program", exact: true });
+  await expect(program).toBeVisible();
+  await program.getByLabel("Program name", { exact: true }).fill("Saturday robotics lab");
+  await program.getByRole("radio", { name: "In person", exact: true }).check();
+  await program.getByLabel("Fee per student (US dollars, 0 if free)", { exact: true }).fill("0");
+  await program.getByLabel("Hours per week while it runs", { exact: true }).fill("4");
+  await program
+    .getByRole("group", { name: "Do students have to pay for their own travel?" })
+    .getByRole("radio", { name: "No", exact: true })
+    .check();
+  await program.getByLabel("City", { exact: true }).fill("Sacramento");
+  await program.getByLabel("State or province", { exact: true }).fill("CA");
+  if (devices === "none") {
+    await program.getByRole("radio", { name: "None: students need no device", exact: true }).check();
+  } else {
+    await program.getByRole("radio", { name: "These devices:", exact: true }).check();
+    await program.getByRole("checkbox", { name: "laptop", exact: true }).check();
+  }
+}
+
 async function openImportPage(page: Page): Promise<void> {
   await page.goto("/organizer/import");
   await expect(page.getByRole("heading", { level: 1, name: "Import an anonymous student list" })).toBeVisible();
@@ -77,7 +167,7 @@ async function browserStorage(page: Page) {
   });
 }
 
-test("a 100-row list imports in the browser within 2 seconds, with no request carrying it and nothing stored", async ({ page }) => {
+test("a 100-row list imports in the browser within 2 seconds, with no request carrying it; it is saved under its own key only", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await watchCspViolations(page);
   await openImportPage(page);
@@ -114,11 +204,238 @@ test("a 100-row list imports in the browser within 2 seconds, with no request ca
   expect(suspicious, "requests while importing").toEqual([]);
   expect(requests.filter((r) => r.url.includes(MARKER) || r.url.includes(fileName))).toEqual([]);
 
-  // Nothing from the file in browser storage or cookies.
+  // The list is saved on this device under its own key; nothing else in browser storage changed, and no cookie has it.
   const storageAfter = await browserStorage(page);
-  expect(storageAfter).toEqual(storageBefore);
-  expect(JSON.stringify(storageAfter)).not.toContain(MARKER);
+  expect(storageBefore.local[LIST_KEY]).toBeUndefined();
+  const { [LIST_KEY]: saved, ...otherLocal } = storageAfter.local;
+  expect(otherLocal).toEqual(storageBefore.local);
+  expect(storageAfter.session).toEqual(storageBefore.session);
+  const record = JSON.parse(saved ?? "null") as { imported_on: string; rows: unknown[] } | null;
+  expect(record?.imported_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(record?.rows).toHaveLength(100);
+  expect(Object.keys(record ?? {}).sort()).toEqual(["imported_on", "rows"]);
+  expect(JSON.stringify(otherLocal) + JSON.stringify(storageAfter.session)).not.toContain(MARKER);
   expect(JSON.stringify(await page.context().cookies())).not.toContain(MARKER);
+
+  // The page says where the list is kept, and links to the two reports.
+  await expect(result.getByText(/saved only in this browser on this device/)).toBeVisible();
+  await expect(result.getByRole("link", { name: "What-if on this list", exact: true })).toHaveAttribute("href", "/organizer?source=imported");
+  await expect(result.getByRole("link", { name: "Barrier summary for this list", exact: true })).toHaveAttribute(
+    "href",
+    "/organizer/barriers?source=imported",
+  );
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("the saved list is still there after a reload, and Remove this list deletes it from the browser", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  await openImportPage(page);
+
+  await chooseFile(page, "roster-12.csv", rosterOf(12));
+  const result = resultRegion(page);
+  await expect(result.getByRole("heading", { name: "Your imported list — it stays in this browser and is never uploaded." })).toBeVisible();
+  expect(await storedList(page)).not.toBeNull();
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(result.getByRole("heading", { name: "Your saved list" })).toBeVisible();
+  await expect(result.getByText("Students in the list: 12", { exact: true })).toBeVisible();
+  await expect(result.getByText(/^Imported on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await expect(result.getByRole("table", { name: "Empty cells by column (unknown values)" })).toBeVisible();
+
+  await result.getByRole("button", { name: "Remove this list" }).click();
+  const removed = result.getByRole("heading", { name: "List removed" });
+  await expect(removed).toBeVisible();
+  await expect(removed).toBeFocused();
+  await expect(result.getByText("The list was removed from this browser.", { exact: true })).toBeVisible();
+  expect(await storedList(page)).toBeNull();
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(result.getByText("No list imported yet.", { exact: true })).toBeVisible();
+  expect(await storedList(page)).toBeNull();
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("an 8-student list: every count on the barrier summary for the imported list is 0 or fewer than 10", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  await importAndOpenWhatIf(page, 8);
+
+  // Step 1 settings are kept in memory only; client-side navigation to the barrier summary keeps them.
+  await describeProgram(page, "none");
+  await page.getByLabel("Budget (US dollars)", { exact: true }).fill("0");
+  await page.getByRole("link", { name: "Barrier summary for your imported list", exact: true }).click();
+  await expect(page).toHaveURL(/\/organizer\/barriers\?source=imported$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Barrier summary for your imported list" })).toBeVisible();
+  // The imported list is never called Sample, not even in the tab title.
+  await expect(page).toHaveTitle("Barrier summary · Opportunity Compass");
+
+  // The counts appear after a short "Computing…" status.
+  const counts = page.getByRole("region", { name: "Counts for your imported list" });
+  await expect(counts).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Computing…" })).toHaveCount(0);
+  await expect(
+    counts.getByText('This list has fewer than 10 students, so every count shows 0 or "fewer than 10". Only the size of the list is exact.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(counts.getByText("fewer than 10", { exact: true }).first()).toBeVisible();
+
+  // The size of the list is exact; "Reachable now" is a band like every other count.
+  await expect(counts.getByText(/^Students in the list: 8\. /)).toBeVisible();
+  await expect(counts.getByText(/^Reachable now \(pairs\): (0|fewer than 10)$/)).toBeVisible();
+
+  // Every count cell is "0" or "fewer than 10", including "Reachable now" in the summary table.
+  await expect(counts.getByRole("rowheader", { name: /^Reachable now/ })).toHaveCount(1);
+  const texts = await counts.locator("tbody td").allInnerTexts();
+  expect(texts.length).toBeGreaterThan(30);
+  for (const text of texts) {
+    expect(text.trim(), "table cell is empty").not.toBe("");
+    expect(text.replace(/fewer than 10/g, "").replace(/\b0\b/g, ""), `table cell: ${text}`).not.toMatch(/\d/);
+  }
+  // The banding rule is stated once on the page.
+  await expect(page.getByText(/^Counts of students and of \(student, opportunity\) pairs are shown in bands of 10:/)).toHaveCount(1);
+  // The imported list is never called sample here.
+  expect(await counts.innerText()).not.toMatch(/sample data|sample student|sample scenario/i);
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("a 50-student list with your own program and one support measure: step 2 shows the solver status and plan totals", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  await importAndOpenWhatIf(page, 50);
+
+  await describeProgram(page, "laptop");
+  await page.getByRole("button", { name: "Add a support measure", exact: true }).click();
+  const measure = page.getByRole("group", { name: "Support measure 1", exact: true });
+  await measure.getByLabel("Type of support", { exact: true }).selectOption({ label: "Device loan" });
+  await measure.getByLabel("Device lent", { exact: true }).selectOption("laptop");
+  await measure.getByLabel("How many students it can serve", { exact: true }).fill("10");
+  await measure.getByLabel("Cost per student (US dollars)", { exact: true }).fill("20");
+  await page.getByLabel("Budget (US dollars)", { exact: true }).fill("1000");
+
+  await page.getByRole("button", { name: "See results", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]step=2/);
+  const results = page.getByRole("region", { name: "Step 2 · Results" });
+  // After a short "Computing…" status, the results appear and focus moves to their heading.
+  await expect(results.getByRole("heading", { name: /^Simulated results/ })).toBeFocused();
+  await expect(results.getByRole("status").filter({ hasText: "Computing…" })).toHaveCount(0);
+  await expect(results.getByText(/^Solver status: .+ \((OPTIMAL|SEARCH_LIMIT_REACHED|INFEASIBLE|UNSUPPORTED_INPUT)\)$/)).toBeVisible();
+  for (const label of ["Newly reachable G", "Lost L", "Net change N", "Reachable before (pairs)", "Reachable after the plan (pairs)", "Total cost"]) {
+    await expect(results.getByText(label, { exact: true }).first()).toBeVisible();
+  }
+  await expect(results.getByRole("heading", { name: /^Independent verification: (Passed|Failed)$/ })).toBeVisible();
+  await expect(results.getByText(/^Support measure 1: Device loan: students served (\d+–\d+|fewer than 10|0); subtotal \$/).or(results.getByText("The plan enables no support measures.", { exact: true }))).toBeVisible();
+  const text = await results.innerText();
+  expect(text).toMatch(/Reachable before \(pairs\)\s+\d+/);
+  expect(text).not.toMatch(/sample/i);
+  // No "back to the student side" bridge for an imported list.
+  await expect(page.getByRole("region", { name: "Send approved support to the student side" })).toHaveCount(0);
+  // The tab title does not call the imported list sample.
+  expect(await page.title()).not.toMatch(/sample/i);
+
+  // Step 3: the baseline comparison is computed only now, then shown with the assumptions for an imported list.
+  await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Comparison and assumptions" }).click();
+  await expect(page).toHaveURL(/[?&]step=3/);
+  const step3 = page.getByRole("region", { name: "Step 3 · Comparison and assumptions" });
+  const baselineTable = step3.getByRole("table", { name: "Baseline comparison" });
+  await expect(baselineTable).toBeVisible();
+  // Only the verifier's own numbers: no "Claimed reachable" column, since an approach's claim could reveal a small group.
+  await expect(baselineTable.getByRole("columnheader", { name: "Verified reachable (pairs)", exact: true })).toBeVisible();
+  await expect(baselineTable.getByRole("columnheader", { name: /claimed/i })).toHaveCount(0);
+  await expect(step3.getByText(/It does not show how many pairs each approach claims it can reach/)).toBeVisible();
+  await expect(step3.getByText(/^Students come from the anonymous list you imported\./)).toBeVisible();
+  await expect(step3.getByText("The program you described has no deadline. Students can join at any time.", { exact: true })).toBeVisible();
+  expect(await step3.innerText()).not.toMatch(/sample/i);
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("overlapping gaps on a 40-student list: counts are bands of 10 on both reports, so no small group can be worked out", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  await importAndOpenWhatIf(page, 40, rosterWithGaps());
+
+  await describeProgram(page, "laptop");
+  await page.getByRole("button", { name: "Add a support measure", exact: true }).click();
+  const laptop = page.getByRole("group", { name: "Support measure 1", exact: true });
+  await laptop.getByLabel("Type of support", { exact: true }).selectOption({ label: "Device loan" });
+  await laptop.getByLabel("Device lent", { exact: true }).selectOption("laptop");
+  await laptop.getByLabel("How many students it can serve", { exact: true }).fill("40");
+  await laptop.getByLabel("Cost per student (US dollars)", { exact: true }).fill("20");
+  await page.getByRole("button", { name: "Add a support measure", exact: true }).click();
+  const transport = page.getByRole("group", { name: "Support measure 2", exact: true });
+  await transport.getByLabel("Type of support", { exact: true }).selectOption({ label: "Transport stipend" });
+  await transport.getByLabel("How many students it can serve", { exact: true }).fill("40");
+  await transport.getByLabel("Cost per student (US dollars)", { exact: true }).fill("50");
+  await page.getByLabel("Budget (US dollars)", { exact: true }).fill("5000");
+
+  // Barrier summary: Device 15 → 10–19, Transport 13 → 10–19, with a barrier 25 → 20–29. 15 + 13 − 25 = 3 cannot be worked out.
+  await page.getByRole("link", { name: "Barrier summary for your imported list", exact: true }).click();
+  await expect(page).toHaveURL(/\/organizer\/barriers\?source=imported$/);
+  const counts = page.getByRole("region", { name: "Counts for your imported list" });
+  await expect(counts).toBeVisible();
+  await expect(counts.getByRole("row", { name: /^Device\b/ }).first()).toContainText("10–19");
+  await expect(counts.getByRole("row", { name: /^Transport\b/ }).first()).toContainText("10–19");
+  await expect(counts.getByText("Reachable now (pairs): 10–19", { exact: true })).toBeVisible();
+  await expect(counts.getByText(/^Each change to the step 1 settings is a new query\./)).toBeVisible();
+  const barrierText = withoutFixedNumbers(await counts.innerText());
+  for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(barrierText), `barrier summary has ${n}`).not.toContain(n);
+
+  // What-if step 2: G is a band, N is only a comparison, students served are bands, money is a range.
+  await page.getByRole("link", { name: "Back to the What-if on your imported list", exact: true }).click();
+  await expect(page).toHaveURL(/\/organizer\?source=imported/);
+  await page.getByRole("button", { name: "See results", exact: true }).click();
+  const results = page.getByRole("region", { name: "Step 2 · Results" });
+  await expect(results.getByRole("heading", { name: /^Simulated results/ })).toBeFocused();
+  const text = await results.innerText();
+  expect(text).toMatch(/Newly reachable G\s+20–29/);
+  expect(text).toMatch(/Net change N\s+More gained than lost/);
+  expect(text).toMatch(/Reachable before \(pairs\)\s+10–19/);
+  await expect(results.getByText(/^Support measure 1: Device loan: students served 10–19; subtotal \$200–\$380/)).toBeVisible();
+  for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(withoutFixedNumbers(text)), `step 2 has ${n}`).not.toContain(n);
+
+  // Step 3: the baseline table shows bands and ranges too.
+  await page.getByRole("navigation", { name: "What-if steps" }).getByRole("button", { name: "Comparison and assumptions" }).click();
+  const step3 = page.getByRole("region", { name: "Step 3 · Comparison and assumptions" });
+  const table = step3.getByRole("table", { name: "Baseline comparison" });
+  await expect(table).toBeVisible();
+  const tableText = await table.innerText();
+  for (const n of [3, 12, 13, 15, 25]) expect(numbersIn(withoutFixedNumbers(tableText)), `baselines have ${n}`).not.toContain(n);
+
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("opening the imported What-if directly shows the imported list, not the sample report first", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  const response = await page.goto("/organizer/barriers?source=imported");
+  // Server-rendered as the imported view: the HTML from the server has no sample report, and no "(Sample)" title.
+  const firstHtml = (await response?.text()) ?? "";
+  expect(firstHtml).toContain("Barrier summary for your imported list");
+  expect(firstHtml).not.toContain("Barrier summary (Sample)");
+  expect(firstHtml).not.toContain('id="barriers-');
+  await expect(page).toHaveTitle("Barrier summary · Opportunity Compass");
+  await expect(page.getByRole("heading", { level: 1, name: "Barrier summary for your imported list" })).toBeVisible();
+  await expect(page.getByText("No anonymous student list is saved in this browser yet.", { exact: true })).toBeVisible();
+  const source = page.getByRole("navigation", { name: "Students to use" });
+  await expect(source.getByRole("link", { name: "My imported list" })).toHaveAttribute("aria-current", "page");
+
+  // Switching to the sample scenarios brings back the sample report, server-rendered as before.
+  await source.getByRole("link", { name: "Sample scenarios" }).click();
+  await expect(page).toHaveURL(/\/organizer\/barriers$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Barrier summary (Sample)" })).toBeVisible();
+  await expect(page).toHaveTitle("Barrier summary (Sample) · Opportunity Compass");
 
   expect(await cspViolations(page)).toEqual([]);
   expect(errors, "console errors").toEqual([]);

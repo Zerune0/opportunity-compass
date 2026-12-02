@@ -21,6 +21,7 @@
  */
 import { STATUS_LABELS } from './whatif';
 import type { WhatIfPlanDetail } from './whatif';
+import { scenarioOrigin } from '../types';
 import type { Allocation, Intervention, ResourceGrant, Scenario } from '../types';
 
 // ───────────────────────────── grant id ─────────────────────────────
@@ -64,6 +65,8 @@ export interface BridgeProfileRef {
 }
 
 export type BridgeState =
+  /** 主办方导入的名单（scenarioOrigin = 'imported'）：桥不可用，什么都不写。 */
+  | 'not_available'
   | 'no_profile'
   | 'not_sample'
   | 'not_in_scenario'
@@ -100,6 +103,7 @@ export const BRIDGE_MEMBERSHIP = {
 
 /** 按钮不可用的原因（not_optimal 的原因带状态名，见 decideBridge）。 */
 export const BRIDGE_REASONS = {
+  not_available: 'Not available for an imported list. Nothing is written to any student profile.',
   no_profile: 'No student profile is loaded in this browser. Load a sample profile in Skill Passport first.',
   not_sample:
     'This demo action only works with sample profiles. The profile loaded in this browser is not a sample profile, so nothing is written.',
@@ -148,7 +152,8 @@ function bridgeGrant(
 
 /**
  * 判定能不能写、写什么。检查顺序固定（第一条命中即返回）：
- * 1 没有档案 → 2 不是示例档案 → 3 不在本场景 → 4 没有方案 → 5 不是 OPTIMAL → 6 没有通过独立复核
+ * 0 场景是主办方导入的名单（origin = 'imported'）→ not_available（桥只给示例场景用，导入的名单永远不写任何东西）
+ * → 1 没有档案 → 2 不是示例档案 → 3 不在本场景 → 4 没有方案 → 5 不是 OPTIMAL → 6 没有通过独立复核
  * → 7 只有待审批措施的支持 → 8 没有可写的分配 → 9 ready。
  * 「可写的分配」= plan.allocations 中 student_id 等于该档案在本场景的匿名编号、措施在 plan.interventions 里且不是 pending 的条目
  * （主结果本来就不含 pending 措施，这里再挡一次）。每条可写的分配写一条 grant。
@@ -164,8 +169,11 @@ export function decideBridge(args: {
   /** 载入的档案在本场景里的匿名编号；null = 不是本场景的学生。 */
   scenarioStudentId: string | null;
   provider: string;
+  /** 场景来源（scenarioOrigin(scenario)）；缺省 = 'sample'。'imported' 时一律 not_available。 */
+  origin?: 'sample' | 'imported';
 }): BridgeDecision {
   const { scenarioId, plan, profile, scenarioStudentId, provider } = args;
+  if (args.origin === 'imported') return blocked('not_available', null, BRIDGE_REASONS.not_available);
   if (profile == null) return blocked('no_profile', null, BRIDGE_REASONS.no_profile);
   if (profile.is_sample !== true) return blocked('not_sample', null, BRIDGE_REASONS.not_sample);
   if (typeof scenarioStudentId !== 'string') {
@@ -242,6 +250,7 @@ export function rosterStudentId(roster: Readonly<Record<string, string>>, profil
  * 在场景的 existing_grants 里已有 grant 的学生不进 roster（那些 grant 不在浏览器存储里，学生端的结论会对不上）。
  * roster 用 Object.fromEntries 建（`__proto__` 之类的 id 也只是普通的自有属性）；查找时请用 hasOwnProperty。
  * quest_opportunity_ids = 场景里在 catalogOpportunityIds 中的机会（按场景顺序、去重）。纯函数。
+ * 主办方导入的名单（original 的 origin = 'imported'）：roster 与 quest_opportunity_ids 一律为空（桥只给示例场景用）。
  */
 export function buildClientBridgeInfo(args: {
   original: Scenario;
@@ -252,6 +261,7 @@ export function buildClientBridgeInfo(args: {
   provider: string;
 }): ClientBridgeInfo {
   const { original, anonymized, provider } = args;
+  if (scenarioOrigin(original) === 'imported') return { provider, roster: {}, quest_opportunity_ids: [] };
   const loadable = new Set(args.loadableProfileIds.filter((x) => typeof x === 'string' && x !== ''));
   const entries: [string, string][] = [];
   const seen = new Set<string>();

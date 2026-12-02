@@ -79,7 +79,7 @@ import { checkEligibility } from '../eligibility';
 import { parseISODate } from '../eligibility/dates';
 import { verifyPlan } from './verify';
 import { plural, pluralNoun } from '../format';
-import { SOFT_REQUIREMENT_RELAX_ORDER, STUDENT_STATUSES } from '../types';
+import { SOFT_REQUIREMENT_RELAX_ORDER, STUDENT_STATUSES, scenarioOrigin } from '../types';
 import type {
   Allocation,
   CoveragePair,
@@ -111,6 +111,11 @@ const EPS = 1e-6;
 const RATIO_EPS = 1e-9;
 const TIE_NOTE = 'When capacity is tied, slots go in student id order (simulated). This does not represent who needs help more.';
 const SIM_NOTE = 'Simulated results based on sample data. They do not represent real-world impact. Reachable only means no eligibility conflict and workable real-world conditions; reachable does not mean admitted.';
+/**
+ * 主办方导入的名单（scenarioOrigin = 'imported'）用这一句：不是示例数据，结果照样只是模拟。只换说明文字，求解不读 origin。
+ * 导出只是为了让 ./whatif-imported 把它换成说明代码（导入视图不把英文句子交给页面）。
+ */
+export const SIM_NOTE_IMPORTED = 'Simulated results based on an imported anonymous list. They do not represent real-world impact. Reachable only means no eligibility conflict and workable real-world conditions; reachable does not mean admitted.';
 
 const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const money = (x: number): string => `$${Math.round(x * 100) / 100}`;
@@ -1598,7 +1603,7 @@ export function solveJoint(scenario: Scenario, rawOptions: SolveOptions = {}): J
   const notes = [...main.notes];
   if (pendingIds.length > 0) notes.push(`${plural(pendingIds.length, 'support measure')} ${pluralNoun(pendingIds.length, 'is', 'are')} pending approval and ${pluralNoun(pendingIds.length, 'is', 'are')} not counted in the main result; see conditional for the outcome if approved (not in effect yet).`);
   notes.push(TIE_NOTE);
-  notes.push(SIM_NOTE);
+  notes.push(scenarioOrigin(scenario) === 'imported' ? SIM_NOTE_IMPORTED : SIM_NOTE);
 
   return {
     status: main.status,

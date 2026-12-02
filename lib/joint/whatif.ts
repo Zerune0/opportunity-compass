@@ -30,6 +30,10 @@
  * 7. `runWhatIfWithPlan` = 同一次计算，另外返回主结果的方案明细 `WhatIfPlanDetail`（状态、复核是否通过、
  *    主结果与条件性结果的分配、参与求解的措施），只交给 ./bridge 的 decideBridge（「回到学生端的桥」），
  *    避免再求解一次；它含匿名学生编号与逐人分配，页面不得渲染。`runWhatIf` 只返回其中的 `view`。
+ * 8. 主办方导入的名单（scenarioOrigin = 'imported'，C2）：runWhatIf / runWhatIfWithPlan 对它抛错；页面用
+ *    ./whatif-imported 的 runImportedWhatIf，它调用同一个 computeWhatIf，再把分组格子（公平底线各行、「仍未覆盖」的
+ *    各原因）换成受保护的格子、去掉含小组人数的文字、没有桥。导入的名单在这里不生成「数据来源 / 机会」的英文假设句子
+ *    （导入视图给说明代码）。示例场景的输出与以前逐字节相同。
  *
  * 纯函数：确定性、不读系统时钟、无随机、无 IO、不调 AI；不修改输入。
  * 所有结果都是模拟，不是真实影响；可达 ≠ 录取。
@@ -41,6 +45,7 @@ import { dOptimalityNotProven } from './baseline-d';
 import { fairnessCoverageBounds, solveJoint } from './solve';
 import type { FloorCoverageBound } from './solve';
 import { verifyPlan } from './verify';
+import { scenarioOrigin } from '../types';
 import {
   isPlaceholderOpportunity,
   MIN_NAME_TOKEN_LENGTH,
@@ -63,6 +68,7 @@ import type {
   Intervention,
   JointCost,
   JointOutcome,
+  JointResult,
   JointStatus,
   ResourceGrant,
   Scenario,
@@ -831,6 +837,19 @@ function capacityUsage(
     });
 }
 
+/** 「仍未覆盖」原因的固定顺序。 */
+export const UNCOVERED_REASON_ORDER: readonly WhatIfUncoveredReason['kind'][] = ['revoked', 'eligibility', 'device', 'transport', 'cost', 'time', 'unknown'];
+
+/**
+ * uncoveredSummary 的结果，另外带每个原因背后的（学生, 机会）对（编号 = 学生下标 × 机会数 + 机会下标，按场景顺序），
+ * 只给 ./whatif-imported 做小组人数保护用，不进 WhatIfView。
+ */
+interface UncoveredDetail {
+  view: WhatIfUncovered;
+  pairsByKind: Map<WhatIfUncoveredReason['kind'], Set<number>>;
+  uncoveredPairs: Set<number>;
+}
+
 function uncoveredSummary(
   scenario: Scenario,
   fullScenario: Scenario,
@@ -839,7 +858,7 @@ function uncoveredSummary(
   remainingBudget: number,
   infeasible: boolean,
   frozen: ReadonlySet<string>,
-): WhatIfUncovered {
+): UncoveredDetail {
   const ivById = new Map(scenario.interventions.map((iv) => [iv.id, iv]));
   const r1 = new Set(outcome.R1.map((p) => pairKey(p.student_id, p.opportunity_id)));
   const lost = new Set((outcome.lost_pairs ?? []).map((p) => pairKey(p.student_id, p.opportunity_id)));
@@ -848,21 +867,32 @@ function uncoveredSummary(
   const existing = (scenario.existing_grants ?? []).filter((g) => !revoked.has(g.id));
   const byKind = new Map<WhatIfUncoveredReason['kind'], Set<string>>();
   const pairsByKind = new Map<WhatIfUncoveredReason['kind'], number>();
+  const pairSetsByKind = new Map<WhatIfUncoveredReason['kind'], Set<number>>();
+  const uncoveredPairs = new Set<number>();
   const kindsOf = new Map<string, Set<WhatIfUncoveredReason['kind']>>();
+  let pairIndex = -1;
   const add = (k: WhatIfUncoveredReason['kind'], sid: string) => {
     const set = byKind.get(k) ?? new Set<string>();
     set.add(sid);
     byKind.set(k, set);
     pairsByKind.set(k, (pairsByKind.get(k) ?? 0) + 1);
+    const pset = pairSetsByKind.get(k) ?? new Set<number>();
+    pset.add(pairIndex);
+    pairSetsByKind.set(k, pset);
     const ks = kindsOf.get(sid) ?? new Set<WhatIfUncoveredReason['kind']>();
     ks.add(k);
     kindsOf.set(sid, ks);
   };
   let pairs = 0;
   const students = new Set<string>();
-  for (const s of scenario.students) {
-    for (const o of scenario.opportunities) {
+  const nOpp = scenario.opportunities.length;
+  for (let si = 0; si < scenario.students.length; si++) {
+    const s = scenario.students[si];
+    for (let oi = 0; oi < nOpp; oi++) {
+      const o = scenario.opportunities[oi];
       if (r1.has(pairKey(s.id, o.id))) continue;
+      pairIndex = si * nOpp + oi;
+      uncoveredPairs.add(pairIndex);
       pairs++;
       students.add(s.id);
       if (lost.has(pairKey(s.id, o.id))) {
@@ -910,9 +940,8 @@ function uncoveredSummary(
     return 'other constraints such as mutual exclusion or prerequisites keep the plan from covering them';
   };
 
-  const order: WhatIfUncoveredReason['kind'][] = ['revoked', 'eligibility', 'device', 'transport', 'cost', 'time', 'unknown'];
   const reasons: WhatIfUncoveredReason[] = [];
-  for (const k of order) {
+  for (const k of UNCOVERED_REASON_ORDER) {
     const set = byKind.get(k);
     if (!set || set.size === 0) continue;
     const n = set.size;
@@ -943,12 +972,16 @@ function uncoveredSummary(
       ? 'All (student, opportunity) pairs are reachable after the plan.'
       : `${pairs} (student, opportunity) ${pluralNoun(pairs, 'pair is', 'pairs are')} still not reachable after the plan, involving ${plural(students.size, 'sample student')}; ${some} of them still ${pluralNoun(some, 'has', 'have')} at least one reachable opportunity after the plan, and ${plural(none, 'student')} ${pluralNoun(none, 'has', 'have')} no reachable opportunity after the plan.`;
   return {
-    pairs,
-    students: students.size,
-    students_with_some_reachable: some,
-    students_with_none_reachable: none,
-    summary,
-    reasons,
+    view: {
+      pairs,
+      students: students.size,
+      students_with_some_reachable: some,
+      students_with_none_reachable: none,
+      summary,
+      reasons,
+    },
+    pairsByKind: pairSetsByKind,
+    uncoveredPairs,
   };
 }
 
@@ -1167,10 +1200,15 @@ function copyIntervention(iv: Intervention): Intervention {
   return out;
 }
 
+const SAMPLE_ONLY_ERROR =
+  'runWhatIf / runWhatIfWithPlan are for sample scenarios; use runImportedWhatIf (./whatif-imported) for an imported list (minimum group size protection).';
+
 /**
  * 与 runWhatIf 相同（同一次求解、同一次独立复核），另外返回主结果的方案明细 `plan`，
  * 供「回到学生端的桥」使用，避免为了拿分配再求解一次。`view` 与 runWhatIf 的返回值完全相同。
  * `plan` 含匿名学生编号与逐人分配：页面只能把它交给 ./bridge 的 decideBridge，不得渲染其中任何内容。
+ * **只给示例场景用**：主办方导入的名单（scenarioOrigin = 'imported'）在这里抛错，必须用 ./whatif-imported 的
+ * runImportedWhatIf（分组格子做最小组规模保护，也没有桥）。
  *
  * @param availableFloors 该场景可选的公平底线（如 ./scenarios 的 SCENARIOS[i].suggestedFairnessFloors）；
  *   input.fairnessFloorIds 只能从这里选。缺省 = 没有可选底线。
@@ -1180,12 +1218,50 @@ export function runWhatIfWithPlan(
   input: WhatIfInput,
   availableFloors: readonly FairnessFloor[] = [],
 ): { view: WhatIfView; plan: WhatIfPlanDetail } {
+  if (scenarioOrigin(scenario) === 'imported') throw new Error(SAMPLE_ONLY_ERROR);
+  const { view, plan } = computeWhatIf(scenario, input, availableFloors);
+  return { view, plan };
+}
+
+/** computeWhatIf 额外给出、不进视图的明细（只给 ./whatif-imported 做小组人数保护）。 */
+export interface WhatIfInternals {
+  /** 参与求解的公平底线（已应用比例覆盖）。 */
+  floors: FairnessFloor[];
+  /** 「仍未覆盖」各原因背后的对（编号 = 学生下标 × 机会数 + 机会下标）；没有评估时为 null。 */
+  uncovered: { pairsByKind: Map<WhatIfUncoveredReason['kind'], Set<number>>; uncoveredPairs: Set<number> } | null;
+  /** 求解结果（主方案的 R0 / R1 / 分配，给 ./whatif-imported 做名单级总数的保护）；输入有问题、没有求解时为 null。 */
+  result: JointResult | null;
+}
+
+/** What-if 的输入处理结果与求解选项（whatIfSetup 的返回；内部用）。 */
+export interface WhatIfSetup {
+  enabled: string[];
+  excluded: WhatIfExcluded[];
+  running: WhatIfRunning[];
+  frozen: string[];
+  required: string[];
+  ignored_required: WhatIfView['ignored_required'];
+  mode: 'protect' | 'tradeoff';
+  minGain: number | null;
+  budgetUsd: number | null;
+  lossCap: number | null;
+  floors: FairnessFloor[];
+  /** 输入级问题；非空时不调用求解器（也不做基线对比）。 */
+  input_errors: string[];
+  /** 勾选与预算处理后的场景。 */
+  eff: Scenario;
+  /** 求解与基线对比用的选项（同一份）。 */
+  opts: SolveOptions;
+}
+
+/**
+ * What-if 第 1 步：勾选与前置依赖、必须启用、模式与损失上限、公平底线、预算 → 求解选项。
+ * computeWhatIf 与 ./whatif-imported 的 runImportedBaselines 共用，保证基线对比与 What-if 用同一个场景、同一份选项。
+ */
+export function whatIfSetup(scenario: Scenario, input: WhatIfInput, availableFloors: readonly FairnessFloor[] = []): WhatIfSetup {
   const byId = new Map(scenario.interventions.map((iv) => [iv.id, iv]));
   const title = (id: string) => byId.get(id)?.title ?? id;
-
-  // 1. 勾选与前置依赖
   const { enabled, excluded, running, frozen } = resolvePrerequisites(scenario, input.enabledIds);
-  const frozenSet = new Set(frozen);
   const enabledSet = new Set(enabled);
   const ignored_required: WhatIfView['ignored_required'] = [];
   const required: string[] = [];
@@ -1215,6 +1291,36 @@ export function runWhatIfWithPlan(
   const input_errors = [...(lossCapCheck.error ? [lossCapCheck.error] : []), ...floorSel.errors];
 
   const eff = withBudget(withEnabledInterventions(scenario, enabled), input.budget);
+  const opts: SolveOptions = { mode };
+  if (mode === 'tradeoff' && lossCap !== null) opts.loss_cap = lossCap;
+  if (required.length > 0) opts.required_intervention_ids = required;
+  if (minGain !== null) opts.min_gain = minGain;
+  if (floors.length > 0) opts.fairness_floors = floors;
+  return { enabled, excluded, running, frozen, required, ignored_required, mode, minGain, budgetUsd, lossCap, floors, input_errors, eff, opts };
+}
+
+/**
+ * runWhatIfWithPlan 的实现，不看 origin、不做任何保护，另外返回 internals。
+ * **页面不要直接调用**：示例场景用 runWhatIf / runWhatIfWithPlan，导入的名单用 runImportedWhatIf。
+ * 视图里的假设说明按 origin 选（导入的名单不说「示例」）；其余与示例场景同一套逻辑。
+ * options.baselines === false 时不做基线对比（view.baselines 为 null）：导入的名单把基线对比拆到 runImportedBaselines。
+ * options.solve：代替 solveJoint 的求解函数（只给 ./whatif-imported 用：达到搜索上限时换成复核通过、更好的贪心方案）；
+ * 缺省 = solveJoint（示例场景永远走这条路，输出不变）。
+ */
+export function computeWhatIf(
+  scenario: Scenario,
+  input: WhatIfInput,
+  availableFloors: readonly FairnessFloor[] = [],
+  options: { baselines?: boolean; solve?: (scenario: Scenario, options: SolveOptions) => JointResult } = {},
+): { view: WhatIfView; plan: WhatIfPlanDetail; internals: WhatIfInternals } {
+  const imported = scenarioOrigin(scenario) === 'imported';
+  const byId = new Map(scenario.interventions.map((iv) => [iv.id, iv]));
+  const title = (id: string) => byId.get(id)?.title ?? id;
+
+  // 1. 勾选与前置依赖、输入检查、求解选项（whatIfSetup）
+  const { enabled, excluded, running, frozen, required, ignored_required, mode, minGain, budgetUsd, lossCap, floors, input_errors, eff, opts } =
+    whatIfSetup(scenario, input, availableFloors);
+  const frozenSet = new Set(frozen);
   const enabledPending = eff.interventions.filter((iv) => !isApproved(iv)).map((iv) => `"${iv.title}"`);
   // 机会是占位还是真实目录机会（判定与页面的 Placeholder 标签共用 isPlaceholderOpportunity）：两种说法不能混用——
   // 用真实机会时不得说「全部数据 / 机会都是示例或占位」，也不得暗示真实主办方提供这些支持。全是占位时两句与原来逐字相同。
@@ -1235,13 +1341,13 @@ export function runWhatIfWithPlan(
         ? `${realCount === 1 ? 'The opportunity' : realCount === 2 ? 'Both opportunities' : `All ${realCount} opportunities`} ${realListings}`
         : `${placeholderCount === 1 ? 'One opportunity is a placeholder' : `${placeholderCount} opportunities are placeholders`}; ${realCount === 1 ? 'the other' : `the other ${realCount}`} ${realListings}`;
 
-  // 假设与不确定性（与是否求解无关的部分）
+  // 假设与不确定性（与是否求解无关的部分）。导入的名单：数据来源与机会的说法不放英文句子
+  // （./whatif-imported 给说明代码 assumption_codes），这里只留通用的几条；示例场景的说法不变。
   const assumptions: string[] = [
-    dataAssumption,
-    opportunityAssumption,
+    ...(imported ? [] : [dataAssumption, opportunityAssumption]),
     '"Reachable" only means no eligibility conflict and workable real-world conditions (time / cost / transport / device). Reachable does not mean admitted, and it is not an admission probability.',
     'The model assumes students accept the resources they are given; whether they actually accept or can attend is not modeled.',
-    'All costs, capacities and budgets are sample numbers.',
+    ...(imported ? [] : ['All costs, capacities and budgets are sample numbers.']),
     `Evaluation date is ${scenario.evaluation_date}: eligibility, age and deadlines are all computed for this day.`,
     enabledPending.length > 0
       ? `Support measures pending approval (${enabledPending.join(', ')}) are not counted in the current result; they only appear in the "if approved" conditional result.`
@@ -1257,7 +1363,7 @@ export function runWhatIfWithPlan(
     'Fairness floors use only status labels that students report themselves (such as low-income or first-generation), never school names or personal names. The denominator counts only group members who are officially eligible for at least one opportunity, counted per student (covered = at least one reachable opportunity). A student in several groups counts once in each group.',
     'Baselines A / B / C are deterministic simplifications (ascending id, first come first served). They do not represent any real system or who needs help more. Baseline D (coordinated separate planners) lets a student-side planner and an organizer-side planner exchange complete information over several rounds; it can tie with the joint solver.',
   ];
-  if (floors.length > 0) assumptions.push('The fairness floors set here and their basis are samples (fictional basis), for demo only.');
+  if (floors.length > 0 && !imported) assumptions.push('The fairness floors set here and their basis are samples (fictional basis), for demo only.');
   if (running.length > 0) {
     assumptions.push('Support measures already running (with resources in use) cannot be removed from the plan: unchecking only stops new allocations. Existing resources stay in effect and keep their capacity, and mutual exclusions still apply.');
   }
@@ -1331,16 +1437,12 @@ export function runWhatIfWithPlan(
         conditional_allocations: null,
         interventions: eff.interventions.map(copyIntervention),
       },
+      internals: { floors, uncovered: null, result: null },
     };
   }
 
-  // 2. 求解
-  const opts: SolveOptions = { mode };
-  if (mode === 'tradeoff' && lossCap !== null) opts.loss_cap = lossCap;
-  if (required.length > 0) opts.required_intervention_ids = required;
-  if (minGain !== null) opts.min_gain = minGain;
-  if (floors.length > 0) opts.fairness_floors = floors;
-  const result = solveJoint(eff, opts);
+  // 2. 求解（选项来自 whatIfSetup）
+  const result = (options.solve ?? solveJoint)(eff, opts);
 
   // 3. 独立复核（主结果）
   const vOpts: VerifyOptions = { mode };
@@ -1420,11 +1522,12 @@ export function runWhatIfWithPlan(
     };
   }
 
-  const uncovered = evaluated
+  const uncoveredDetail = evaluated
     ? uncoveredSummary(eff, scenario, result, capacity_usage, cost.remaining_usd ?? 0, result.status === 'INFEASIBLE', frozenSet)
     : null;
+  const uncovered = uncoveredDetail ? uncoveredDetail.view : null;
   const lr = evaluated ? lossAndRevocations(eff, result, mode) : null;
-  const baselines = baselinesView(compareBaselines(eff, opts), scenario);
+  const baselines = options.baselines === false ? null : baselinesView(compareBaselines(eff, opts), scenario);
 
   if (result.status === 'SEARCH_LIMIT_REACHED') {
     assumptions.push('This solve hit the search limit: the result is not guaranteed optimal, and a better plan may exist.');
@@ -1468,10 +1571,16 @@ export function runWhatIfWithPlan(
       conditional_allocations: result.conditional ? copyAllocations(result.conditional.allocations) : null,
       interventions: eff.interventions.map(copyIntervention),
     },
+    internals: {
+      floors,
+      uncovered: uncoveredDetail ? { pairsByKind: uncoveredDetail.pairsByKind, uncoveredPairs: uncoveredDetail.uncoveredPairs } : null,
+      result,
+    },
   };
 }
 
 /**
+ * 只给示例场景用；主办方导入的名单在这里抛错（用 ./whatif-imported 的 runImportedWhatIf）。
  * @param availableFloors 该场景可选的公平底线（如 ./scenarios 的 SCENARIOS[i].suggestedFairnessFloors）；
  *   input.fairnessFloorIds 只能从这里选。缺省 = 没有可选底线。
  */

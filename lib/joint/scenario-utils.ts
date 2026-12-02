@@ -15,13 +15,18 @@
  * 带数据的导出（deviceLoanScenario 等）在 ./scenarios，那个文件会把 JSON 打包进来，客户端不要 import 它。
  * 纯函数：不修改输入，返回新对象；无 IO。
  */
+import { scenarioOrigin } from '../types';
 import type { EvidenceItem, Intervention, Opportunity, ResourceGrant, Scenario, StudentProfile } from '../types';
+import { isOrganizerProgram } from './organizer-program';
 
 /**
  * 占位机会：示例数据（is_sample）或标题含 `Placeholder`。已核实目录里的真实机会两者都不是
  * （场景模板也拒绝这样的机会），所以用真实机会的场景永远不会被标成占位。
+ * 主办方自己描述的项目（./organizer-program 的 isOrganizerProgram，id 以 `org-program-` 开头）永远不算占位，
+ * 哪怕主办方自己写的标题里有 `Placeholder` 这个词（页面另标「你描述的项目，未核实」）。
  */
-export function isPlaceholderOpportunity(o: Pick<Opportunity, 'is_sample' | 'title'>): boolean {
+export function isPlaceholderOpportunity(o: Pick<Opportunity, 'is_sample' | 'title'> & { id?: string }): boolean {
+  if (isOrganizerProgram(o)) return false;
   return o.is_sample === true || (typeof o.title === 'string' && o.title.includes('Placeholder'));
 }
 
@@ -202,7 +207,7 @@ const GENERIC_EVIDENCE_TITLE = 'Sample evidence';
  * 把场景交给浏览器前做的匿名化（纯函数，不修改输入）：
  * - 学生 id 换成 `s1`…`sN`（N ≥ 10 时补零到相同位数，如 `s01`…`s10`，使按编号排序与原数组顺序一致）；
  *   `existing_grants[].student_id` 同步改写（不在场景里的学生 id 换成 `x1`、`x2`…，同一 id 映射一致）。
- * - `display_name` 换成「示例学生 N」；去掉 `school_name`。
+ * - `display_name` 换成「示例学生 N」（主办方导入的名单换成「导入的学生 N」，不标「示例」）；去掉 `school_name`。
  * - 去掉自由文本：`transport.note`、证据的 `url` / `description`；证据 `title` 换成通用占位。
  *   证据的 id / kind / skills / prep_item_ids / status / added_on 保留（id 若含原学生 id 则改写）。
  *   已有 grant 的 `note` 去掉；grant id 若含原学生 id 则改写。
@@ -219,6 +224,7 @@ export function anonymizeScenarioForClient(scenario: Scenario): Scenario {
   });
   const originalIds = [...idMap.keys()].filter((x) => typeof x === 'string' && x.length > 0);
   const containsOriginal = (text: string) => originalIds.some((sid) => text.includes(sid));
+  const namePrefix = scenarioOrigin(scenario) === 'imported' ? 'Imported student' : 'Sample student';
 
   let extCount = 0;
   const mapStudentId = (sid: string): string => {
@@ -235,7 +241,7 @@ export function anonymizeScenarioForClient(scenario: Scenario): Scenario {
     const out: StudentProfile = {
       id: newId,
       is_sample: s.is_sample,
-      display_name: `Sample student ${i + 1}`,
+      display_name: `${namePrefix} ${i + 1}`,
       evidence: (s.evidence ?? []).map((e, k) => anonymizeEvidence(e, containsOriginal(e.id) ? `${newId}-ev${k + 1}` : e.id)),
     };
     const has = (key: keyof StudentProfile) => Object.prototype.hasOwnProperty.call(s, key);
