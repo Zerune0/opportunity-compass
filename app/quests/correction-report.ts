@@ -50,3 +50,12 @@ export function buildCorrectionReport(
     if (url.href.length > CORRECTION_URL_MAX) return null;
     return { title, body, url: url.href };
 }
+
+/** One-line summary shown once the draft is prepared: `Field: Deadline · "first 60 characters…"`. */
+export function correctionSummary(field: string, explanation: string, max = 60): string {
+    const label = Object.hasOwn(correctionFields, field) ? correctionFields[field as CorrectionField] : "Other opportunity information";
+    const note = explanation.replace(/\s+/g, " ").trim();
+    const chars = Array.from(note);
+    const excerpt = chars.length > max ? chars.slice(0, max).join("").trimEnd() + "…" : note;
+    return `Field: ${label} · “${excerpt}”`;
+}
