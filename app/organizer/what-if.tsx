@@ -11,10 +11,13 @@
  * 结果区下方的「回到学生端的桥」（./student-bridge）是明确标注的本地演示操作：拿同一次计算的方案明细
  * （runWhatIfWithPlan 的 plan，不再求解一次），只渲染关于载入档案的一句话，不渲染方案明细里的任何学生信息。
  * 页头另有去导入页（/organizer/import）的链接，文字经 ./import/text 取（只 import 文字表，不带示例数据）。
+ * 第 1 步的场景选择（./scenario-choice）：缺省第一个场景；挂载后（setTimeout）经 ./bridge-store 读一次载入的档案
+ * （只有 id 与 is_sample），是示例档案且在某个场景的桥 roster 里、用户还没自己换过场景时，改为选中包含它的场景，
+ * 并在下拉框下面用 role="status" 说一句（不说档案的姓名）。只有示例场景走这里；导入的名单与正式模式不用本组件。
  */
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -29,7 +32,16 @@ import type { ClientBridgeInfo } from "@/lib/joint/bridge";
 import { plural, pluralNoun } from "@/lib/format";
 import type { FairnessFloor, Intervention, JointStatus, Scenario, SupportType } from "@/lib/types";
 import StudentBridge from "./student-bridge";
+import { readLoadedProfileRef } from "./bridge-store";
 import { useImportText } from "./import/use-import-text";
+import {
+  autoSelectedNote,
+  chooseScenario,
+  initialScenarioChoice,
+  selectedEntry,
+  withLoadedProfile,
+  type ScenarioChoice,
+} from "./scenario-choice";
 import { stepFromSearch, useOrganizerStep, type OrganizerStep } from "./steps";
 
 /** 交给客户端的一个演示场景（已匿名化；底线为示例）。 */
@@ -162,12 +174,18 @@ function StepNav({ step, onGo }: { step: OrganizerStep; onGo: (s: OrganizerStep)
 }
 
 export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) {
-  const [scenarioId, setScenarioId] = useState<string>(entries[0]?.id ?? "");
-  const selectId = useId();
-  const descId = useId();
-  const entry = entries.find((e) => e.id === scenarioId) ?? entries[0];
+  const [choice, setChoice] = useState<ScenarioChoice>(() => initialScenarioChoice(entries));
+  const entry = selectedEntry(entries, choice);
   const [step, goTo] = useOrganizerStep();
   const importT = useImportText();
+  useEffect(() => {
+    // 本浏览器里载入的档案只在挂载后读（首屏与服务器渲染一致）；用户已经自己选过场景时 withLoadedProfile 原样返回。
+    const timer = window.setTimeout(() => {
+      const profile = readLoadedProfileRef();
+      setChoice((prev) => withLoadedProfile(prev, entries, profile));
+    });
+    return () => window.clearTimeout(timer);
+  }, [entries]);
   if (!entry) return <p>No sample scenarios available.</p>;
   return (
     <div className="space-y-6">
@@ -189,27 +207,14 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           </Link>
         </p>
         <StepNav step={step} onGo={goTo} />
-        {step === 1 && <div className="space-y-1">
-          <label htmlFor={selectId} className="block font-medium">
-            Demo scenario (Sample)
-          </label>
-          <select
-            id={selectId}
-            value={entry.id}
-            onChange={(e) => setScenarioId(e.target.value)}
-            aria-describedby={descId}
-            className="w-full max-w-full rounded border border-gray-400 bg-white px-2 py-1.5"
-          >
-            {entries.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.title}
-              </option>
-            ))}
-          </select>
-          <p id={descId} className="text-sm text-gray-700">
-            {entry.description} Switching scenarios resets the settings below to that scenario&apos;s defaults.
-          </p>
-        </div>}
+        {step === 1 && (
+          <ScenarioPicker
+            entries={entries}
+            entry={entry}
+            note={autoSelectedNote(entries, choice)}
+            onChoose={(id) => setChoice(chooseScenario(id))}
+          />
+        )}
       </header>
       {/* key：切换场景时重新挂载，所有控件回到该场景的默认值。 */}
       <ScenarioWhatIf
@@ -221,6 +226,60 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
         step={step}
         onGo={goTo}
       />
+    </div>
+  );
+}
+
+/**
+ * 第 1 步的场景下拉框与说明。note（自动选中时的一句话）放在一直存在的 role="status" 段落里：
+ * 服务器渲染时是空的，读到本机数据后才填进去，读屏软件会读出来；有说明时下拉框的 aria-describedby 也指向它。
+ * 说明是文字，不只靠颜色。
+ */
+export function ScenarioPicker({
+  entries,
+  entry,
+  note,
+  onChoose,
+}: {
+  entries: ClientScenarioEntry[];
+  entry: ClientScenarioEntry;
+  note: string | null;
+  onChoose: (id: string) => void;
+}) {
+  const selectId = useId();
+  const descId = useId();
+  const noteId = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={selectId} className="block font-medium">
+        Demo scenario (Sample)
+      </label>
+      <select
+        id={selectId}
+        value={entry.id}
+        onChange={(e) => onChoose(e.target.value)}
+        aria-describedby={note ? `${descId} ${noteId}` : descId}
+        className="w-full max-w-full rounded border border-gray-400 bg-white px-2 py-1.5"
+      >
+        {entries.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.title}
+          </option>
+        ))}
+      </select>
+      {/* 状态段落与场景说明包在一起：没有说明时它高度为 0，版面与以前完全相同。 */}
+      <div>
+        <p id={descId} className="text-sm text-gray-700">
+          {entry.description} Switching scenarios resets the settings below to that scenario&apos;s defaults.
+        </p>
+        <p
+          id={noteId}
+          role="status"
+          className={note ? "mt-1 rounded border border-blue-700 bg-blue-50 p-2 text-sm font-medium text-blue-950" : undefined}
+        >
+          {note}
+        </p>
+      </div>
     </div>
   );
 }
