@@ -17,7 +17,8 @@ import {
  * - no horizontal page overflow;
  * - no table row where one cell runs to many lines while another cell in the same row is a single line (the "one long
  *   cell leaves a big blank space" problem; long text belongs in a DetailDialog);
- * - no console errors and no Content Security Policy violations.
+ * - no console errors and no Content Security Policy violations;
+ * - at most one "Adventure View" / "Classic View" button (the site navigation's toggle).
  * Failures name the page, student, width and view, plus a text excerpt.
  */
 
@@ -159,6 +160,11 @@ for (const student of SAMPLE_STUDENTS) {
             );
           }
           for (const v of await cspViolations(page)) failures.push(`CSP violation on ${label(route, extra)}: ${v}`);
+          // One Adventure / Classic toggle per page (the site navigation's); the map page once had a second one.
+          for (const name of ["Adventure View", "Classic View"]) {
+            const count = await page.getByRole("button", { name, exact: true }).count();
+            if (count > 1) failures.push(`${count} "${name}" buttons on ${label(route, extra)} (expected at most one)`);
+          }
         };
 
         for (const route of ROUTES) {

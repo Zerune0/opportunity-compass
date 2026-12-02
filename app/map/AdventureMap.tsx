@@ -63,7 +63,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   const [focusedNode, setFocusedNode] = useState(0);
   const [mapZoom, setMapZoom] = useState(1);
   const mapNodeRefs = useRef<(SVGGElement | null)[]>([]);
-  const [view, chooseView] = useViewPreference();
+  const [view] = useViewPreference();
   const classic = view === "classic";
   const [snapshots, setSnapshots] = useState<PlanSnapshot[]>([]);
 
@@ -176,7 +176,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       {plan?.status === "routes" && (
         <section className="rpg-stack rpg-stack--loose" aria-label={t("Preparation routes")}>
           {plan.warnings.map((warning, index) => <p key={index} className="rpg-muted">{translateEngineText(locale, warning)}</p>)}
-          <RpgButton variant="secondary" aria-pressed={classic} onClick={() => chooseView(classic ? "adventure" : "classic")}>{t("Classic View")}</RpgButton>
+          {/* Adventure / Classic is switched only by the site navigation toggle (one toggle per page). */}
           {classic ? (
             <table className="rpg-classic-table">
               <caption>{t("Route comparison")}</caption>
