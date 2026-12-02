@@ -50,7 +50,7 @@ describe("Skill Passport evidence: Adventure inventory and Classic grid offer th
 
   it("shows each item as a slot in a list, with its title, type and status text", () => {
     expect(count(adventure, '<ul class="rpg-inventory">')).toBe(1);
-    const slots = adventure.split('<article class="rpg-card rpg-slot">').slice(1);
+    const slots = adventure.split(/<article\b[^>]*class="rpg-card rpg-slot"[^>]*>/).slice(1);
     expect(slots).toHaveLength(evidence.length);
     slots.forEach((slot, index) => {
       const item = evidence[index];

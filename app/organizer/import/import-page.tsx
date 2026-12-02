@@ -45,7 +45,8 @@ import {
   type ImportLine,
   type RosterDownload,
 } from "./present";
-import { useImportText } from "./text";
+import { useImportText } from "./use-import-text";
+import { useTranslation } from "@/components/rpg/translation";
 
 /** 结果区的状态（这一次打开页面之后选的文件的结果）。 */
 export type ImportOutcome =
@@ -83,9 +84,10 @@ const FILE_BUTTON =
   "file:mr-3 file:cursor-pointer file:rounded-[var(--radius-card)] file:border-2 file:border-solid file:border-[color:var(--color-ink)] file:bg-[color:var(--color-paper-3)] file:px-3 file:py-1 file:font-semibold file:text-[color:var(--color-ink)]";
 
 export default function ImportPage() {
+  const { locale } = useTranslation();
   const t = useImportText();
   return (
-    <div className="space-y-8">
+    <div lang={locale} className="space-y-8">
       <header className="space-y-3">
         <p>
           <Link href="/organizer" className="inline-flex min-h-11 items-center underline">

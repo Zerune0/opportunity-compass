@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { summarizeImportedBarriers, type ProtectedBarrierSummary } from "@/lib/joint/barrier-report-imported";
 import type { Opportunity, OrganizerImportRecord, Scenario } from "@/lib/types";
 import { BlindSpotsLink } from "../blind-spots/entry-link";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import { ImportedBarrierReport } from "./barrier-tables";
 import { listProblemLines, needsReimport } from "./present";
 import { resolveSettings, useImportedSettings } from "./settings";

@@ -16,7 +16,7 @@
 import { useEffect, useState } from "react";
 import { buildBlindSpotReport, type BlindSpotReport } from "@/lib/blind-spots";
 import { renderLine } from "../import/present";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 import { useSavedList, type SavedListState } from "../imported/saved-list";
 import { Computing, ListPanel } from "../imported/ui";
 import { asReportInput, type BlindSpotOpportunity } from "./catalog-input";

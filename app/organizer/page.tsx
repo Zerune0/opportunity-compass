@@ -3,6 +3,7 @@ import { SCENARIOS } from "@/lib/joint/scenarios";
 import { findCatalogOpportunity, isDemoMode, sampleProfiles } from "@/lib/data";
 import type { ClientScenarioEntry } from "./what-if";
 import { toClientScenarioEntry } from "./client-entry";
+import { ImportT } from "./import/import-t";
 import { importText } from "./import/text";
 import ImportedWhatIf from "./imported/what-if-imported";
 import { sourceFromParam, type DataSource } from "./imported/source";
@@ -47,8 +48,8 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
 function productionStart() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">{importText("import.entry.organizer.heading")}</h1>
-      <p>{importText("import.entry.organizer.intro")}</p>
+      <h1 className="text-2xl font-bold"><ImportT id="import.entry.organizer.heading" /></h1>
+      <p><ImportT id="import.entry.organizer.intro" /></p>
       <ImportedWhatIf demo={false} catalog={importedFlowOpportunities()} />
     </div>
   );

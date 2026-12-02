@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
  *   `production-mode`.
  * - Production mode (`npm run e2e:production-mode`): sets E2E_PRODUCTION_MODE=1, which builds with
  *   NEXT_PUBLIC_DEMO_MODE=0 into its own directory (`.next-production-mode`, via NEXT_DIST_DIR) and runs only the
- *   `production-mode` project. NEXT_PUBLIC_* values are baked in at build time, so this needs its own build.
+ *   `production-mode` project (production-mode.spec.ts, plus accessibility.spec.ts, which switches to its production-mode
+ *   page list). NEXT_PUBLIC_* values are baked in at build time, so this needs its own build.
  *
  * Port 3958 only: 3000 and 3947 are used by other local sessions.
  */
@@ -37,7 +38,7 @@ export default defineConfig({
     timezoneId: "America/New_York",
   },
   projects: productionMode
-    ? [{ name: "production-mode", testMatch: /production-mode\.spec\.ts/, use: { ...devices["Desktop Chrome"] } }]
+    ? [{ name: "production-mode", testMatch: /(production-mode|accessibility)\.spec\.ts/, use: { ...devices["Desktop Chrome"] } }]
     : [{ name: "chromium", testIgnore: /production-mode\.spec\.ts/, use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: buildAndStart,

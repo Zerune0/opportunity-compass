@@ -4,7 +4,7 @@
  * 本文件没有状态、不读浏览器，服务器组件与客户端组件都能用。
  */
 import Link from "next/link";
-import { useImportText } from "../import/text";
+import { useImportText } from "../import/use-import-text";
 
 export const BLIND_SPOTS_PATH = "/organizer/blind-spots";
 

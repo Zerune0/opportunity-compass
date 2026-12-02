@@ -21,7 +21,7 @@ type Props = {
 };
 
 export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }: Props) {
-  const { t, label: uiLabel } = useTranslation();
+  const { t, label: uiLabel, locale } = useTranslation();
   const editId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
@@ -50,11 +50,12 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
   </>;
 
   if (view === "adventure") return (
-    <QuestCard className="rpg-slot">
+    <QuestCard lang={locale} className="rpg-slot">
       <h3>{item.title}</h3>
       <p className="rpg-slot__meta">
         <span className="rpg-slot__kind">{uiLabel(kindLabel(item.kind))}</span>
         <StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
+        {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
       </p>
       <StatusHelp />
       {body}
@@ -62,9 +63,10 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
   );
 
   return (
-    <QuestCard>
+    <QuestCard lang={locale}>
       <h3>{item.title}</h3>
-      <p className="rpg-row"><StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag> <span>{uiLabel(kindLabel(item.kind))}</span></p>
+      <p className="rpg-row"><StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
+        {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>} <span>{uiLabel(kindLabel(item.kind))}</span></p>
       <StatusHelp />
       {body}
     </QuestCard>

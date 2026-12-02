@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { catalogOpportunities } from "@/lib/data";
+import { ImportT } from "../import/import-t";
 import { importText } from "../import/text";
 import BlindSpots from "./blind-spots";
 import { slimOpportunity } from "./catalog-input";
@@ -23,10 +24,10 @@ export default function BlindSpotsPage() {
     <div className="space-y-4">
       <p>
         <Link href="/organizer" className="inline-flex min-h-11 items-center underline">
-          {importText("import.entry.back_to_organizer")}
+          <ImportT id="import.entry.back_to_organizer" />
         </Link>
       </p>
-      <h1 className="text-2xl font-bold">{importText("import.blindspots.heading")}</h1>
+      <h1 className="text-2xl font-bold"><ImportT id="import.blindspots.heading" /></h1>
       <BlindSpots catalog={catalogOpportunities({ demo: false }).map(slimOpportunity)} />
     </div>
   );

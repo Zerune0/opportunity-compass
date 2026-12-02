@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useState, type FormEvent } from "react";
 import { getJournalEntry, upsertJournalEntry } from "@/lib/store";
 import type { JournalEntry, OutcomeFeedback } from "@/lib/types";
@@ -22,6 +24,7 @@ function fromSelect(value: FormDataEntryValue | null): boolean | null {
 
 /** Optional, voluntary feedback (JournalEntry.outcome). Saved through upsertJournalEntry; never sent anywhere. */
 export function FeedbackForm({ entry, today, onChange }: { entry: JournalEntry; today: string; onChange: () => void }) {
+  const { t, label, locale } = useTranslation();
   const [message, setMessage] = useState("");
   const outcome = entry.outcome ?? {};
   const formId = `feedback-${entry.id}`;
@@ -43,30 +46,26 @@ export function FeedbackForm({ entry, today, onChange }: { entry: JournalEntry; 
   }
 
   return (
-    <details>
-      <summary>Optional: your own feedback</summary>
+    <details lang={locale}>
+      <summary>{t("Optional: your own feedback")}</summary>
       <form className="rpg-stack rpg-evidence-form" onSubmit={save} aria-describedby={`${formId}-note`}>
-        <p id={`${formId}-note`} className="rpg-muted rpg-small">
-          Voluntary and private to this browser. It is your own note, not a measure of any result.
-          {outcome.recorded_on ? ` Last saved on ${outcome.recorded_on}.` : ""}
+        <p id={`${formId}-note`} className="rpg-muted rpg-small"> {t("Voluntary and private to this browser. It is your own note, not a measure of any result.")} {outcome.recorded_on ? ` ${t("Last saved on {date}.", { date: outcome.recorded_on })}` : ""}
         </p>
         {questions.map((q) => (
           <label key={q.name}>
-            {q.label}
+            {t(q.label)}
             <select name={q.name} defaultValue={toSelect(outcome[q.name])}>
-              <option value="">Not recorded</option>
-              <option value="yes">Yes</option>
-              <option value="no">No</option>
+              <option value="">{t("Not recorded")}</option>
+              <option value="yes">{t("Yes")}</option>
+              <option value="no">{t("No")}</option>
             </select>
           </label>
         ))}
-        <label>
-          What helped or did not help? (optional)
-          <textarea name="helpful_note" rows={2} defaultValue={outcome.helpful_note ?? ""} />
+        <label> {t("What helped or did not help? (optional)")} <textarea name="helpful_note" rows={2} defaultValue={outcome.helpful_note ?? ""} />
         </label>
         <div className="rpg-row">
-          <button type="submit" className="rpg-button rpg-button--secondary">Save feedback</button>
-          <span role="status">{message}</span>
+          <button type="submit" className="rpg-button rpg-button--secondary">{t("Save feedback")}</button>
+          <span role="status">{label(message)}</span>
         </div>
       </form>
     </details>

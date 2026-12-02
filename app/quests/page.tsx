@@ -127,7 +127,7 @@ export default function QuestBoard() {
      official still name their source here. A stale verification still warns. */}
  {verificationAge(o.verified_on, context.today).stale && <VerificationAge opportunity={o} today={context.today} />}
  {sort === "match" && explanations.get(o.id)?.reasons.map(r => <p key={r.kind}>{r.text}</p>)}
- <button type="button" className="rpg-button rpg-button--secondary" disabled={!context.loaded} aria-pressed={saved.includes(o.id)} aria-label={`${saved.includes(o.id) ? "Unsave" : "Save"} ${o.title}`} onClick={() => toggle(o.id)}>{saved.includes(o.id) ? "Saved" : "Save opportunity"}</button>
+ <button type="button" className="rpg-button rpg-button--secondary" disabled={!context.loaded} aria-pressed={saved.includes(o.id)} aria-label={`${saved.includes(o.id) ? "Saved" : "Save opportunity"}: ${o.title}`} onClick={() => toggle(o.id)}>{saved.includes(o.id) ? "Saved" : "Save opportunity"}</button>
  {showsOfficialLink(o) ? <a href={o.official_url}>Official application</a> : <p className="rpg-muted">No official page</p>}
  </li>)}</ul>}<nav className="rpg-row" aria-label="Help and project information"><Link href="/about">About / 关于本站</Link><Link href="/guide">Guide / 使用指南</Link></nav></div>;
 }
