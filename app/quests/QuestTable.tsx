@@ -1,17 +1,17 @@
 "use client";
 import Link from "next/link";
 import type { OverallEligibility, Opportunity } from "../../lib/types";
-import { localRecordTag, sourceLabelFor } from "../../lib/sample-origin";
+import type { MessageKey } from "../../messages/catalog";
 import type { BoardExplanations } from "./board-model";
-import { categories, deadlineText, durationText, feeText, formatAndLocationText, hoursText, showsOfficialLink, verifiedLabel } from "./quest-labels";
-import { sourceLabels } from "./use-quest-context";
+import { categoryText, deadlineText, durationText, feeText, formatAndLocationText, hoursText, localRecordText, showsOfficialLink, sourceText, verifiedLabel, type Translate } from "./quest-labels";
 import { VerificationAge } from "./verification-age-badge";
 import { verificationAge } from "./verification-age";
 import { ClosingSoonTag } from "./closing-soon-tag";
+import { useQuestT } from "./quest-i18n";
 
-const eligibilityLabels: Record<OverallEligibility, string> = { eligible: "Eligible", not_eligible: "Not eligible", unknown: "Unknown" };
-function reachabilityLabel(reachable: boolean | null | undefined): string {
-    return reachable === true ? "Reachable (not a guarantee of admission)" : reachable === false ? "Not reachable right now" : "Unknown";
+const eligibilityKeys: Record<OverallEligibility, MessageKey> = { eligible: "quests.eligibility.eligible", not_eligible: "quests.eligibility.not_eligible", unknown: "quests.unknown" };
+function reachabilityLabel(reachable: boolean | null | undefined, t: Translate): string {
+    return reachable === true ? t("quests.reach.reachable") : reachable === false ? t("quests.reach.notReachable") : t("quests.unknown");
 }
 
 export type QuestTableProps = {
@@ -31,45 +31,54 @@ export type QuestTableProps = {
 /**
  * Classic View of the Quest Board: one row per opportunity. The first column keeps only the title, organizer and
  * sample marker so rows stay scannable; the summary and matching reasons are on the details page and in the cards.
+ * Column names are also the data-label of each cell (shown as the line label when rows stack on narrow screens).
  */
 export function QuestTable({ items, explanations, hasProfile, saved, loaded, today, onToggleSaved }: QuestTableProps) {
+    const { t, dataLang } = useQuestT();
     if (!items.length) return null;
+    const col = {
+        type: t("quests.board.type"), place: t("quests.label.formatLocation"), deadline: t("quests.label.deadline"), fee: t("quests.table.fee"),
+        hours: t("quests.label.weeklyHours"), source: t("quests.label.source"), eligibility: t("quests.table.eligibility"),
+        reachability: t("quests.table.reachability"), saved: t("quests.table.saved"),
+    };
     return <table className="rpg-classic-table">
-        <caption>Opportunities, in the current order</caption>
+        <caption>{t("quests.table.caption")}</caption>
         <thead><tr>
-            <th scope="col" className="rpg-classic-table__first">Opportunity</th><th scope="col">Type</th><th scope="col">Format &amp; location</th><th scope="col">Deadline</th>
-            <th scope="col">Fee</th><th scope="col">Weekly hours</th><th scope="col">Source</th>
-            {hasProfile && <><th scope="col">Eligibility</th><th scope="col">Reachability</th></>}
-            <th scope="col">Saved</th>
+            <th scope="col" className="rpg-classic-table__first">{t("quests.table.opportunity")}</th><th scope="col">{col.type}</th><th scope="col">{col.place}</th><th scope="col">{col.deadline}</th>
+            <th scope="col">{col.fee}</th><th scope="col">{col.hours}</th><th scope="col">{col.source}</th>
+            {hasProfile && <><th scope="col">{col.eligibility}</th><th scope="col">{col.reachability}</th></>}
+            <th scope="col">{col.saved}</th>
         </tr></thead>
         <tbody>{items.map((o, index) => {
             const explanation = explanations.get(o.id);
             const isSaved = saved.includes(o.id);
+            const saveText = isSaved ? t("quests.save.saved") : t("quests.save.save");
+            const localTag = localRecordText(o, t);
             return <tr key={o.id} data-board-index={index}>
                 <th scope="row">
-                    <Link href={`/quests/${encodeURIComponent(o.id)}`}>{o.title}</Link>
-                    <p className="rpg-small rpg-muted">{o.organizer}</p>
-                    {o.source_tier === "user_posted" ? <p className="rpg-tag rpg-tag--warning">{localRecordTag(o)}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">Sample opportunity</p>}
+                    <Link href={`/quests/${encodeURIComponent(o.id)}`} lang={dataLang}>{o.title}</Link>
+                    <p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p>
+                    {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
                 </th>
-                <td data-label="Type">{categories[o.category]}</td>
-                <td data-label="Format & location">{formatAndLocationText(o)}</td>
-                <td data-label="Deadline">{deadlineText(o)} <ClosingSoonTag deadline={o.deadline} today={today} /></td>
-                <td data-label="Fee">{feeText(o)}</td>
-                <td data-label="Weekly hours">{hoursText(o)}; {durationText(o)}</td>
-                <td data-label="Source">
+                <td data-label={col.type}>{categoryText(o.category, t)}</td>
+                <td data-label={col.place}>{formatAndLocationText(o, t)}</td>
+                <td data-label={col.deadline}>{deadlineText(o, t)} <ClosingSoonTag deadline={o.deadline} today={today} /></td>
+                <td data-label={col.fee}>{feeText(o, t)}</td>
+                <td data-label={col.hours}>{hoursText(o, t)}; {durationText(o, t)}</td>
+                <td data-label={col.source}>
                     {/* Only the official link here; who verified it and when are on the details page and the cards.
                         A stale verification still shows its warning, since it changes whether to trust the row. */}
                     {showsOfficialLink(o)
-                        ? <a href={o.official_url} title={`${sourceLabelFor(o, sourceLabels[o.source_tier ?? "official"])}. ${verifiedLabel(o)}: ${o.verified_on}`}>Official application</a>
-                        : <span className="rpg-muted">No official page</span>}
+                        ? <a href={o.official_url} title={`${sourceText(o, t)}. ${verifiedLabel(o, t)}: ${o.verified_on}`}>{t("quests.officialApplication")}</a>
+                        : <span className="rpg-muted">{t("quests.noOfficialPage")}</span>}
                     {verificationAge(o.verified_on, today).stale && <VerificationAge opportunity={o} today={today} />}
                 </td>
                 {hasProfile && <>
-                    <td data-label="Eligibility">{explanation ? eligibilityLabels[explanation.eligibility_overall] ?? "Unknown" : "Unknown"}</td>
-                    <td data-label="Reachability">{reachabilityLabel(explanation?.reachable)}</td>
+                    <td data-label={col.eligibility}>{explanation ? t(eligibilityKeys[explanation.eligibility_overall] ?? "quests.unknown") : t("quests.unknown")}</td>
+                    <td data-label={col.reachability}>{reachabilityLabel(explanation?.reachable, t)}</td>
                 </>}
-                <td data-label="Saved">
-                    <button type="button" className="rpg-button rpg-button--secondary" disabled={!loaded} aria-pressed={isSaved} aria-label={`${isSaved ? "Saved" : "Save"}: ${o.title}`} onClick={() => onToggleSaved(o.id)}>{isSaved ? "Saved" : "Save"}</button>
+                <td data-label={col.saved}>
+                    <button type="button" className="rpg-button rpg-button--secondary" disabled={!loaded} aria-pressed={isSaved} aria-label={`${saveText}: ${o.title}`} onClick={() => onToggleSaved(o.id)}>{saveText}</button>
                 </td>
             </tr>;
         })}</tbody>

@@ -3,6 +3,8 @@
  * "Show N more" button reveals the next ones. How many are shown is kept in the URL (?show=20), next to the filters,
  * so the browser's Back button returns to the same place. Pure functions only; the page wires them up.
  */
+import { englishT, type Translate } from "./quest-labels";
+
 export const PAGE_SIZE = 10;
 export const SHOW_PARAM = "show";
 
@@ -50,12 +52,12 @@ export function nextShowCount(page: BoardPage): number {
 }
 
 /** "Showing 10 of 41 opportunities." / "41 opportunities." / "1 opportunity." */
-export function countLine(page: BoardPage): string {
-    const noun = page.total === 1 ? "opportunity" : "opportunities";
-    return page.shown < page.total ? `Showing ${page.shown} of ${page.total} ${noun}.` : `${page.total} ${noun}.`;
+export function countLine(page: BoardPage, t: Translate = englishT): string {
+    return page.shown < page.total ? t("quests.paging.showing", { shown: page.shown, total: page.total })
+        : t(page.total === 1 ? "quests.paging.total.one" : "quests.paging.total.other", { total: page.total });
 }
 
 /** "Show 10 more (31 left)"; null when everything is already shown. */
-export function moreLabel(page: BoardPage): string | null {
-    return page.next > 0 ? `Show ${page.next} more (${page.left} left)` : null;
+export function moreLabel(page: BoardPage, t: Translate = englishT): string | null {
+    return page.next > 0 ? t("quests.paging.more", { next: page.next, left: page.left }) : null;
 }

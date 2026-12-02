@@ -2,31 +2,32 @@
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { archivedCatalog } from "../catalog-lifecycle";
-import { categories, deadlineText, locationText, showsOfficialLink } from "../quest-labels";
-import { localRecordTag } from "../../../lib/sample-origin";
+import { categoryText, deadlineText, localRecordText, locationText, showsOfficialLink } from "../quest-labels";
 import { useQuestContext } from "../use-quest-context";
+import { useQuestT } from "../quest-i18n";
 
 export default function OpportunityArchive() {
     const context = useQuestContext();
-    if (!context.loaded) return <PixelLoader label="Loading archived opportunities..." />;
+    const { t, locale, dataLang } = useQuestT();
+    if (!context.loaded) return <PixelLoader label={t("quests.archive.loading")} />;
     const archived = archivedCatalog(context.catalog, context.today);
-    return <div className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-        <p><Link href="/quests">Back to Quest Board</Link></p>
-        <h1>Opportunity archive</h1>
-        <p>These recorded application deadlines have passed. This does not mean the project has ended. Saved opportunities and Journal entries are kept; check the official page for future cycles. No next-cycle date is assumed.</p>
-        <p role="status">{archived.length} archived {archived.length === 1 ? "cycle" : "cycles"} as of {context.today} (your local date).</p>
-        {!archived.length && <p>No past recorded deadlines in this catalog. Unknown deadlines stay on Quest Board and need confirmation.</p>}
+    return <div lang={locale} className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        <p><Link href="/quests">{t("quests.backToBoard")}</Link></p>
+        <h1>{t("quests.archive.title")}</h1>
+        <p>{t("quests.archive.intro")}</p>
+        <p role="status">{t(archived.length === 1 ? "quests.archive.count.one" : "quests.archive.count.other", { count: archived.length, date: context.today })}</p>
+        {!archived.length && <p>{t("quests.archive.none")}</p>}
         <ul className="rpg-route-grid" style={{ padding: 0, listStyle: "none", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 19rem), 1fr))" }}>
-            {archived.map(opportunity => <li key={opportunity.id} className="rpg-card rpg-stack" style={{ minWidth: 0 }}>
-                <p className="rpg-row"><span className="rpg-tag rpg-tag--warning">Recorded deadline passed</span><span className="rpg-tag">{categories[opportunity.category]}</span></p>
-                {opportunity.source_tier === "user_posted" ? <p className="rpg-tag rpg-tag--warning">{localRecordTag(opportunity)}</p> : opportunity.is_sample && <p className="rpg-tag rpg-tag--warning">Sample opportunity</p>}
-                <h2><Link href={`/quests/${encodeURIComponent(opportunity.id)}`}>{opportunity.title}</Link></h2>
-                <p>{opportunity.organizer}</p>
-                <dl><dt>Recorded deadline</dt><dd>{deadlineText(opportunity)}</dd><dt>Location</dt><dd>{locationText(opportunity)}</dd></dl>
-                {context.saved.includes(opportunity.id) && <p>Saved in this browser</p>}
-                {showsOfficialLink(opportunity) && <a href={opportunity.official_url}>Check official site for future cycles</a>}
-            </li>)}
+            {archived.map(opportunity => { const localTag = localRecordText(opportunity, t); return <li key={opportunity.id} className="rpg-card rpg-stack" style={{ minWidth: 0 }}>
+                <p className="rpg-row"><span className="rpg-tag rpg-tag--warning">{t("quests.details.deadlinePassed")}</span><span className="rpg-tag">{categoryText(opportunity.category, t)}</span></p>
+                {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : opportunity.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
+                <h2 lang={dataLang}><Link href={`/quests/${encodeURIComponent(opportunity.id)}`}>{opportunity.title}</Link></h2>
+                <p lang={dataLang}>{opportunity.organizer}</p>
+                <dl className="quest-facts"><dt>{t("quests.archive.recordedDeadline")}</dt><dd>{deadlineText(opportunity, t)}</dd><dt>{t("quests.label.location")}</dt><dd>{locationText(opportunity, t)}</dd></dl>
+                {context.saved.includes(opportunity.id) && <p>{t("quests.archive.savedHere")}</p>}
+                {showsOfficialLink(opportunity) && <a href={opportunity.official_url}>{t("quests.details.checkFuture")}</a>}
+            </li>; })}
         </ul>
-        <p><Link href="/journal">Open Journal</Link></p>
+        <p><Link href="/journal">{t("quests.archive.openJournal")}</Link></p>
     </div>;
 }
