@@ -24,6 +24,10 @@ test("Quest Board lists the real opportunities and no sample ones", async ({ pag
   await page.goto("/quests");
   await page.waitForLoadState("networkidle");
   const main = page.getByRole("main");
+  // The board shows ten at a time: reveal every page so the whole list is checked.
+  const more = main.getByRole("button", { name: /^Show \d+ more \(\d+ left\)$/ });
+  while (await more.count()) await more.click();
+  await expect(main.getByRole("status").filter({ hasText: `${real.length} opportunities.` })).toBeVisible();
   for (const o of real.slice(0, 3)) await expect(main.getByText(o.title, { exact: true }).first()).toBeVisible();
   for (const o of samples) await expect(main.getByText(o.title)).toHaveCount(0);
   await expect(main.getByText("Sample opportunity")).toHaveCount(0);
@@ -91,3 +95,14 @@ for (const { path, heading } of [
     for (const t of scenarioTexts) expect(text, t).not.toContain(t);
   });
 }
+
+test("home page has no Connect link but keeps the sample demo entry and steps", async ({ page }) => {
+  await page.goto("/");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(main.getByRole("link", { name: /Connect/ })).toHaveCount(0);
+  await expect(main.locator('a[href^="/connect"]')).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Try a sample demo" })).toHaveAttribute("href", "/passport");
+  await main.getByText("How the sample demo works").click();
+  await expect(main.getByRole("link", { name: "Load a sample profile" })).toBeVisible();
+});
