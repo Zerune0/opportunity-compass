@@ -122,7 +122,7 @@ export default function QuestBoard() {
  <h2><Link href={`/quests/${encodeURIComponent(o.id)}`}>{o.title}</Link></h2><p>{o.organizer}</p><p>{o.summary}</p>
  <dl><dt>Deadline</dt><dd>{deadlineText(o)}</dd><dt>Location</dt><dd>{locationText(o)}</dd>
  <dt>Time</dt><dd>{hoursText(o)}; {durationText(o)}</dd>
- <dt>Program fee</dt><dd>{feeText(o)}</dd>{!showsOfficialLink(o) && <><dt>Source</dt><dd>{sourceLabelFor(o, sourceLabels[o.source_tier ?? "official"])}</dd></>}</dl>
+ <dt>Program or application fee</dt><dd>{feeText(o)}</dd>{!showsOfficialLink(o) && <><dt>Source</dt><dd>{sourceLabelFor(o, sourceLabels[o.source_tier ?? "official"])}</dd></>}</dl>
  {/* Verified catalog entries keep source and verification date on the details page; records that are not
      official still name their source here. A stale verification still warns. */}
  {verificationAge(o.verified_on, context.today).stale && <VerificationAge opportunity={o} today={context.today} />}

@@ -16,7 +16,7 @@ No API keys, external AI calls, catalog writes, or student data are used.
 6. Before committing, run build, test, TypeScript and lint in the complete repository.
 
 Changing a value or source resets that field; changing the URL resets all fields.
-The verification record retains manual/AI origin and field evidence, but this UI only creates manual drafts.
+The verification record retains manual/AI origin and field evidence. The form supports manual entry and offline AI-assisted import; import resets all confirmations and reviewer/date. Human source verification and AI-assisted data entry are recorded separately.
 Unknown nullable facts stay null; unknown participation format stays unknown.
 Required official materials must use Official excerpt: "official wording".
 All model validation delegates to lib/validation.ts, with added confirmation, evidence and duplicate-ID gates.
@@ -29,8 +29,8 @@ Existing catalog IDs are passed in only by the development page.
   Omit an unverified preparation item from a final record, or retain the whole draft pending review;
   official mandatory materials must not be silently omitted to force an export.
 - Structured eligibility/material arrays currently use JSON editors; scalar facts use normal controls.
-- Drafts can be downloaded, but draft re-import is not implemented.
-- The 15-minute end-to-end human timing acceptance has not yet been measured.
+- Offline AI-assisted import is implemented and revokes imported confirmations.
+- Jiale Li reported personally timing the completed Dark Energy Explorers review/export at approximately five minutes. This meets the 15-minute goal on operator-reported evidence; exact start/end timestamps remain unknown.
 - Production access is denied rather than exposing an unfinished admin authorization flow.
 - No catalog expansion is included. A2 requires separate human official-page verification.
 
@@ -49,3 +49,16 @@ Date inputs handle input and change events; the smoke test caught and corrected 
 The synthetic test does not satisfy the human official-page verification or 15-minute human timing acceptance.
 No new dependencies or shared types. Merging and production deployment remain the lead's responsibility.
 
+## Merged local-browser recheck, December 1, 2026
+
+The installed workspace was switched to a fresh verification branch from main
+`f667264`, and the actual local intake page reloaded. The form root has
+`translate="no"`; category/format options have explicit canonical values.
+Importing the previous confirmed record displayed AI-assisted origin, reset
+confirmations to 0/27, cleared reviewer/date, selected research/online correctly
+and kept export disabled. Switching project/unknown and back preserved correct
+values and 0/27 state. The duplicate Dark Energy Explorers ID was blocked in the
+40-record catalog. No human confirmation was checked or export produced; the
+page was reloaded clean. This tests the merged protection and form state; the
+external browser translator was not enabled, so universal translator
+compatibility is not claimed.

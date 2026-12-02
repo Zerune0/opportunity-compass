@@ -16,7 +16,7 @@ export function formatAndLocationText(o: Opportunity): string {
     if (place) return `${formats[o.location.format]}; ${place}`;
     if (o.location.format === "unknown") return "Format unknown — confirm with the organizer";
     if (o.location.format === "online") return "Online";
-    return `${formats[o.location.format]}; location unknown, confirm with the organizer`;
+    return `${formats[o.location.format]}; location unknown`;
 }
 export function hoursText(o: Opportunity): string {
     return o.time_commitment.hours_per_week == null ? "Weekly hours unknown" : `${o.time_commitment.hours_per_week} h/week`;
