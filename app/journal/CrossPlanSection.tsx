@@ -1,5 +1,9 @@
 "use client";
 
+import { translatePlanNote } from "@/messages/engine";
+
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useState } from "react";
 import { fmt } from "@/lib/format";
 import { hasOfficialPage } from "@/lib/official-link";
@@ -18,10 +22,11 @@ type Props = {
 };
 
 function TextList({ id, title, items }: { id: string; title: string; items: string[] }) {
+  const { label: ui } = useTranslation();
   if (items.length === 0) return null;
   return (
     <section className="rpg-card" aria-labelledby={id}>
-      <h3 id={id}>{title}</h3>
+      <h3 id={id}>{ui(title)}</h3>
       <ul className="rpg-list">
         {items.map((text, index) => <li key={`${index}-${text}`}>{text}</li>)}
       </ul>
@@ -30,6 +35,7 @@ function TextList({ id, title, items }: { id: string; title: string; items: stri
 }
 
 export function CrossPlanSection({ profile, entries, materials, findOpportunity, today }: Props) {
+  const { t, locale } = useTranslation();
   // The student's own priority order. Kept only in component state; null = not given.
   const [priorities, setPriorities] = useState<string[] | null>(null);
 
@@ -86,92 +92,82 @@ export function CrossPlanSection({ profile, entries, materials, findOpportunity,
 
   return (
     <section
+      lang={locale}
       className="rpg-stack print:text-black print:[&_*]:text-black print:[&_*]:[text-shadow:none] print:[&_.rpg-card]:bg-[#fff] print:[&_.rpg-card]:border-black"
       aria-labelledby="journal-plan"
     >
-      <h2 id="journal-plan">Plan across my quests</h2>
+      <h2 id="journal-plan">{t("Plan across my quests")}</h2>
       <p className="rpg-small">
-        Calculated in this browser for {today}. Withdrawn quests are left out
-        {withdrawnCount > 0 ? ` (${withdrawnCount} withdrawn)` : ""}. The order follows deadlines and is only a suggestion.
+        {t("Calculated in this browser for {date}. Withdrawn quests are left out ({count} withdrawn). The order follows deadlines and is only a suggestion.", { date: today, count: withdrawnCount })}
       </p>
       {missing.length > 0 && (
         <p className="rpg-small">
-          Not included because they are no longer in the catalog: {missing.map((entry) => entry.opportunity_id).join(", ")}.
+          {t("Not included because they are no longer in the catalog: {titles}.", { titles: missing.map((entry) => entry.opportunity_id).join(", ") })}
         </p>
       )}
 
       <CalendarExport items={calendarItems} today={today} />
 
       {!plan ? (
-        <p className="rpg-muted">No active quests with catalog data to plan.</p>
+        <p className="rpg-muted">{t("No active quests with catalog data to plan.")}</p>
       ) : (
         <>
           <PlanItemsTable items={plan.items} />
           {zeroWithoutPrep && (
-            <p className="rpg-small">
-              0 hours means the catalog lists no preparation steps for this opportunity yet, not that no preparation is needed.
-            </p>
+            <p className="rpg-small"> {t("0 hours means the catalog lists no preparation steps for this opportunity yet, not that no preparation is needed.")} </p>
           )}
 
           <WeeklyLoadTable weeks={plan.weekly_load} titleOf={titleOf} />
 
           <section className="rpg-card" aria-labelledby="journal-reuse">
-            <h3 id="journal-reuse">Material reuse</h3>
+            <h3 id="journal-reuse">{t("Material reuse")}</h3>
             {plan.reuse.length === 0 ? (
-              <p className="rpg-muted">No material type is needed by more than one of these quests.</p>
+              <p className="rpg-muted">{t("No material type is needed by more than one of these quests.")}</p>
             ) : (
               <ul className="rpg-list">
                 {plan.reuse.map((reuse, index) => (
                   <li key={`${reuse.material_kind}-${index}`}>
-                    <p>{reuse.note}</p>
+                    <p>{translatePlanNote(locale, reuse.note)}</p>
                     <p className="rpg-small">
-                      Quests: {reuse.opportunity_ids.map(titleOf).join("; ")} · Hours saved: {fmt(reuse.hours_saved)}
+                      {t("Quests: {titles} · Hours saved: {hours}", { titles: reuse.opportunity_ids.map(titleOf).join("; "), hours: fmt(reuse.hours_saved) })}
                     </p>
                   </li>
                 ))}
               </ul>
             )}
             <p>
-              <strong>Total: {fmt(plan.total_hours)} hours ({fmt(plan.total_hours_without_reuse)} without reuse)</strong>
+              <strong>{t("Total: {hours} hours ({without} without reuse)", { hours: fmt(plan.total_hours), without: fmt(plan.total_hours_without_reuse) })}</strong>
             </p>
           </section>
 
-          <TextList id="journal-conflicts" title="Conflicts" items={plan.conflicts} />
-          <TextList id="journal-warnings" title="Warnings" items={plan.warnings} />
-          <TextList id="journal-missing" title="Missing info" items={plan.missing_info.map((field) => missingInfoLabel(field, opps))} />
+          <TextList id="journal-conflicts" title={t("Conflicts")} items={plan.conflicts} />
+          <TextList id="journal-warnings" title={t("Warnings")} items={plan.warnings} />
+          <TextList id="journal-missing" title={t("Missing info")} items={plan.missing_info.map((field) => missingInfoLabel(field, opps, locale))} />
 
           {order.length > 1 && (
             <section className="rpg-card" aria-labelledby="journal-priority">
-              <h3 id="journal-priority">My priority order (optional)</h3>
-              <p className="rpg-small">
-                Used only to show what the numbers would look like. The app does not tell you to drop anything.
-              </p>
+              <h3 id="journal-priority">{t("My priority order (optional)")}</h3>
+              <p className="rpg-small"> {t("Used only to show what the numbers would look like. The app does not tell you to drop anything.")} </p>
               <ol className="rpg-list">
                 {order.map((id, index) => (
                   <li key={id} className="rpg-row">
                     <span>{index + 1}. {titleOf(id)}</span>
                     <button type="button" className="rpg-button rpg-button--secondary print:hidden" disabled={index === 0}
-                      onClick={() => move(index, -1)} aria-label={`Move ${titleOf(id)} up`}>
-                      Up
-                    </button>
+                      onClick={() => move(index, -1)} aria-label={t("Move {title} up", { title: titleOf(id) })}> {t("Up")} </button>
                     <button type="button" className="rpg-button rpg-button--secondary print:hidden" disabled={index === order.length - 1}
-                      onClick={() => move(index, 1)} aria-label={`Move ${titleOf(id)} down`}>
-                      Down
-                    </button>
+                      onClick={() => move(index, 1)} aria-label={t("Move {title} down", { title: titleOf(id) })}> {t("Down")} </button>
                   </li>
                 ))}
               </ol>
               <p className="rpg-small">
                 {priorities === null
-                  ? "No priority order given yet."
+                  ? t("No priority order given yet.")
                   : plan.conflicts.length > 0
-                    ? "Your priority order is included in the conflict notes above."
-                    : "No week is over your available hours, so your priority order changes nothing right now."}
+                    ? t("Your priority order is included in the conflict notes above.")
+                    : t("No week is over your available hours, so your priority order changes nothing right now.")}
               </p>
               {priorities !== null && (
-                <button type="button" className="rpg-button rpg-button--secondary print:hidden" onClick={() => setPriorities(null)}>
-                  Clear my priority order
-                </button>
+                <button type="button" className="rpg-button rpg-button--secondary print:hidden" onClick={() => setPriorities(null)}> {t("Clear my priority order")} </button>
               )}
             </section>
           )}

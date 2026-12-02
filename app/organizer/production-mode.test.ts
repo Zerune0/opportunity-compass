@@ -42,7 +42,7 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
   it('/organizer：只有说明、去导入页的链接和「报告还不可用」；没有 What-if、没有任何示例场景', async () => {
     const { organizer } = await loadPages('0');
     const { html, metadata } = organizer;
-    expect(html).toContain(`>${formatImportMessage('import.entry.organizer.heading')}</h1>`);
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.entry.organizer.heading'));
     expect(html).toContain('href="/organizer/import"');
     expect(html).toContain(escapeHtml(formatImportMessage('import.entry.organizer.not_available')));
     expect(html).not.toContain('Organizer What-if');
@@ -56,7 +56,7 @@ describe('正式模式（NEXT_PUBLIC_DEMO_MODE=0）', () => {
   it('/organizer/barriers：只有一句「还不可用」和去导入页的链接；没有任何场景、表格或示例说明', async () => {
     const { barriers } = await loadPages('false');
     const { html, metadata } = barriers;
-    expect(html).toContain(`>${formatImportMessage('import.entry.barriers.heading')}</h1>`);
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe(formatImportMessage('import.entry.barriers.heading'));
     expect(html).toContain(escapeHtml(formatImportMessage('import.entry.barriers.not_available')));
     expect(html).toContain('href="/organizer/import"');
     expect(html).not.toContain('<table');

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import { useState, type FormEvent } from "react";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { getJournalEntry, removeMaterial, setMaterialStatus, upsertJournalEntry, upsertMaterial } from "@/lib/store";
@@ -23,7 +25,9 @@ type Props = {
 };
 
 export function MaterialsSection({ profileId, materials, entries, findOpportunity, onChange }: Props) {
+  const { t, label, locale } = useTranslation();
   const [message, setMessage] = useState("");
+  const [addedTitle, setAddedTitle] = useState<string | null>(null);
   const [reusable, setReusable] = useState(true);
   const titleOf = (id: string) => findOpportunity(id)?.title ?? id;
 
@@ -33,13 +37,14 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
   }
 
   function remove(material: Material) {
-    if (!window.confirm(`Delete the material "${material.title}"? It will also be removed from every Journal entry that uses it.`)) return;
+    if (!window.confirm(t('Delete the material "{title}"? It will also be removed from every Journal entry that uses it.', { title: material.title }))) return;
     removeMaterial(material.id);
     onChange();
   }
 
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setAddedTitle(null);
     const form = event.currentTarget;
     const data = new FormData(form);
     const title = String(data.get("title") ?? "").trim();
@@ -79,71 +84,62 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
     }
     form.reset();
     setReusable(true);
-    setMessage(`Added "${title}".`);
+    setMessage("");
+    setAddedTitle(title);
     onChange();
   }
 
   return (
-    <section className="rpg-stack" aria-labelledby="journal-materials">
-      <h2 id="journal-materials">My materials</h2>
-      <p>Mark a material Ready and the plan below stops counting hours for the matching preparation step. Your own hour estimate is a note for you; the plan uses the catalog&apos;s hours.</p>
+    <section lang={locale} className="rpg-stack" aria-labelledby="journal-materials">
+      <h2 id="journal-materials">{t("My materials")}</h2>
+      <p>{t("Mark a material Ready and the plan below stops counting hours for the matching preparation step. Your own hour estimate is a note for you; the plan uses the catalog's hours.")}</p>
 
       {materials.length === 0 ? (
-        <p className="rpg-muted">No materials yet.</p>
+        <p className="rpg-muted">{t("No materials yet.")}</p>
       ) : (
-        <ul className="rpg-route-grid" aria-label="Saved materials">
+        <ul className="rpg-route-grid" aria-label={t("Saved materials")}>
           {materials.map((material) => (
             <li key={material.id} className="rpg-card">
               <h3>{material.title}</h3>
               <p className="rpg-row">
-                <StatusTag>{materialKindLabels[material.kind]}</StatusTag>
+                <StatusTag>{label(materialKindLabels[material.kind])}</StatusTag>
                 <StatusTag tone={material.reusable ? "success" : "neutral"}>
-                  {material.reusable ? "Reusable across opportunities" : "For one opportunity"}
+                  {t(material.reusable ? "Reusable across opportunities" : "For one opportunity")}
                 </StatusTag>
               </p>
-              {!material.reusable && material.opportunity_id && <p>For: {titleOf(material.opportunity_id)}</p>}
-              <p>Estimated hours: {material.estimated_hours ?? "Unknown"}</p>
-              <label className="rpg-field">
-                Status
-                <select
+              {!material.reusable && material.opportunity_id && <p>{t("For:")} {titleOf(material.opportunity_id)}</p>}
+              <p>{t("Estimated hours:")} {material.estimated_hours ?? t("Unknown")}</p>
+              <label className="rpg-field"> {t("Status")} <select
                   value={material.status}
                   onChange={(event) => changeStatus(material, event.target.value as MaterialStatus)}
                 >
                   {MATERIAL_STATUSES.map((status) => (
-                    <option key={status} value={status}>{materialStatusLabels[status]}</option>
+                    <option key={status} value={status}>{label(materialStatusLabels[status])}</option>
                   ))}
                 </select>
               </label>
-              <button type="button" className="rpg-button rpg-button--secondary" onClick={() => remove(material)}>
-                Delete material
-              </button>
+              <button type="button" className="rpg-button rpg-button--secondary" onClick={() => remove(material)}> {t("Delete material")} </button>
             </li>
           ))}
         </ul>
       )}
 
       <QuestCard aria-labelledby="journal-add-material">
-        <h3 id="journal-add-material">Add a material</h3>
+        <h3 id="journal-add-material">{t("Add a material")}</h3>
         <form className="rpg-stack rpg-evidence-form" onSubmit={add}>
-          <label>Title <input name="title" required /></label>
-          <label>
-            Type
-            <select name="kind" defaultValue="resume">
-              {MATERIAL_KINDS.map((kind) => <option key={kind} value={kind}>{materialKindLabels[kind]}</option>)}
+          <label>{t("Title")} <input name="title" required /></label>
+          <label> {t("Type")} <select name="kind" defaultValue="resume">
+              {MATERIAL_KINDS.map((kind) => <option key={kind} value={kind}>{label(materialKindLabels[kind])}</option>)}
             </select>
           </label>
           <label className="rpg-check">
-            <input type="checkbox" checked={reusable} onChange={(event) => setReusable(event.target.checked)} />
-            Reusable across opportunities
-          </label>
+            <input type="checkbox" checked={reusable} onChange={(event) => setReusable(event.target.checked)} /> {t("Reusable across opportunities")} </label>
           {!reusable && (
             entries.length === 0 ? (
-              <p className="rpg-muted">Add a quest to your Journal first, or mark the material as reusable.</p>
+              <p className="rpg-muted">{t("Add a quest to your Journal first, or mark the material as reusable.")}</p>
             ) : (
-              <label>
-                For which quest
-                <select name="opportunity_id" required defaultValue="">
-                  <option value="" disabled>Choose a quest</option>
+              <label> {t("For which quest")} <select name="opportunity_id" required defaultValue="">
+                  <option value="" disabled>{t("Choose a quest")}</option>
                   {entries.map((entry) => (
                     <option key={entry.id} value={entry.opportunity_id}>{titleOf(entry.opportunity_id)}</option>
                   ))}
@@ -151,13 +147,11 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
               </label>
             )
           )}
-          <label>
-            Estimated hours (optional)
-            <input name="estimated_hours" type="number" min="0" step="0.5" inputMode="decimal" />
+          <label> {t("Estimated hours (optional)")} <input name="estimated_hours" type="number" min="0" step="0.5" inputMode="decimal" />
           </label>
           <div className="rpg-row">
-            <button type="submit" className="rpg-button rpg-button--primary">Add material</button>
-            <span role="status">{message}</span>
+            <button type="submit" className="rpg-button rpg-button--primary">{t("Add material")}</button>
+            <span role="status">{addedTitle !== null ? t('Added "{title}".', { title: addedTitle }) : label(message)}</span>
           </div>
         </form>
       </QuestCard>

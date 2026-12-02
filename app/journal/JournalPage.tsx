@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/rpg/translation";
+
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { useCallback, useEffect, useState } from "react";
@@ -41,6 +43,7 @@ function readContext(): JournalContext {
 }
 
 export function JournalPage() {
+  const { t, locale } = useTranslation();
   // Read before the Journal effect below, so the view is known by the time the entries appear.
   const [view, , viewReady] = useViewPreference();
   const [context, setContext] = useState<JournalContext>();
@@ -66,50 +69,42 @@ export function JournalPage() {
   const profile = context?.profile;
 
   return (
-    <div className="journal-page rpg-stack rpg-stack--loose print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">
+    <div lang={locale} className="journal-page rpg-stack rpg-stack--loose print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">
       <header className="rpg-head crt print:bg-[#fff] print:text-black print:[&_*]:text-black print:[&_*]:[text-shadow:none] print:after:hidden">
-        <h1>Quest Journal</h1>
-        <p>Everything here is recorded by you and stays in this browser. Nothing is sent to any organizer.</p>
+        <h1>{t("Quest Journal")}</h1>
+        <p>{t("Everything here is recorded by you and stays in this browser. Nothing is sent to any organizer.")}</p>
         {profile?.is_sample && (
           <p className="rpg-row">
-            <StatusTag tone="warning">Sample</StatusTag>
-            <span>{profile.display_name} is a sample student profile.</span>
+            <StatusTag tone="warning">{t("Sample")}</StatusTag>
+            <span>{t("{name} is a sample student profile.", { name: profile.display_name })}</span>
           </p>
         )}
       </header>
 
-      {context === undefined && <PixelLoader label="Loading your Journal…" />}
+      {context === undefined && <PixelLoader label={t("Loading your Journal…")} />}
 
       {context && !profile && (
         <section className="rpg-card" aria-labelledby="journal-no-profile">
-          <h2 id="journal-no-profile">No profile yet</h2>
-          <p>
-            The Journal belongs to a student profile. Create one or load a sample in your{" "}
-            <Link href="/passport">Skill Passport</Link> first.
-          </p>
+          <h2 id="journal-no-profile">{t("No profile yet")}</h2>
+          <p>{t("Create or load a student profile in Skill Passport before using the Journal.")} <Link href="/passport">{t("Skill Passport")}</Link></p>
         </section>
       )}
 
       {context && profile && (
         <>
           <RecordSummary entries={context.entries} profileId={profile.id} isSample={profile.is_sample} findOpportunity={findOpportunity} />
-          <nav className="rpg-row journal-jumps print:hidden" aria-label="Journal sections">
-            <a href="#journal-record-summary">Your record so far</a>
-            <a href="#journal-quests">My quests</a>
-            <a href="#journal-materials">My materials</a>
-            {context.entries.length > 0 && <a href="#journal-plan">Plan across my quests</a>}
+          <nav className="rpg-row journal-jumps print:hidden" aria-label={t("Journal sections")}>
+            <a href="#journal-record-summary">{t("Your record so far")}</a>
+            <a href="#journal-quests">{t("My quests")}</a>
+            <a href="#journal-materials">{t("My materials")}</a>
+            {context.entries.length > 0 && <a href="#journal-plan">{t("Plan across my quests")}</a>}
           </nav>
           <section className="rpg-stack print:hidden" aria-labelledby="journal-quests">
-            <h2 id="journal-quests">My quests</h2>
+            <h2 id="journal-quests">{t("My quests")}</h2>
             {context.entries.length === 0 ? (
               <div className="rpg-card">
-                <p>
-                  Your Journal is empty. Pick an opportunity on the <Link href="/quests">Quest Board</Link> and use
-                  {" "}&quot;Add to my Quest Journal&quot; on its details page.
-                </p>
-                <p className="rpg-small rpg-muted">
-                  The Adventure / Classic view changes how this list looks once it has a quest.
-                </p>
+                <p>{t("Your Journal is empty. Choose an opportunity on the Quest Board, then select “Add to my Quest Journal” on its details page.")} <Link href="/quests">{t("Quest Board")}</Link></p>
+                <p className="rpg-small rpg-muted"> {t("The Adventure / Classic view changes how this list looks once it has a quest.")} </p>
               </div>
             ) : (
               <QuestList

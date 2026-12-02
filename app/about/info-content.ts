@@ -4,7 +4,7 @@ export type InfoCopy = {
     sections: { title: string; paragraphs: string[]; href?: string; link?: string; id?: string }[];
 };
 
-export const aboutCopy: Record<"en" | "zh", InfoCopy> = {
+export const aboutCopy: Record<"en" | "zh" | "es", InfoCopy> = {
     en: {
         title: "About Opportunity Compass",
         intro: "A student-built project to help you find opportunities, understand what is known and unknown, and plan preparation around your available time and resources.",
@@ -29,9 +29,20 @@ export const aboutCopy: Record<"en" | "zh", InfoCopy> = {
             { title: "面向学生及支持他们的人", paragraphs: ["学生可以独立探索；学校、社团和公益组织也可以通过简短演示，帮助学生找出信息缺口及下一步准备行动。本站不代表所列主办方，也不表示与其存在官方合作或背书。"], href: "/guide#organizations", link: "学校、社团与公益组织介绍" },
         ],
     },
+    es: {
+        title: "Acerca de Opportunity Compass",
+        intro: "Encuentra oportunidades, distingue lo que se sabe de lo que falta por confirmar y planifica pasos de preparación que puedas asumir.",
+        sections: [
+            { title: "De una oportunidad al siguiente paso", paragraphs: ["Quest Board reúne información sobre oportunidades. Skill Passport guarda el perfil y las pruebas que decides aportar. Map explora rutas de preparación, y Journal te ayuda a seguir tareas, materiales y el progreso de tus solicitudes."], href: "/guide", link: "Leer la guía para empezar" },
+            { title: "Primero las fuentes, luego las conclusiones", paragraphs: ["Los enlaces oficiales y las fechas de verificación registradas te ayudan a revisar cada oportunidad. La información que falta se mantiene como desconocida. La cuota de un programa no equivale a los gastos de viaje o alojamiento; una estimación de preparación no equivale a las horas semanales de participación.", "Distinguimos los materiales exigidos por la organización de las sugerencias opcionales del equipo. El texto oficial sirve para comprobar la información; no garantiza que la convocatoria siga abierta."] },
+            { title: "La viabilidad tiene límites", paragraphs: ["Las comprobaciones y rutas usan las reglas registradas, tus datos y tus recursos. Una ayuda pendiente no cuenta como financiación aprobada. Los datos desconocidos pueden impedir una conclusión segura.", "Una ruta o comprobación de requisitos no garantiza elegibilidad, selección, financiación ni admisión. Opportunity Compass no clasifica a los estudiantes ni sustituye la decisión oficial de la organización."] },
+            { title: "Registros reales y demostraciones", paragraphs: ["Los perfiles, oportunidades y ejemplos locales de publicación están identificados como muestras. Una ruta de ejemplo muestra cómo funciona la herramienta; no demuestra que exista una oportunidad real disponible ni que una persona real haya logrado ese resultado.", "No afirmamos que se hayan demostrado mejoras en admisiones o participación. Consulta la fuente oficial antes de dedicar tiempo, dinero o datos personales."] },
+            { title: "Para estudiantes y quienes les apoyan", paragraphs: ["Los estudiantes pueden explorar por su cuenta. Escuelas, clubes y organizaciones sin fines de lucro pueden usar una breve guía para ayudarles a detectar información que falta y elegir un siguiente paso. Este sitio no es socio oficial ni cuenta con el respaldo de las organizaciones mencionadas."], href: "/guide#organizations", link: "Introducción para escuelas, clubes y organizaciones sin fines de lucro" },
+        ],
+    },
 };
 
-export const guideCopy: Record<"en" | "zh", InfoCopy> = {
+export const guideCopy: Record<"en" | "zh" | "es", InfoCopy> = {
     en: {
         title: "Getting started",
         intro: "Start with one opportunity and one next step. You do not need to complete every page at once.",
@@ -54,6 +65,18 @@ export const guideCopy: Record<"en" | "zh", InfoCopy> = {
             { title: "4. 在 Journal 跟踪下一步", paragraphs: ["创建或载入档案后，将合适的机会加入 Journal，跟踪准备任务、材料与申请状态。是否复用材料由你决定，每次都应检查材料是否符合相应主办方的说明。", "旧申请周期归档后，Journal 历史仍会保留。勾选任务完成或记录结果，不代表已获得外部核实，也不等于正式提交申请。"], href: "/journal", link: "打开 Journal" },
             { title: "5. 知道自己的数据存在哪里", paragraphs: ["核心浏览和规划功能无需账号即可使用。清除网站数据或更换浏览器可能丢失本地记录。请通过 Your data 导出重要内容，并把文件保存在自己掌握的位置。", "云端账号及同步取决于服务配置和账号、条款相关控制。请在账号页查看开放情况；创建本地档案不会自动创建云端账号。"], href: "/data", link: "打开 Your data" },
             { title: "学校、社团与公益组织介绍", id: "organizations", paragraphs: ["可用介绍文案：Opportunity Compass 帮助学生发现机会、复查官方要求，并结合可用时间与资源安排准备行动。它区分未知信息、团队建议和示例演示，不保证录取、资助或获得名额。", "短时演示可以从一份明确标记的示例档案开始，对照官网查看一条机会的详情，再确定一个准备行动。进入个人档案前，邀请学生自行核实来源；不要在共享演示中收集或公开学生的私人记录。", "上述内容是建议的使用流程，不代表已经测得的教育成效、机构合作或主办方背书。"] },
+        ],
+    },
+    es: {
+        title: "Guía para empezar",
+        intro: "Empieza con una oportunidad y un siguiente paso. No tienes que completar todas las páginas de una vez.",
+        sections: [
+            { title: "1. Explora y comprueba la fuente", paragraphs: ["Busca en Quest Board por interés o tipo y filtra por ubicación, modalidad, cuota registrada u horas semanales. Cuando aplicas límites de cuota u horas, se excluyen las oportunidades cuyo dato es desconocido; no se les asigna un valor de cero.", "Abre la página de detalles y visita el enlace oficial. Confirma la fecha límite, los requisitos, la modalidad y los costes. La fecha de verificación registra una revisión anterior. Las convocatorias con plazos registrados ya vencidos pasan al archivo, sin suponer una fecha para el próximo ciclo."], href: "/quests", link: "Abrir Quest Board" },
+            { title: "2. Añade solo los datos de perfil que quieras usar", paragraphs: ["En Skill Passport, indica la disponibilidad, los recursos, los intereses y las pruebas que consideres pertinentes. Si falta un dato, alguna comprobación puede quedar sin resolver. Los perfiles de muestra son ficticios; sus experiencias no se convierten en tu historial personal.", "No incluyas documentos privados ni identificadores en notas o informes públicos. En Tus datos puedes revisar las opciones disponibles de exportación y eliminación."], href: "/passport", link: "Abrir Skill Passport" },
+            { title: "3. Lee los motivos antes de elegir una ruta", paragraphs: ["Revisa los requisitos, las barreras prácticas, la información que falta y las alternativas en la página de detalles. Después explora las rutas de desarrollo en Map.", "Una ruta de preparación puede ayudarte a organizar el trabajo dentro de los límites registrados. Las estimaciones no son compromisos de la organización. Confirma por tu cuenta los viajes y las ayudas aprobadas, y revisa los requisitos oficiales antes de solicitar."], href: "/map", link: "Explorar Map" },
+            { title: "4. Sigue tu siguiente paso en Journal", paragraphs: ["Después de crear o cargar un perfil, añade una oportunidad pertinente a Journal. Allí puedes seguir la preparación, los materiales y el estado de la solicitud. Tú decides si reutilizas un material; comprueba que cumpla las instrucciones de cada organización.", "Archivar una convocatoria pasada conserva tu historial en Journal. Marcar una tarea como terminada o registrar un resultado no constituye una verificación externa ni una solicitud oficial."], href: "/journal", link: "Abrir Journal" },
+            { title: "5. Conoce dónde se guardan tus datos", paragraphs: ["Puedes explorar y planificar sin una cuenta. Si borras los datos del sitio o cambias de navegador, podrías perder los registros guardados aquí. Exporta el trabajo importante desde Tus datos y guarda el archivo donde tú lo controles.", "Las cuentas en la nube y la sincronización dependen de la configuración del servicio y de las opciones de cuenta y acuerdos. La página de la cuenta explica su disponibilidad; crear un perfil local no crea una cuenta en la nube."], href: "/data", link: "Abrir Tus datos" },
+            { title: "Para escuelas, clubes y organizaciones sin fines de lucro", id: "organizations", paragraphs: ["Presentación sugerida: Opportunity Compass ayuda a estudiantes a explorar oportunidades, revisar los requisitos oficiales y planificar la preparación según su tiempo y recursos. Distingue la información faltante, las sugerencias del equipo y las demostraciones de muestra. No garantiza admisión, financiación ni una plaza.", "Para una sesión breve, abre un perfil de muestra identificado, compara la fuente oficial de una oportunidad con su página de detalles y elige una acción de preparación. Invita a los estudiantes a verificar la fuente por sí mismos antes de pasar a perfiles personales. No recopiles ni publiques datos privados de estudiantes en una demostración compartida.", "Este es un recorrido sugerido, no un informe de impacto educativo medido, una alianza institucional ni un respaldo de las organizaciones."] },
         ],
     },
 };
