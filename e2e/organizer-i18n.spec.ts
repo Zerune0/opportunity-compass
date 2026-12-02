@@ -42,7 +42,7 @@ test("zh: sample What-if steps 1–3 are in Chinese, keep the sample / simulated
   await page.getByRole("button", { name: "查看结果" }).click();
   await expect(page.getByRole("heading", { name: "第 2 步 · 结果" })).toBeFocused();
   await expect(page.getByRole("heading", { name: /模拟结果/ })).toBeVisible();
-  await expect(page).toHaveTitle("Step 2 of 3: Results – Organizer – Opportunity Compass");
+  await expect(page).toHaveTitle("Step 2 of 3: Results – Organizer (Simulated) – Opportunity Compass");
   await expectNoBlockingAxe(page, "/organizer?step=2 (zh)");
 
   await page.getByRole("region", { name: "第 2 步 · 结果" }).getByRole("button", { name: "对比与应用" }).click();

@@ -2657,7 +2657,7 @@
   "connect.unavailable.heading": "连接功能暂未开放",
   "connect.unavailable.quest_board": "前往机会看板",
   "self-reported": "自行记录",
-  "Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.": "你的 Journal 条目保存在此浏览器中。你可以自行选择仅分享结果的匿名汇总。",
+  "Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.": "你的任务日志条目保存在此浏览器中。你可以自行选择仅分享结果的匿名汇总。",
   "These counts come from what you recorded on this device. Sharing an anonymous summary is optional.": "这些数字来自你在此设备上的记录。分享匿名汇总完全由你决定。",
   "journal.outcomes.heading": "我的结果",
   "journal.outcomes.disclaimer": "「自行记录」的数量来自你在任务日志里记下的内容。「模拟」的数量来自示例学生、示例机会或主办方演示，并不是真实发生的事。两者都不是 Opportunity Compass 的评判；提交申请不等于被录取。",
