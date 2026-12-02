@@ -39,7 +39,7 @@ test("Journal: three tabs, ?tab= deep link, arrow / Home / End keys, and the vie
   await expect(page).toHaveURL(/[?&]tab=results/);
   const resultsPanel = page.getByRole("tabpanel", { name: /Calendar & my results/ });
   await expect(resultsPanel.getByRole("button", { name: "Add deadlines to my calendar (.ics)" })).toBeVisible();
-  await expect(resultsPanel.getByRole("heading", { name: "My outcomes" })).toBeVisible();
+  await expect(resultsPanel.getByRole("heading", { name: "My results" })).toBeVisible();
 
   await page.keyboard.press("Home");
   const quests = list.getByRole("tab", { name: /My quests/ });

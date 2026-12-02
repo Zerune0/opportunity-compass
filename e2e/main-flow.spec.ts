@@ -75,16 +75,24 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(page.getByRole("main")).toContainText(DEMO_OPPORTUNITY_TITLE);
   });
 
-  await test.step("My outcomes: only recorded feedback appears, and sample data stays separate", async () => {
+  await test.step("My results: only recorded feedback appears, and sample data stays separate", async () => {
+    const tabs = page.getByRole("tablist", { name: "Journal sections" });
+    const resultsTab = tabs.getByRole("tab", { name: /Calendar & my results/ });
+    await resultsTab.click();
     const outcomes = page.locator("#journal-outcomes");
-    await expect(outcomes.getByRole("heading", { name: "My outcomes" })).toBeVisible();
+    await expect(outcomes.getByRole("heading", { name: "My results" })).toBeVisible();
     const discoveries = outcomes.getByText("Discoveries recorded by you").locator("..");
     await expect(discoveries).toContainText("0 self-reported · 0 sample or simulated");
+    // This build has no Supabase variables: sharing is not offered and there is no sign-in link.
+    await expect(outcomes).toContainText("Sharing is not available on this site yet.");
+    await expect(outcomes.getByRole("link", { name: "Sign in to share" })).toHaveCount(0);
+
+    await tabs.getByRole("tab", { name: /My quests/ }).click();
     await page.getByText("Optional: your own feedback").click();
     await page.getByLabel("Did you find this opportunity through this app (one you did not know before)?").selectOption("yes");
     await page.getByRole("button", { name: "Save feedback" }).click();
+    await resultsTab.click();
     await expect(discoveries).toContainText("0 self-reported · 1 sample or simulated");
-    await expect(outcomes).toContainText("Sign in to share an anonymous summary");
   });
 
   await test.step("Skill Passport: add an evidence item linked to a preparation step", async () => {
