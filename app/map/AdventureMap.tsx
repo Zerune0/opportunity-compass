@@ -8,6 +8,7 @@ import { T, useTranslation } from "@/components/rpg/translation";
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
+import { InfoTip } from "@/components/rpg/InfoTip";
 import { SourceText } from "@/components/rpg/SourceText";
 import { useViewPreference } from "@/components/rpg/view-preference";
 import { alternativeQuestHref } from "./alternative-links";
@@ -192,7 +193,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       )}
       {plan?.status === "routes" && (
         <section className="rpg-stack rpg-stack--loose" aria-label={t("Preparation routes")}>
-          {plan.warnings.map((warning, index) => <p key={index} className="rpg-muted">{translateEngineText(locale, warning)}</p>)}
+          {plan.warnings.map((warning, index) => <p key={index} className="rpg-muted"><PlanWarning warning={warning} /></p>)}
           {/* Adventure / Classic is switched only by the site navigation toggle (one toggle per page). */}
           {classic ? (
             <table className="rpg-classic-table">
@@ -473,4 +474,21 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       )}
     </div>
   );
+}
+
+/**
+ * A route-level warning. The long "Eligibility not confirmed yet: "A", "B", … Confirm …" sentence is shortened to its
+ * first requirement and a count; the full sentence is behind an info button. Other warnings are shown as they are.
+ */
+function PlanWarning({ warning }: { warning: string }) {
+  const { t, locale } = useTranslation();
+  const full = translateEngineText(locale, warning);
+  if (!warning.startsWith("Eligibility not confirmed yet: ")) return <>{full}</>;
+  const labels = [...warning.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  if (labels.length === 0) return <>{full}</>;
+  return <>
+    {t("map.warning.eligUnknown")} <span lang="en">{labels[0]}</span>
+    {labels.length > 1 && <> {t("quests.reachSection.andMore", { count: labels.length - 1 })}</>}
+    <InfoTip label={t("map.warning.eligUnknownTip")}>{full}</InfoTip>
+  </>;
 }

@@ -16,6 +16,7 @@
  * ./use-sample-text 的 lib()（./sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"）。场景标题、说明、措施名称
  * 与底线标签按 id 查目录；机会标题不翻译（标 lang="en"）。document.title 与元数据一样用英文。英文页面的标记与以前相同。
  */
+import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -198,7 +199,10 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
         <div role="note" className="space-y-1 rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
           <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
           <p className="font-semibold">{lib(WHATIF_LABELS.sample)}</p>
-          <p className="text-sm">{lib(WHATIF_LABELS.reachable_not_admission)}{t("organizer.ui.aggregate_only")}</p>
+          <p className="text-sm">
+            {t("organizer.ui.reachable_short")}
+            <InfoTip label={t("organizer.ui.tip.reachable")}>{lib(WHATIF_LABELS.reachable_not_admission)}{t("organizer.ui.aggregate_only")}</InfoTip>
+          </p>
         </div>
         <p className="text-sm">
           <Link href={`/organizer/barriers?scenario=${encodeURIComponent(entry.id)}`} className="inline-flex min-h-11 items-center">
@@ -753,7 +757,13 @@ function Controls(props: {
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="mb-1 font-medium">{t("organizer.ui.mode_legend")}</legend>
+        <legend className="mb-1 font-medium">
+          {t("organizer.ui.mode_legend")}
+          <InfoTip label={t("organizer.ui.tip.modes")}>
+            <span>{lib(MODE_EXPLANATIONS.protect)}</span>
+            <span>{lib(MODE_EXPLANATIONS.tradeoff)}</span>
+          </InfoTip>
+        </legend>
         {(["protect", "tradeoff"] as const).map((m) => (
           <label key={m} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
             <input
@@ -765,7 +775,6 @@ function Controls(props: {
             />
             <span className="min-w-0">
               <span className="font-medium">{lib(MODE_LABELS[m])}</span>
-              <span className="block text-sm text-gray-700">{lib(MODE_EXPLANATIONS[m])}</span>
             </span>
           </label>
         ))}
@@ -812,10 +821,10 @@ function Controls(props: {
 
       {props.floors.length > 0 && (
         <fieldset className="space-y-3">
-          <legend className="mb-1 font-medium">{t("organizer.ui.floors_legend")}</legend>
-          <p className="text-xs text-gray-600">
-            {t("organizer.ui.floors_hint")}
-          </p>
+          <legend className="mb-1 font-medium">
+            {t("organizer.ui.floors_legend")}
+            <InfoTip label={t("organizer.ui.tip.floors")}>{t("organizer.ui.floors_hint")}</InfoTip>
+          </legend>
           <ul className="space-y-3">
             {props.floors.map((f, k) => {
               const on = props.floorOn.includes(f.id);
@@ -946,8 +955,8 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
         <p className="font-semibold">
           {t("organizer.ui.status")}{lib(view.status_label)}
           <span className="ml-2 text-xs font-normal">({view.status})</span>
+          <InfoTip label={t("organizer.ui.tip.status")}>{lib(view.status_explanation)}</InfoTip>
         </p>
-        <p className="mt-1 text-sm">{lib(view.status_explanation)}</p>
         {view.status === "UNSUPPORTED_INPUT" && (
           <ul className="mt-1 list-disc pl-5 text-sm">
             {view.solver_notes.slice(1).map((n) => (
@@ -961,7 +970,8 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
 
       <p className="text-sm text-gray-700">
         {t("organizer.ui.current_mode")}<span className="font-medium">{lib(view.mode_label)}</span>
-        {view.mode === "tradeoff" && view.loss_cap !== null ? t("organizer.ui.loss_cap_paren", { cap: view.loss_cap }) : ""}{t("organizer.ui.sentence_end")}{lib(view.mode_explanation)}
+        {view.mode === "tradeoff" && view.loss_cap !== null ? t("organizer.ui.loss_cap_paren", { cap: view.loss_cap }) : ""}{t("organizer.ui.sentence_end")}
+        <InfoTip label={t("organizer.ui.tip.mode")}>{lib(view.mode_explanation)}</InfoTip>
       </p>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -1071,10 +1081,10 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
       </div>
 
       <div className="rounded border border-gray-300 p-3">
-        <h3 className="font-semibold">
-          {view.verification.passed ? importT("import.whatif.verification_passed") : importT("import.whatif.verification_failed")}
-        </h3>
-        <p className="text-sm text-gray-700">{t("organizer.ui.verification_intro")}</p>
+        <div className="flex flex-wrap items-center gap-x-1">
+          <h3 className="font-semibold">{view.verification.passed ? importT("import.whatif.verification_passed") : importT("import.whatif.verification_failed")}</h3>
+          <InfoTip label={t("organizer.ui.tip.verification")}>{t("organizer.ui.verification_intro")}</InfoTip>
+        </div>
         {view.verification.note && <p className="mt-1 text-sm text-gray-700">{lib(view.verification.note)}</p>}
         <details className="mt-2">
           <summary className="cursor-pointer text-sm">{t("organizer.ui.checks_summary", { count: view.verification.checks.length })}</summary>
@@ -1120,14 +1130,18 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
             </ul>
           )}
           <p className="mt-1 text-sm text-gray-700">
-            {t(view.conditional.verification_passed ? "organizer.ui.cond_verification_passed" : "organizer.ui.cond_verification_failed")}{lib(view.conditional.note)}
+            {t(view.conditional.verification_passed ? "organizer.ui.cond_verification_passed" : "organizer.ui.cond_verification_failed")}
+            <InfoTip label={t("organizer.ui.tip.conditional")}>{lib(view.conditional.note)}</InfoTip>
           </p>
         </div>
       )}
 
       {view.uncovered && (
         <div>
-          <h3 className="font-semibold">{importT("import.whatif.uncovered_heading")}</h3>
+          <div className="flex flex-wrap items-center gap-x-1">
+            <h3 className="font-semibold">{importT("import.whatif.uncovered_heading")}</h3>
+            <InfoTip label={t("organizer.ui.tip.uncovered")}>{t("organizer.ui.uncovered_note")}</InfoTip>
+          </div>
           <p className="text-sm">{lib(view.uncovered.summary)}</p>
           {view.uncovered.reasons.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-sm">
@@ -1136,7 +1150,6 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
               ))}
             </ul>
           )}
-          <p className="mt-1 text-xs text-gray-600">{t("organizer.ui.uncovered_note")}</p>
         </div>
       )}
 
@@ -1170,11 +1183,13 @@ function ResultsReference({ st, view }: { st: ST; view: WhatIfView }) {
       {view.baselines && <BaselinesTable st={st} view={view} />}
       <div className="rounded border border-gray-300 p-3">
         <h3 className="font-semibold">{importT("import.whatif.assumptions_heading")}</h3>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-gray-700">
-          {view.assumptions.map((a) => (
-            <li key={a}>{lib(a)}</li>
-          ))}
-        </ul>
+        <MoreInfo summary={t("organizer.ui.more.assumptions")} className="mt-1 text-sm">
+          <ul className="list-disc space-y-0.5 pl-5 text-gray-700">
+            {view.assumptions.map((a) => (
+              <li key={a}>{lib(a)}</li>
+            ))}
+          </ul>
+        </MoreInfo>
         {view.status !== "UNSUPPORTED_INPUT" && (
           <details className="mt-2">
             <summary className="cursor-pointer text-sm">{importT("import.whatif.solver_notes")}</summary>
@@ -1249,7 +1264,10 @@ function FairnessTable({ st, rows, caption }: { st: ST; rows: WhatIfFairnessRow[
   const { t, lib, libString } = st;
   return (
     <div>
-      <h3 className="font-semibold">{caption}</h3>
+      <div className="flex flex-wrap items-center gap-x-1">
+        <h3 className="font-semibold">{caption}</h3>
+        <InfoTip label={t("organizer.ui.tip.fairness")}>{t("organizer.ui.fair_note")}</InfoTip>
+      </div>
       <div
         className="mt-1 max-w-full overflow-x-auto"
         tabIndex={0}
@@ -1301,9 +1319,6 @@ function FairnessTable({ st, rows, caption }: { st: ST; rows: WhatIfFairnessRow[
             ))}
         </ul>
       )}
-      <p className="mt-1 text-xs text-gray-600">
-        {t("organizer.ui.fair_note")}
-      </p>
     </div>
   );
 }
@@ -1371,10 +1386,10 @@ function BaselinesTable({ st, view }: { st: ST; view: WhatIfView }) {
   const b = view.baselines!;
   return (
     <div className="rounded border border-gray-300 p-3">
-      <h3 className="font-semibold">{t("organizer.ui.baselines_heading")}</h3>
-      <p className="text-sm text-gray-700">
-        {t("organizer.ui.baselines_intro")}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-1">
+        <h3 className="font-semibold">{t("organizer.ui.baselines_heading")}</h3>
+        <InfoTip label={t("organizer.ui.tip.baselines")}>{t("organizer.ui.baselines_intro")}</InfoTip>
+      </div>
       {b.rows.length === 0 ? (
         <p className="mt-2 text-sm">{importT("import.whatif.baselines_none")}</p>
       ) : (
@@ -1417,24 +1432,26 @@ function BaselinesTable({ st, view }: { st: ST; view: WhatIfView }) {
           {t("organizer.ui.d_differs")}
         </p>
       )}
-      {b.rows.length > 0 && (
-        <dl className="mt-2 space-y-1 text-sm">
-          {b.rows.map((r) => (
-            <div key={r.id}>
-              <dt className="font-medium">{libString(r.label)}</dt>
-              <dd className="text-gray-700">
-                {lib(r.description)}
-                {r.repaired ? <> {lib(r.repaired.note)}</> : ""}
-              </dd>
-            </div>
+      <MoreInfo summary={t("organizer.ui.more.approaches")} className="mt-2 text-sm">
+        {b.rows.length > 0 && (
+          <dl className="space-y-1">
+            {b.rows.map((r) => (
+              <div key={r.id}>
+                <dt className="font-medium">{libString(r.label)}</dt>
+                <dd className="text-gray-700">
+                  {lib(r.description)}
+                  {r.repaired ? <> {lib(r.repaired.note)}</> : ""}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <ul className="list-disc pl-5 text-xs text-gray-600">
+          {b.notes.map((n) => (
+            <li key={n}>{lib(n)}</li>
           ))}
-        </dl>
-      )}
-      <ul className="mt-2 list-disc pl-5 text-xs text-gray-600">
-        {b.notes.map((n) => (
-          <li key={n}>{lib(n)}</li>
-        ))}
-      </ul>
+        </ul>
+      </MoreInfo>
     </div>
   );
 }

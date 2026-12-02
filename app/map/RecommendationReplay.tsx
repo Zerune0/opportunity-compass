@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/rpg/InfoTip";
 import { translateEngineText } from "@/messages/engine";
 
 import { useTranslation } from "@/components/rpg/translation";
@@ -160,7 +161,10 @@ export function RecommendationReplay({ snapshots, isSample, onClear }: {
       <section className="rpg-stack" aria-labelledby="replay-heading">
         <h2 id="replay-heading">{t("Recommendation replay")}</h2>
         {isSample && <p><StatusTag tone="warning">{t("Sample")}</StatusTag> {t("This replay uses a sample profile.")}</p>}
-        <p className="rpg-muted">{t("Replay is stored in this browser only. Each step shows Before → What changed → After → Why.")}</p>
+        <p className="rpg-muted">
+          {t("map.replay.short")}
+          <InfoTip label={t("map.replay.tip")}>{t("Replay is stored in this browser only. Each step shows Before → What changed → After → Why.")}</InfoTip>
+        </p>
         {snapshots.length === 1 && (
           <p>{t("This is your first plan for this opportunity. Add evidence in your Skill Passport or change your profile, then come back to see what changed and why.")}</p>
         )}

@@ -41,6 +41,7 @@ import {
   type RowErrorParams,
 } from '@/lib/organizer-import';
 import type { OrganizerImportRecord } from '@/lib/types';
+import { dictionaries } from '@/messages/catalog';
 import { importedReportLines } from '../imported/test-lines';
 import ImportPage, { ImportResultArea, type ImportOutcome, type SavedList } from './import-page';
 import { IMPORT_MESSAGES, type ImportMessageKey } from './messages.en';
@@ -620,6 +621,9 @@ function allowedTexts(extra: ImportLine[] = []): Set<string> {
     ...keys.filter((k) => placeholdersOf(IMPORT_MESSAGES[k]).length === 0).map((k) => formatImportMessage(k)),
     ...[...corpus(), ...extra].map(render),
     ...COLUMN_NAMES,
+    // InfoTip / "Column reference" wording from the shared catalog (organizer.import.*), and the InfoTip glyph.
+    ...Object.entries(dictionaries.en).filter(([k]) => k.startsWith('organizer.import.')).map(([, v]) => v),
+    'i',
   ]);
 }
 

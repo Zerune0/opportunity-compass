@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/rpg/InfoTip";
 import { profileDisplayName } from "@/components/rpg/profile-labels";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
@@ -161,7 +162,7 @@ export function YourData() {
     <div className="rpg-stack rpg-stack--loose" lang={locale}>
       <header className="rpg-head crt">
         <h1>{t("data.title")}</h1>
-        <p>{cloudConfigured() ? t("data.intro.cloud") : t("data.intro.local")}</p>
+        <p>{cloudConfigured() ? t("data.intro.cloud_short") : t("data.intro.local_short")}<InfoTip label={t("data.intro.tip")}>{cloudConfigured() ? t("data.intro.cloud") : t("data.intro.local")}</InfoTip></p>
         <p className="rpg-small rpg-muted">{t("data.backup_note")}</p>
       </header>
 

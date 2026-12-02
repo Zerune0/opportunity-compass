@@ -9,7 +9,6 @@ import type { EvidenceItem, ViewPreference } from "@/lib/types";
 import { EvidenceEditForm } from "./EvidenceEditForm";
 import { EvidenceLinks } from "./EvidenceLinks";
 import { isHttpUrl, kindLabel, statusLabels, type LinkContext } from "./evidence-shared";
-import { StatusHelp } from "./StatusHelp";
 
 type Props = {
   item: EvidenceItem;
@@ -58,7 +57,6 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
         <StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
         {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
       </p>
-      <StatusHelp />
       {body}
     </QuestCard>
   );
@@ -68,7 +66,6 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
       <h3>{evidenceTitle(item, t)}</h3>
       <p className="rpg-row"><StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
         {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>} <span>{uiLabel(kindLabel(item.kind))}</span></p>
-      <StatusHelp />
       {body}
     </QuestCard>
   );

@@ -9,6 +9,7 @@
  * lib 的固定英文（行标签、说明、注意事项）经 ../sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"。
  * 场景标题按 id 查目录。英文页面的标记与以前相同（lib/joint/barrier-report.test.ts 检查）。
  */
+import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
 import { NOT_REMOVABLE_REASONS, NOT_REMOVABLE_REASON_TEXT } from "@/lib/joint/barrier-report";
@@ -96,7 +97,7 @@ function EligibilityTable({ title, summary }: { title: string; summary: BarrierS
           </tbody>
         </table>
       </ScrollTable>
-      <p className="text-sm text-gray-700">{lib(summary.eligibility_note)}</p>
+      <MoreInfo summary={t("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(summary.eligibility_note)}</p></MoreInfo>
     </div>
   );
 }
@@ -140,7 +141,10 @@ function BarrierTable({ title, summary }: { title: string; summary: BarrierSumma
           </tbody>
         </table>
       </ScrollTable>
-      <p className="text-sm font-medium text-amber-950">{lib(summary.upper_bound_note)}</p>
+      <p className="text-sm font-medium text-amber-950">
+        {t("organizer.barriers.upper_bound_short")}
+        <InfoTip label={t("organizer.barriers.tip.upper_bound")}>{lib(summary.upper_bound_note)}</InfoTip>
+      </p>
     </div>
   );
 }
@@ -277,7 +281,7 @@ function MissingInfoTable({ summary }: { summary: BarrierSummary }) {
           ))}
         </tbody>
       </table>
-      <p className="text-sm text-gray-700">{lib(m.reachability_unknown_note)}</p>
+      <MoreInfo summary={t("organizer.barriers.how_to_read")} className="text-sm text-gray-700"><p>{lib(m.reachability_unknown_note)}</p></MoreInfo>
     </div>
   );
 }
