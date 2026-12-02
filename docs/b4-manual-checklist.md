@@ -21,7 +21,7 @@ Follow-up: the Passport Reviewed status explanation was moved outside its parent
 
 ## Keyboard regression check — 2026-12-01
 
-The production-build Chromium test in `e2e/keyboard-navigation.spec.ts` passed. With keyboard keys it loads the sample map, moves from the start node to the first preparation step, opens that step's details and confirms focus reaches its summary, opens Quest Details, and switches to the Fit & gaps tab with ArrowRight. This covers those controls only. The full keyboard-only student flow in the table still needs a hands-on pass.
+The production-build Chromium test in `e2e/keyboard-navigation.spec.ts` passed. With keyboard keys it loads the sample map, moves from the start node to the first preparation step, opens that step's details and confirms focus reaches its summary, opens Quest Details, and switches to the Fit & gaps tab with ArrowRight. It then adds the sample quest to Journal, records a submission, opens Passport and saves evidence using keyboard activation. A separate real-opportunity page check confirms the official application link can receive keyboard focus and has an HTTPS destination. The test moves focus directly to named controls, so the full Tab order, visible focus, traps and screen-reader behavior still need a hands-on pass.
 
 ## Reduced-motion browser check — 2026-12-01
 

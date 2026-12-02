@@ -31,6 +31,41 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await expect(fit).toBeFocused();
   await expect(fit).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: /Fit & gaps/ })).toBeVisible();
+
+  const journalPanel = page.getByRole("region", { name: "Quest Journal" });
+  const addToJournal = journalPanel.getByRole("button", { name: "Add to my Quest Journal" });
+  await addToJournal.focus();
+  await page.keyboard.press("Enter");
+  await expect(journalPanel.getByText("In your Quest Journal")).toBeVisible();
+  const openJournal = journalPanel.getByRole("link", { name: "Open Quest Journal" });
+  await openJournal.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/journal$/);
+  const submitted = page.getByRole("button", { name: "Record: I submitted" });
+  await submitted.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Submitted on/)).toBeVisible();
+
+  const passport = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Passport" });
+  await passport.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/passport$/);
+  const evidence = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Add evidence" }) });
+  const title = evidence.getByLabel("Title");
+  await title.focus();
+  await page.keyboard.type("Keyboard route evidence");
+  const save = evidence.getByRole("button", { name: "Save evidence" });
+  await save.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Saved evidence" }).getByRole("heading", { name: "Keyboard route evidence" })).toBeVisible();
+});
+
+test("official application link is keyboard-focusable on a real opportunity", async ({ page }) => {
+  await page.goto("/quests/doe-suli-summer-2027");
+  const official = page.getByRole("link", { name: /Apply on the official site|Check official site for future cycles/ });
+  await official.focus();
+  await expect(official).toBeFocused();
+  await expect(official).toHaveAttribute("href", /^https:\/\//);
 });
 
 test("reduced-motion preference removes heading and map motion", async ({ page }) => {
