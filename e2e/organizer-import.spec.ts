@@ -18,6 +18,7 @@ import { collectConsoleErrors, cspViolations, watchCspViolations } from "./helpe
  * - 40 students with overlapping gaps (12 lack only a laptop, 3 lack both a laptop and transport, 10 lack only transport):
  *   every count is shown in bands of 10, so none of 3, 12, 13, 15 or 25 appears on either report or in the money;
  * - opening ?source=imported directly renders the imported view on the server (no sample report first);
+ * - C6: /organizer/cloud in a build without Supabase variables says cloud saving is not set up and asks no Supabase host;
  * - no console errors and no Content Security Policy violations throughout.
  * Each test starts in a fresh browser context. All files are built here from fixed, made-up values (no randomness).
  */
@@ -671,6 +672,31 @@ test("opportunity blind spots: says when there is not enough data, and lists pla
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
+  expect(await cspViolations(page)).toEqual([]);
+  expect(errors, "console errors").toEqual([]);
+});
+
+test("organizer cloud page without Supabase variables: says cloud saving is not set up and asks no Supabase host", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await watchCspViolations(page);
+  const supabaseRequests: string[] = [];
+  page.on("request", (r) => {
+    if (/supabase/i.test(new URL(r.url()).hostname)) supabaseRequests.push(r.url());
+  });
+
+  await page.goto("/organizer/cloud");
+  await expect(page.getByRole("heading", { level: 1, name: "Cloud summaries for organizers" })).toBeVisible();
+  // Decide from the built page (as e2e/account.spec.ts does): a local .env.local with Supabase variables is compiled
+  // into the build even when the test runner does not see it.
+  const off = page.getByText("Cloud saving is not set up on this site, so everything stays in this browser.", { exact: true });
+  const on = page.getByText(/^(Checking whether you are signed in…|Signing in with an organizer account)/);
+  await expect(off.or(on).first()).toBeVisible();
+  test.skip(await on.first().isVisible(), "This build has Supabase variables; this check is for the default build without them.");
+  await expect(off).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to the import page", exact: true })).toHaveAttribute("href", "/organizer/import");
+
+  await page.waitForLoadState("networkidle");
+  expect(supabaseRequests, "requests to a Supabase host").toEqual([]);
   expect(await cspViolations(page)).toEqual([]);
   expect(errors, "console errors").toEqual([]);
 });

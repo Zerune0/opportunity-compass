@@ -30,6 +30,7 @@ import { checkRosterFile, importRoster, type ImportResult } from "@/lib/organize
 import { clearOrganizerImport, loadOrganizerImport, saveOrganizerImport } from "@/lib/store";
 import type { OrganizerImportRecord, OrganizerImportRow } from "@/lib/types";
 import { BLIND_SPOTS_PATH } from "../blind-spots/entry-link";
+import { CloudEntryLink } from "../cloud/entry-link";
 import { localToday } from "../today";
 import {
   CSV_MIME_TYPE,
@@ -106,6 +107,8 @@ export default function ImportPage() {
           <p className="text-sm">{t("import.page.privacy.no_identifiers")}</p>
           <p className="text-sm">{t("import.page.privacy.one_row")}</p>
         </div>
+        {/* C6：去主办方云端页的链接，只在网站配置了云端时出现。 */}
+        <CloudEntryLink />
       </header>
       <TemplateDownloads />
       <ColumnGuide />
