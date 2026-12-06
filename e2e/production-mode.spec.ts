@@ -10,7 +10,7 @@ import { DEMO_OPPORTUNITY_ID } from "./helpers";
  * `production-mode` project: `npm run e2e:production-mode` (playwright.config.ts builds into .next-production-mode,
  * separate from the default .next). The default `npm run e2e` skips this file.
  */
-type Opp = { id: string; title: string; is_sample?: boolean };
+type Opp = { id: string; title: string; is_sample?: boolean; deadline?: string | null };
 const catalog: Opp[] = JSON.parse(readFileSync(join(__dirname, "..", "data", "opportunities.json"), "utf8"));
 const samples = catalog.filter((o) => o.is_sample === true);
 const real = catalog.filter((o) => o.is_sample !== true);
@@ -27,8 +27,16 @@ test("Quest Board lists the real opportunities and no sample ones", async ({ pag
   // The board shows ten at a time: reveal every page so the whole list is checked.
   const more = main.getByRole("button", { name: /^Show \d+ more \(\d+ left\)$/ });
   while (await more.count()) await more.click();
-  await expect(main.getByRole("status").filter({ hasText: `${real.length} opportunities.` })).toBeVisible();
-  for (const o of real.slice(0, 3)) await expect(main.getByText(o.title, { exact: true }).first()).toBeVisible();
+  // An opportunity whose recorded deadline has passed moves to the archive (app/quests/catalog-lifecycle.ts), so the
+  // board lists the real ones that are still open on the browser's own date (the same local date the page uses).
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  });
+  const listed = real.filter((o) => !o.deadline || o.deadline >= today);
+  expect(listed.length).toBeGreaterThan(0);
+  await expect(main.getByRole("status").filter({ hasText: `${listed.length} opportunities.` })).toBeVisible();
+  for (const o of listed.slice(0, 3)) await expect(main.getByText(o.title, { exact: true }).first()).toBeVisible();
   for (const o of samples) await expect(main.getByText(o.title)).toHaveCount(0);
   await expect(main.getByText("Sample opportunity")).toHaveCount(0);
 });
