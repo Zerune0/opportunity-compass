@@ -10,7 +10,7 @@ import { DEMO_OPPORTUNITY_ID } from "./helpers";
  * `production-mode` project: `npm run e2e:production-mode` (playwright.config.ts builds into .next-production-mode,
  * separate from the default .next). The default `npm run e2e` skips this file.
  */
-type Opp = { id: string; title: string; is_sample?: boolean };
+type Opp = { id: string; title: string; is_sample?: boolean; deadline: string | null };
 const catalog: Opp[] = JSON.parse(readFileSync(join(__dirname, "..", "data", "opportunities.json"), "utf8"));
 const samples = catalog.filter((o) => o.is_sample === true);
 const real = catalog.filter((o) => o.is_sample !== true);
@@ -27,10 +27,20 @@ test("Quest Board lists the real opportunities and no sample ones", async ({ pag
   // The board shows ten at a time: reveal every page so the whole list is checked.
   const more = main.getByRole("button", { name: /^Show \d+ more \(\d+ left\)$/ });
   while (await more.count()) await more.click();
-  await expect(main.getByRole("status").filter({ hasText: `${real.length} opportunities.` })).toBeVisible();
-  for (const o of real.slice(0, 3)) await expect(main.getByText(o.title, { exact: true }).first()).toBeVisible();
+  const today = await page.evaluate(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+  const active = real.filter((o) => !o.deadline || o.deadline >= today);
+  const archived = real.filter((o) => o.deadline && o.deadline < today);
+  await expect(main.getByRole("status").filter({ hasText: `${active.length} ${active.length === 1 ? "opportunity" : "opportunities"}.` })).toBeVisible();
+  for (const o of active) await expect(main.getByRole("link", { name: o.title, exact: true })).toBeVisible();
+  for (const o of archived) await expect(main.getByRole("link", { name: o.title, exact: true })).toHaveCount(0);
   for (const o of samples) await expect(main.getByText(o.title)).toHaveCount(0);
   await expect(main.getByText("Sample opportunity")).toHaveCount(0);
+  await page.goto("/quests/archive");
+  for (const o of archived) await expect(main.getByRole("link", { name: o.title, exact: true })).toBeVisible();
+  for (const o of samples) await expect(main.getByText(o.title)).toHaveCount(0);
 });
 
 test("a sample opportunity's details page says it is not found", async ({ page }) => {

@@ -44,3 +44,11 @@ The same seven pages had no document horizontal overflow with CSS root zoom set 
 - Full Vitest: 151 files passed, 2 skipped; 4,024 tests passed, 16 skipped. Skipped files are the real Supabase sync and outcomes integrations, which require a configured test environment.
 - TypeScript passed. ESLint passed with `--ignore-pattern 'tmp/**'`. Unscoped ESLint reported 19 require-import style errors only in ignored, local recording/probe scripts under tmp; no application-source lint error was reported.
 - No application fix was required by these checks. Actual browser zoom, visual focus-order review, assistive technology and phone acceptance remain open; these results must not be converted into those manual sign-offs.
+
+## Production-mode and interactive follow-up
+
+The separate `NEXT_PUBLIC_DEMO_MODE=0` production build passed. Of 39 production-mode browser checks, 38 initially passed; the board test incorrectly expected all 40 real catalog entries to remain active after deadlines. The actual board correctly showed 38. Updated the test to partition real opportunities using the browser's local date, verify every active link, exclude archived links from the board, verify archived links in the archive, and exclude samples on both pages. All 12 production-mode behavior tests then passed; the other 27 accessibility checks had already passed unchanged.
+
+An interactive in-app-browser check confirmed loading Maya moves focus to Current profile, the next Tab reaches Edit your profile with a visible amber focus outline, Enter expands the form, and the next Tab enters Grade. This is a scoped visual interaction check, not complete keyboard acceptance.
+
+Native Chrome control was denied by the computer-use permission gate. Actual Chrome-menu zoom and native print/VoiceOver checks were not performed. The in-app browser does not provide the same native controls. The video script has been corrected to explicitly transition from Climate Code Club to the separate sample coding workshop and to use the latest route and Journal tabs; a newly rendered video is not yet delivered.
