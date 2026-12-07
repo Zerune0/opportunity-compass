@@ -10,7 +10,7 @@
  * - 每种状态（关着除外）都有给所有人的几句：用户发布、没有经过官方核实、已核实只代表核对过机构身份、不交换联系方式、怎么举报。
  * - 不显示本地演示的提示；页面上没有账号 id；一个 h1，标题按顺序；链接都去本站的页面且有 min-h-11；按钮有 type。
  * - 框架：页面不允许这个身份用时，不调用 children，显示一句和回首页的链接；导航里当前页面有 aria-current。
- * - 中文：本包的键还没有并入字典，所以是英文并标 lang="en"；复用的已翻译的键标 zh。
+ * - 中文：本包的键已并入字典，显示字典里的中文并标 lang="zh"（期望值从字典取，且不等于英文源）；复用的已翻译的键也标 zh。
  */
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -20,7 +20,7 @@ import type { ReadyIdentity } from './access';
 import { ALL_READY, ME, PUBLISHER_SUSPENDED, PUBLISHER_UNVERIFIED, PUBLISHER_VERIFIED, publisherRow, REVIEWER, STUDENT_13_17, STUDENT_18_PLUS } from './fixtures';
 import type { CloudMessageKey } from './messages';
 import type { CloudShellProps } from './shell';
-import { formatCloudMessage } from './text';
+import { formatCloudMessage, formatCloudMessageIn } from './text';
 import type { IdentityState } from './use-identity';
 
 const state = vi.hoisted(() => ({ open: true, locale: 'en' as 'en' | 'zh' | 'es' }));
@@ -51,6 +51,9 @@ afterEach(() => {
 const t = (key: CloudMessageKey, values?: Record<string, string | number>) => formatCloudMessage(key, values);
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** 与 React 渲染文字时的转义一致，用来在 HTML 里找从字典取出的句子。 */
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const textOf = (html: string) =>
   decode(html.replace(/<[^>]*>/g, ' '))
     .replace(/[⁨⁩]/g, '')
@@ -315,14 +318,19 @@ describe('the shell for the other pages', () => {
 });
 
 describe('other languages', () => {
-  it('zh: the keys of this package are not translated yet, so they are English and marked en; reused keys are Chinese and marked zh', () => {
+  it('zh: the keys of this package are translated, so they are Chinese and marked zh; reused keys are Chinese and marked zh', () => {
     state.locale = 'zh';
     const html = hub(ready(STUDENT_13_17));
     const guardian = translate('zh', 'connect.protect.guardian_advice');
     expect(guardian).not.toBe(GUARDIAN);
     expect(html).toContain(`<span lang="zh">${guardian}</span>`);
-    expect(html).toContain('<span lang="en">You are using Connect as a student aged 13 to 17.</span>');
-    expect(html).toContain('<nav aria-label="Connect sections" lang="en"');
+    const who = formatCloudMessageIn('zh', 'connect.cloud.common.who.student_13_17');
+    expect(who).not.toBe(t('connect.cloud.common.who.student_13_17'));
+    expect(html).toContain(`<span lang="zh">${escapeHtml(who)}</span>`);
+    expect(html).not.toContain(escapeHtml(t('connect.cloud.common.who.student_13_17')));
+    const navLabel = formatCloudMessageIn('zh', 'connect.cloud.common.nav_label');
+    expect(navLabel).not.toBe(t('connect.cloud.common.nav_label'));
+    expect(html).toContain(`<nav aria-label="${escapeHtml(navLabel)}" lang="zh"`);
     // Every piece of visible text sits in an element marked with its language.
     for (const m of html.matchAll(/>([^<>]+)</g)) {
       const before = html.slice(0, m.index);

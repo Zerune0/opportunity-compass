@@ -12,7 +12,7 @@
  * - 每个决定的就地确认面板（决定 10）：重读中不能确认、重读后的「上面就是现在的样子」、变了的提醒、说明框（必须写时标明）、
  *   不要写学生名字或联系方式的提醒、问题；verify 有要核对的几件事。
  * - 页面上没有任何账号 id 或 share_handle；一个 h1，标题按顺序，控件都有标签。
- * - 中文：本包的键还没有并入字典，显示英文并标 lang="en"；复用的已翻译的键标 zh。
+ * - 中文：本包的键已并入字典，显示字典里的中文并标 lang="zh"（期望值从字典取，且不等于英文源）；复用的已翻译的键标 zh。
  */
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -20,6 +20,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadyIdentity } from '../access';
 import { ALL_READY, ME, REVIEWER } from '../fixtures';
 import type { IdentityState } from '../use-identity';
+import type { CloudMessageKey } from '../messages';
+import { formatCloudMessage, formatCloudMessageIn } from '../text';
 import {
   cardReport,
   cardSnapshot,
@@ -871,12 +873,23 @@ describe('review log', () => {
   });
 });
 
-describe('Chinese: pending keys show English marked lang="en"; reused translated keys are zh', () => {
+/** 与 React 渲染文字时的转义一致，用来在 HTML 里找从字典取出的句子。 */
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+/** 中文模式下这个键：字典里的中文（不等于英文源，证明真的翻译了），在标 lang="zh" 的 span 里。 */
+const zhSpan = (key: CloudMessageKey): string => {
+  const zh = formatCloudMessageIn('zh', key);
+  expect(zh, key).not.toBe(formatCloudMessage(key));
+  return `<span lang="zh">${escapeHtml(zh)}</span>`;
+};
+
+describe('Chinese: this package\'s keys are translated (Chinese, marked lang="zh"); reused translated keys are zh', () => {
   it('reviewer page', () => {
     state.locale = 'zh';
     const html = render(withDecision(readyData(), { kind: 'publisher', section: 'waiting', id: PUB_A, decision: 'verify' }));
-    expect(html).toContain('<span lang="en">Publishers waiting for an identity check</span>');
-    expect(html).toContain('<span lang="en">Before you verify, check that:</span>');
+    expect(html).toContain(zhSpan('connect.cloud.review.waiting.heading'));
+    expect(html).toContain(zhSpan('connect.cloud.review.checklist.heading'));
+    expect(html).not.toContain('<span lang="en">Before you verify, check that:</span>');
     expect(html).toContain('<span lang="zh">学生社团</span>');
     expect(html).toContain('<span lang="zh">研究小组</span>');
   });
