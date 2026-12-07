@@ -14,6 +14,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { SavedEvidence } from "./SavedEvidence";
 import { SampleProfiles } from "./SampleProfiles";
 import { StatusHelp } from "./StatusHelp";
+import { useEvidenceReviewEligibility } from "./use-evidence-review-eligibility";
 import { evidenceTitle, fieldLabel, joinLabels, profileDisplayName, regionLabel, skillLabel, skillWithLevel } from "@/components/rpg/profile-labels";
 
 /** Browser-only: call from effects and event handlers. */
@@ -31,6 +32,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
   // Read before the profile effect below, so the view is known by the time the evidence appears.
   const [view, , viewReady] = useViewPreference();
   const [profile, setProfile] = useState<StudentProfile | null>();
+  const reviewEligibility = useEvidenceReviewEligibility();
   const [message, setMessage] = useState("");
   const [skillsInput, setSkillsInput] = useState("");
   const [selectedSkill, setSelectedSkill] = useState("");
@@ -179,7 +181,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <p role="status">{uiLabel(message)}</p>
         </form>
       </QuestCard>
-      <SavedEvidence profile={profile} ctx={linkContext} view={renderedView(view, viewReady)} onChange={refresh} onDelete={deleteEvidence} />
+      <SavedEvidence profile={profile} ctx={linkContext} view={renderedView(view, viewReady)} reviewEligibility={reviewEligibility} onChange={refresh} onDelete={deleteEvidence} />
     </div>
   );
 }

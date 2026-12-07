@@ -34,16 +34,12 @@ export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
     const statusValue = data.get("status");
     const skills = parseSkills(String(data.get("skills") ?? ""));
     const description = String(data.get("description") ?? "").trim() || null;
-    const changedContent = title !== item.title || kind !== item.kind ||
-      JSON.stringify(skills) !== JSON.stringify(item.skills) ||
-      (url || null) !== (item.url ?? null) || description !== (item.description ?? null);
     const updated = updateEvidence(item.id, {
       title,
       kind,
       skills,
-      // An earlier review cannot attest to content the student has since changed.
-      status: statusValue === "reviewed" && item.status === "reviewed" && !changedContent ? "reviewed" :
-        statusValue === "reviewed" ? "unverified" : toStudentStatus(statusValue),
+      // Reviewed is supplied by a separate server decision, never by a student edit.
+      status: toStudentStatus(statusValue),
       url: url || null,
       description,
     });
@@ -61,9 +57,8 @@ export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
         {kinds.map((kind) => <option key={kind} value={kind}>{uiLabel(kindLabel(kind))}</option>)}
       </select></label>
       <label>{t("Skills, separated by commas")} <input name="skills" defaultValue={item.skills.join(", ")} /></label>
-      <label>{t("Status")} <select name="status" defaultValue={item.status}>
+      <label>{t("Status")} <select name="status" defaultValue={item.status === "reviewed" ? "unverified" : item.status}>
         {studentStatuses.map((status) => <option key={status} value={status}>{uiLabel(statusLabels[status])}</option>)}
-        {item.status === "reviewed" && <option value="reviewed">{t("{status} (keep as is)", { status: uiLabel(statusLabels.reviewed) })}</option>}
       </select></label>
       <StatusHelp />
       <label>{t("Link")} <input name="url" type="url" defaultValue={item.url ?? ""} /></label>
