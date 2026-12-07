@@ -1428,3 +1428,117 @@ export function suspensionDue(counts: UpheldReportCounts): boolean {
   const reached = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= CONNECT_LIMITS.upheld_reports_to_suspend;
   return reached(c.reporters) || reached(c.incidents);
 }
+
+// ───────────────────────────── 发布者资料的逐项检查（C5 第 2 部分新增）─────────────────────────────
+
+/**
+ * 发布者种类：与 `connect_publishers.kind` 的 CHECK、`connect_register_publisher` / `connect_update_publisher` 里的清单相同
+ * （也等于 lib/connect/publishers.ts 的 PUBLISHER_KINDS；这里单独列出，免得规则文件引入示例发布者的数据）。
+ */
+export const CLOUD_PUBLISHER_KINDS = [
+  'research_group',
+  'student_club',
+  'nonprofit',
+  'project_team',
+  'individual',
+] as const satisfies readonly PublisherKind[];
+
+export type PublisherProfileProblemCode = 'required' | 'too_short' | 'too_long' | 'out_of_range' | 'not_https';
+
+export interface PublisherProfileProblem {
+  field: keyof PublisherProfileFields;
+  code: PublisherProfileProblemCode;
+}
+
+/**
+ * 发布者资料的表单逐项提示（`connect_register_publisher` / `connect_update_publisher` 的 invalid_input），按
+ * display_name、kind、organization_url、description 的顺序；没有问题时为 []，此时数据库不会因为输入拒绝。
+ * 与 SQL 相同：先 `btrim`（只去首尾空格，制表符、换行不去），长度按字符（码点）数。
+ * - display_name：不是字符串或去掉首尾空格后为空 → required；少于 2 个字符 → too_short；多于 80 个 → too_long；
+ * - kind：没有 → required；不在 CLOUD_PUBLISHER_KINDS 里 → out_of_range；
+ * - organization_url：null / 空白 = 没填（数据库存 null）；不是字符串、或去掉首尾空格后不是 `https://` 加非空白字符 → not_https；
+ *   多于 300 个字符 → too_long（两条可以同时出现）；
+ * - description：null / 空白 = 没填；不是字符串 → out_of_range；去掉首尾空格后多于 1000 个字符 → too_long。
+ * 不看发布者现在的状态（suspended、not_publisher 等由数据库判断）。不修改输入。
+ */
+export function publisherProfileProblems(profile: Partial<PublisherProfileFields> | null | undefined): PublisherProfileProblem[] {
+  const p: Record<string, unknown> = isObj(profile) ? profile : {};
+  const out: PublisherProfileProblem[] = [];
+  const add = (field: keyof PublisherProfileFields, code: PublisherProfileProblemCode) => out.push({ field, code });
+
+  const name = typeof p.display_name === 'string' ? btrim(p.display_name) : '';
+  if (name === '') add('display_name', 'required');
+  else if (charLength(name) < CONNECT_MAX.publisher_name_min) add('display_name', 'too_short');
+  else if (charLength(name) > CONNECT_MAX.publisher_name) add('display_name', 'too_long');
+
+  if (isNullish(p.kind)) add('kind', 'required');
+  else if (!isOneOf(CLOUD_PUBLISHER_KINDS, p.kind)) add('kind', 'out_of_range');
+
+  const url = p.organization_url;
+  if (!isNullish(url)) {
+    if (typeof url !== 'string') add('organization_url', 'not_https');
+    else if (btrim(url) !== '') {
+      const v = btrim(url);
+      if (!HTTPS_RE.test(v)) add('organization_url', 'not_https');
+      if (charLength(v) > CONNECT_MAX.publisher_url) add('organization_url', 'too_long');
+    }
+  }
+
+  const description = p.description;
+  if (!isNullish(description)) {
+    if (typeof description !== 'string') add('description', 'out_of_range');
+    else if (charLength(btrim(description)) > CONNECT_MAX.publisher_description) add('description', 'too_long');
+  }
+  return out;
+}
+
+// ───────────────────────────── 两个数据库函数返回的行（C5 第 2 部分新增）─────────────────────────────
+
+/**
+ * `connect_published_quests()` 的一行（有账号的人看到的列表：已发布、发布者已核实、截止日期不早于 UTC 今天）。
+ * 内容列都填完整了（离开草稿时的完整性约束），所以除 location（online 时可为空）、日期、两个数字外都不为 null。
+ * 不含 status、两个「不收费」声明（这里一定为 true）和除 published_at 以外的时间列。publisher_id 是发布者的账号 id
+ * （也是举报发布者时的目标 id）。
+ */
+export interface CloudPublishedQuest {
+  id: string;
+  title: string;
+  goal: string;
+  category: OpportunityCategory;
+  eligibility: string;
+  format: CloudQuestFormat;
+  location: string | null;
+  schedule: string;
+  start_date: ISODate | null;
+  end_date: ISODate | null;
+  hours_per_week: number | null;
+  compensation: string;
+  pay_usd: number | null;
+  deadline: ISODate;
+  source_url: string;
+  published_at: string;
+  publisher_id: string;
+  publisher_name: string;
+  publisher_kind: PublisherKind;
+}
+
+/**
+ * `connect_my_invitations()` 的一行（学生收到的邀请，发布者撤回的不在里面）。quest_status / publisher_status 是原始状态；
+ * 任务标题、截止日期、官方链接只在任务已发布且发布者已核实时给，发布者名称和种类只在发布者已核实时给，否则为 null。
+ * 没有任何联系方式。
+ */
+export interface CloudMyInvitation {
+  id: string;
+  status: Exclude<CloudInvitationStatus, 'withdrawn'>;
+  sent_at: string;
+  responded_at: string | null;
+  quest_id: string;
+  quest_title: string | null;
+  quest_deadline: ISODate | null;
+  quest_source_url: string | null;
+  quest_status: QuestStatus;
+  publisher_id: string;
+  publisher_name: string | null;
+  publisher_kind: PublisherKind | null;
+  publisher_status: PublisherStatus;
+}
