@@ -3010,6 +3010,7 @@
   "organizer.ui.tip.d_ties": "Qué significa un empate",
   "passport.review.heading": "Revisión de evidencia",
   "passport.review.submit": "Enviar para revisión",
+  "passport.review.before_submit": "Un revisor verá todo el texto de esta evidencia. No incluyas datos de contacto ni otra información personal.",
   "passport.review.checking": "Comprobando si la cuenta cumple los requisitos…",
   "passport.review.sign_in": "Inicia sesión con una cuenta de estudiante adulto para enviar evidencia a revisión.",
   "passport.review.minor": "Los estudiantes de 13 a 17 años todavía no pueden enviar evidencia a revisión. El consentimiento de sus tutores se considerará después de la revisión legal.",

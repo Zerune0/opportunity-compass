@@ -63,6 +63,7 @@ export function EvidenceReviewPanel({ item, eligibility, review }: {
     </p> : null}
     {pending && <p className="rpg-small" role="status">{t("passport.review.pending")}</p>}
     {!current && !pending && <>
+      <p className="rpg-small">{t("passport.review.before_submit")}</p>
       <RpgButton type="button" variant="secondary" disabled={!enabled} onClick={() => setMockReview({
         state: "pending", content: { title: item.title, kind: item.kind, skills: [...item.skills], url: item.url, description: item.description },
       })}>

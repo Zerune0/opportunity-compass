@@ -3010,6 +3010,7 @@
   "organizer.ui.tip.d_ties": "What a tie means",
   "passport.review.heading": "Evidence review",
   "passport.review.submit": "Submit for review",
+  "passport.review.before_submit": "A reviewer will see all text in this evidence. Do not include contact details or other personal information.",
   "passport.review.checking": "Checking account eligibility…",
   "passport.review.sign_in": "Sign in with an adult student account to submit evidence for review.",
   "passport.review.minor": "Review submissions for ages 13–17 are not available yet. Guardian consent will be considered after legal review.",

@@ -3010,6 +3010,7 @@
   "organizer.ui.tip.d_ties": "结果相同说明什么",
   "passport.review.heading": "证据审核",
   "passport.review.submit": "提交审核",
+  "passport.review.before_submit": "审核人会看到这条证据的全部文字。请勿填写联系方式等个人信息。",
   "passport.review.checking": "正在检查账号资格…",
   "passport.review.sign_in": "请登录成年学生账号后提交证据审核。",
   "passport.review.minor": "13–17 岁学生暂不能提交审核。监护人确认将在法律审阅后考虑。",

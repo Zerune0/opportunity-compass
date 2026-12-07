@@ -20,6 +20,7 @@ describe("Passport evidence review mock contract", () => {
     expect(render("minor")).toContain("ages 13–17");
     expect(render("adult")).toMatch(/<button disabled=""[^>]*>Submit for review<\/button>/);
     expect(render("adult")).toContain("not available yet");
+    expect(render("adult")).toContain("Do not include contact details or other personal information.");
   });
 
   it("shows the fixed reviewer label, decision date and certification limit only for a matching decision", () => {
