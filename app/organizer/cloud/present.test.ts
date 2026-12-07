@@ -511,7 +511,9 @@ describe('language marking', () => {
   const noneTranslated = () => false;
 
   it('a key is in the site language only when it is translated; English pages are English', () => {
-    expect(keyLang('zh', 'import.cloud.heading')).toBe('en');
+    // Every key of this page is in messages/ now: the real dictionaries mark it in the site language.
+    expect(keyLang('zh', 'import.cloud.heading')).toBe('zh');
+    expect(keyLang('es', 'import.cloud.heading')).toBe('es');
     expect(keyLang('zh', 'import.form.problem')).toBe('zh');
     expect(keyLang('es', 'import.saved.checking')).toBe('es');
     expect(keyLang('en', 'import.form.problem')).toBe('en');
@@ -520,9 +522,11 @@ describe('language marking', () => {
   });
 
   it('the page is English until every key of this page is translated, then it is the site language', () => {
-    expect(pageLang('zh')).toBe('en');
-    expect(pageLang('es')).toBe('en');
+    // With the real dictionaries every key of this page is translated.
+    expect(pageLang('zh')).toBe('zh');
+    expect(pageLang('es')).toBe('es');
     expect(pageLang('en')).toBe('en');
+    expect(pageLang('zh', noneTranslated)).toBe('en');
     expect(pageLang('zh', allTranslated)).toBe('zh');
     // Part of the keys merged: still English at the root (the merged ones are marked one by one in the view).
     const half = new Set(CLOUD_KEYS.slice(0, 40));
