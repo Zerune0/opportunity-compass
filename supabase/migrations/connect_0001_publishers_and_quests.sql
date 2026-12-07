@@ -1,6 +1,8 @@
 -- Opportunity Compass · C5 真实 Connect 第 1 部分：发布者、任务、审核记录、每日计数（2026-12-05）
 -- 这一部分只有数据库，没有页面；正式环境里 Connect 仍然隐藏（app/connect/unavailable.tsx），本地示例不受影响。
 -- - 只对登录用户开放：anon 在任何 connect_* 表和函数上都没有权限。每张表都开行级权限（RLS）。
+--   学生能读的东西（已发布的任务列表、已核实的发布者、标签词表）还要求 auth.uid() 有 accounts 行
+--   （connect_has_account）：只登录、没建账号（没同意条款、没填年龄段）的会话什么都读不到。
 -- - 带规则的写入一律走 security definer 函数。这些函数以所有者身份运行、不受 RLS 限制，所以每个函数都自己用
 --   auth.uid() 判断「是不是调用者本人的行」，从不相信参数里传来的身份。
 --   客户端能直接写的只有任务草稿：列级授权只给内容列，状态和时间列只能由函数改；删除草稿也走函数
@@ -17,6 +19,9 @@
 -- - 任务离开草稿之前必须填完整，并声明「不收任何费用」「不要求预先付款」（表约束 connect_quests_complete）：
 --   「不允许收费任务」就靠这一条执行，审核人再核对这份声明。
 -- - 学生只能通过 connect_published_quests() 读到已发布的任务；没有任何策略让别的账号直接读任务表。
+-- - 发布者被停用（不管是审核人手动、举报自动还是年龄段更正）：它已发布的任务全部退回审核中（触发器
+--   connect_publishers_suspend_quests），离开学生的列表。恢复（reinstate → 未核实）、再核实都不会让它们自动回来：
+--   审核人要逐个重新通过（approve）。
 -- - 加锁顺序（三个文件一致，避免死锁）：举报 → 发布者 → 任务 → 学生分享设置 → 邀请。
 --   锁发布者行一律用 for no key update（不改主键）：别的表插入时外键检查会对发布者行加 for key share，
 --   它和 for no key update 不冲突，所以学生屏蔽发布者（插入 connect_blocks）这类在学生设置之后才碰到发布者行的
@@ -104,6 +109,22 @@ create table if not exists public.connect_publishers (
   updated_at timestamptz not null default now()
 );
 
+-- ───────── 有账号 ─────────
+-- 调用者有 accounts 行（只登录、没建账号的会话没有）。策略里会调用，所以登录用户可以执行（只能查到自己）。
+create or replace function public.connect_has_account()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.accounts a where a.id = auth.uid())
+$$;
+
+revoke all on function public.connect_has_account() from public;
+revoke all on function public.connect_has_account() from anon;
+grant execute on function public.connect_has_account() to authenticated;
+
 -- ───────── 审核人 ─────────
 -- 调用者是审核人：账号有 reviewer 角色、是成年账号、而且没有发布者身份（审核人和发布者必须是不同的人）。
 -- 策略里会调用，所以登录用户可以执行（只能查到自己）。
@@ -156,7 +177,7 @@ create policy "connect_publishers: reviewers read all" on public.connect_publish
   for select to authenticated using (public.connect_is_reviewer());
 drop policy if exists "connect_publishers: signed-in read verified" on public.connect_publishers;
 create policy "connect_publishers: signed-in read verified" on public.connect_publishers
-  for select to authenticated using (auth.uid() is not null and status = 'verified');
+  for select to authenticated using (status = 'verified' and public.connect_has_account());
 
 -- 只读；注册、修改、审核都走下面的函数。
 revoke all on public.connect_publishers from anon, authenticated;
@@ -723,6 +744,7 @@ revoke all on function public.connect_review_quest(uuid, text, text, timestamptz
 grant execute on function public.connect_review_quest(uuid, text, text, timestamptz) to authenticated;
 
 -- ───────── 已发布的任务（学生看到的列表）─────────
+-- 未登录 → not_signed_in；没有账号 → no_account。
 -- 只返回：已发布、发布者已核实、截止日期不早于 UTC 今天的任务。不返回状态和其他时间列（只有 published_at）。
 -- 输出列名同时是 plpgsql 变量名，所以查询里每一列都写表别名，并声明冲突时按列名解释。
 create or replace function public.connect_published_quests()
@@ -757,6 +779,9 @@ begin
   if auth.uid() is null then
     raise exception 'connect:not_signed_in';
   end if;
+  if not public.connect_has_account() then
+    raise exception 'connect:no_account';
+  end if;
   return query
     select q.id, q.title, q.goal, q.category, q.eligibility, q.format, q.location, q.schedule,
            q.start_date, q.end_date, q.hours_per_week, q.compensation, q.pay_usd, q.deadline, q.source_url,
@@ -773,3 +798,32 @@ $$;
 revoke all on function public.connect_published_quests() from public;
 revoke all on function public.connect_published_quests() from anon;
 grant execute on function public.connect_published_quests() to authenticated;
+
+-- ───────── 发布者被停用 → 已发布的任务退回审核中 ─────────
+-- 状态从别的变成 suspended 时：它已发布的任务改为 in_review（清空 reviewed_at、published_at；submitted_at 保留，
+-- 审核人重新通过时照常带上看到的 submitted_at），离开学生的列表；指向这些任务的待回应邀请由 connect_0002 的
+-- 任务状态触发器撤回。恢复（reinstate）和再核实都不会自动重新发布：发布者核实之后，审核人要逐个重新通过。
+-- 草稿、审核中、退回、下架的任务不动。加锁顺序：发布者（正在更新的行）→ 任务。
+create or replace function public.connect_publishers_suspend_quests()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.connect_quests
+    set status = 'in_review', reviewed_at = null, published_at = null
+    where publisher_id = new.account_id and status = 'published';
+  return null;
+end;
+$$;
+
+drop trigger if exists connect_publishers_suspend_quests on public.connect_publishers;
+create trigger connect_publishers_suspend_quests after update of status on public.connect_publishers
+  for each row
+  when (new.status = 'suspended' and old.status is distinct from 'suspended')
+  execute function public.connect_publishers_suspend_quests();
+
+revoke all on function public.connect_publishers_suspend_quests() from public;
+revoke all on function public.connect_publishers_suspend_quests() from anon;
+revoke all on function public.connect_publishers_suspend_quests() from authenticated;

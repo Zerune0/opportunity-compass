@@ -6,18 +6,26 @@
 --   同一个人对同一个对象同时只能有一条未处理的举报；每天最多 connect_limit('reports_per_day') 条。
 -- - 证据留在举报里：提交时把举报人当时看得到的内容存进 snapshot（之后对方改内容、撤回、删账号都不影响）；
 --   被举报的发布者删除账号后举报仍然保留（publisher_id 变为空），照常可以处理。
--- - 举报人只能读自己的举报；被举报的一方读不到；审核人能读全部，关于自己卡片的举报除外。审核人的说明不存在这里
+-- - 举报人只能读自己的举报，而且读不到 snapshot（列级授权不给 snapshot；举报人能读自己举报的状态、理由、说明）：
+--   学生清空分享之后，举报过他卡片的发布者从任何地方都读不到他的技能、兴趣、证据。snapshot 只有审核人能读，
+--   而且只能通过 connect_report_snapshot()（规则和审核人读举报的策略相同）。
+--   被举报的一方读不到；审核人能读全部，关于自己卡片的举报除外。审核人的说明不存在这里
 --   （只写进 connect_review_log），所以举报人看不到。审核人不可能有发布者身份（connect_is_reviewer）；
 --   审核人自己的卡片被举报时，他读不到也处理不了（own_record）。
--- - 审核人维持举报（uphold）时：任务举报 → 已发布的任务下架；同一发布者被维持的举报达到
---   connect_limit('upheld_reports_to_suspend') 条 → 自动停用；学生卡片举报 → 关掉分享并锁定（卡片随即删除）。
+-- - 审核人维持举报（uphold）时：任务举报 → 已发布的任务下架；同一发布者被维持的举报来自
+--   connect_limit('upheld_reports_to_suspend') 个不同的举报人，或者涉及这么多件不同的事 → 自动停用（停用时它已发布的
+--   任务退回审核中，见 connect_0001）。「一件事」= coalesce(quest_id, target_id)：同一任务的任务举报和邀请举报算
+--   同一件事，举报发布者本人算一件事。所以同一个学生对同一件事的两条举报（比如先举报邀请、再举报它指向的任务）
+--   只算一次，不会单独让发布者被停用；两个学生举报同一件事，或者举报两件不同的事，才会。
+--   学生卡片举报 → 关掉分享并锁定（卡片随即删除）。
 --   发给这张卡片的待回应邀请保持待回应（改成 withdrawn 会让发布者看出学生被处理过），锁定期间学生不能接受。
 --   之后只有审核人能解锁（connect_unlock_talent），解锁后分享仍然关着，要学生自己重新打开。
 -- 在 connect_0002 之后运行；可以重复运行。
 
 -- ───────── 举报 ─────────
 -- publisher_id = 被涉及的发布者（学生卡片举报为空；发布者删除账号后也为空）；share_handle 只在学生卡片举报时有值。
--- snapshot = 提交时举报人看得到的内容（由 connect_file_report 填，客户端不能写；能读这一行的人都能读）：
+-- snapshot = 提交时举报人看得到的内容（由 connect_file_report 填，客户端不能写；客户端不能直接读这一列，
+--   审核人通过 connect_report_snapshot() 读，举报人读不到）：
 --   quest / invitation：任务的内容列（title、goal、category、eligibility、format、location、schedule、start_date、
 --     end_date、hours_per_week、compensation、pay_usd、deadline、source_url）和 publisher_display_name；
 --   publisher：display_name、kind、organization_url、description；
@@ -67,8 +75,49 @@ create policy "connect_reports: reviewers read all" on public.connect_reports
     )
   );
 
+-- 列级授权：除 snapshot 以外的列都可以读（行仍然受上面的策略限制）。snapshot 只经由 connect_report_snapshot()。
+-- revoke all 同时收回以前的版本给过的整表 select 和各列的权限。
 revoke all on public.connect_reports from anon, authenticated;
-grant select on public.connect_reports to authenticated;
+grant select (
+  id, reporter_id, target_kind, target_id, publisher_id, quest_id, share_handle,
+  reason, details, status, created_at, handled_at
+) on public.connect_reports to authenticated;
+
+-- ───────── 审核人读举报的 snapshot ─────────
+-- 不是审核人 → not_reviewer；找不到，或是审核人读不到的举报（关于他自己卡片的、涉及他自己发布者身份的）→ not_found。
+-- 举报人（不是审核人）一律 not_reviewer，所以举报人读不到自己举报里的 snapshot。
+create or replace function public.connect_report_snapshot(p_report uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_snapshot jsonb;
+begin
+  if not public.connect_is_reviewer() then
+    raise exception 'connect:not_reviewer';
+  end if;
+  select r.snapshot into v_snapshot
+    from public.connect_reports r
+    where r.id = p_report
+      and r.publisher_id is distinct from v_uid
+      and not exists (
+        select 1 from public.connect_talent_settings s
+        where s.account_id = v_uid and s.share_handle = r.share_handle
+      );
+  if not found then
+    raise exception 'connect:not_found';
+  end if;
+  return v_snapshot;
+end;
+$$;
+
+revoke all on function public.connect_report_snapshot(uuid) from public;
+revoke all on function public.connect_report_snapshot(uuid) from anon;
+grant execute on function public.connect_report_snapshot(uuid) to authenticated;
 
 -- ───────── 提交举报 ─────────
 -- 检查顺序：未登录 → 没有账号 → 理由不在清单 / 补充说明超过 1000 个字符（invalid_input）→ 对象种类不认识（bad_target）→
@@ -241,7 +290,8 @@ grant execute on function public.connect_file_report(text, uuid, text, text) to 
 -- 记录 uphold_report / dismiss_report。
 -- 维持时：学生卡片 → 关掉分享并锁定（记录 lock_talent；发给这张卡片的待回应邀请不动，锁定期间学生不能接受）；
 -- 其他 → publisher_id 为空（发布者已删除账号）时到此为止；否则先锁发布者行，任务举报且任务已发布 → 下架
--- （记录 remove_quest），再数这个发布者被维持的举报，达到上限且还没停用 → 停用（记录 auto_suspend_publisher）。
+-- （记录 remove_quest），再数这个发布者被维持的举报涉及多少个不同的举报人、多少件不同的事
+-- （coalesce(quest_id, target_id)），任何一个达到上限且还没停用 → 停用（记录 auto_suspend_publisher）。
 -- 加锁顺序：举报 → 发布者 → 任务 → 学生设置 → 邀请。
 create or replace function public.connect_handle_report(p_report uuid, p_decision text, p_note text)
 returns void
@@ -259,7 +309,8 @@ declare
   v_quest uuid;
   v_handle uuid;
   v_pub_status text;
-  v_upheld integer;
+  v_reporters integer;
+  v_incidents integer;
 begin
   if not public.connect_is_reviewer() then
     raise exception 'connect:not_reviewer';
@@ -333,10 +384,14 @@ begin
     end if;
   end if;
 
-  select count(*) into v_upheld
+  -- 不同的举报人（举报人删除账号后 reporter_id 为空，不计入）和不同的事（同一任务的任务举报、邀请举报算一件）。
+  select count(distinct r.reporter_id), count(distinct coalesce(r.quest_id, r.target_id))
+    into v_reporters, v_incidents
     from public.connect_reports r
     where r.publisher_id = v_publisher and r.status = 'upheld';
-  if v_upheld >= public.connect_limit('upheld_reports_to_suspend') and v_pub_status <> 'suspended' then
+  if (v_reporters >= public.connect_limit('upheld_reports_to_suspend')
+      or v_incidents >= public.connect_limit('upheld_reports_to_suspend'))
+     and v_pub_status <> 'suspended' then
     update public.connect_publishers
       set status = 'suspended', suspended_at = now()
       where account_id = v_publisher;

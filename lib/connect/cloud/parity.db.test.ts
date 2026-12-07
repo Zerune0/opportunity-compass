@@ -63,6 +63,7 @@ import {
   settingsForAgeBand,
   submitQuestRefusal,
   suspensionDue,
+  upheldReportCounts,
   validateTalentSettings,
   type CloudInvitation,
   type CloudInvitationStatus,
@@ -1839,6 +1840,7 @@ describe('talent settings and cards', () => {
     out.push(
       ['every evidence kind', { ...S, evidence: EVIDENCE_KINDS.map((kind) => ev({ kind })) }],
       ['every evidence status', { ...S, evidence: EVIDENCE_STATUSES.map((status) => ev({ status })) }],
+      ...EVIDENCE_STATUSES.map((status): [string, unknown] => [`evidence status ${status}`, { ...S, evidence: [ev({ status })] }]),
       [`${CONNECT_MAX.talent_evidence} evidence items`, { ...S, evidence: many(CONNECT_MAX.talent_evidence, () => ev()) }],
       [`${CONNECT_MAX.talent_evidence + 1} evidence items`, { ...S, evidence: many(CONNECT_MAX.talent_evidence + 1, () => ev()) }],
     );
@@ -1955,7 +1957,7 @@ describe('talent settings and cards', () => {
       evidence: [
         { kind: 'project', status: 'self_reported', skills: ['Python', 'python', 'SQL', ' sql '] },
         { kind: 'project', status: 'self_reported', skills: ['python'] },
-        { kind: 'certificate', status: 'reviewed', skills: [] },
+        { kind: 'certificate', status: 'unverified', skills: [] },
       ],
     };
     for (const [band, uid] of BANDS()) {
@@ -2391,7 +2393,6 @@ describe('invitations', () => {
     student: string;
     invitation: string;
     action: string | null;
-    contact?: string | null;
     facts?: Partial<RespondInvitationFacts>;
   }
 
@@ -2407,22 +2408,6 @@ describe('invitations', () => {
     db.admin('update public.connect_invitations set status = $2 where id = $1', [id, status]);
 
   type RespondCase = [string, ConnectErrorCode | null, () => Promise<RespondSetup>];
-  const acceptWith = (contact: string | null, expected: ConnectErrorCode | null): RespondCase => [
-    `accept with contact ${show(contact)}`,
-    expected,
-    async () => {
-      const w = await invited();
-      return { student: w.s.id, invitation: w.inv, action: 'accept', contact };
-    },
-  ];
-  const withContact = (action: 'decline' | 'block', contact: string): RespondCase => [
-    `${action} with contact ${show(contact)}`,
-    'bad_action',
-    async () => {
-      const w = await invited();
-      return { student: w.s.id, invitation: w.inv, action, contact };
-    },
-  ];
   const fromStatus = (action: 'accept' | 'decline' | 'block', status: 'accepted' | 'declined' | 'blocked', expected: ConnectErrorCode | null): RespondCase => [
     `${action} an invitation that is ${status}`,
     expected,
@@ -2434,8 +2419,14 @@ describe('invitations', () => {
   ];
 
   const RESPOND_CASES: RespondCase[] = [
-    ...[null, '', '   ', 'abc', '\tab', 'me@example.com', repeat(200), repeat(200, EMOJI), `  ${repeat(200)}  `].map((c) => acceptWith(c, null)),
-    ...['ab', '  ab  ', ' a ', repeat(201), repeat(201, EMOJI), `\t${repeat(200)}`].map((c) => acceptWith(c, 'invalid_input')),
+    [
+      'accept (no contact: the first version has no contact exchange)',
+      null,
+      async () => {
+        const w = await invited();
+        return { student: w.s.id, invitation: w.inv, action: 'accept' };
+      },
+    ],
     ...(['maybe', 'ACCEPT', '', null] as const).map(
       (action): RespondCase => [
         `action ${show(action)}`,
@@ -2446,9 +2437,8 @@ describe('invitations', () => {
         },
       ],
     ),
-    ...['x', '', '   ', 'me@example.com'].flatMap((c) => [withContact('decline', c), withContact('block', c)]),
     [
-      'decline without a contact',
+      'decline',
       null,
       async () => {
         const w = await invited();
@@ -2456,7 +2446,7 @@ describe('invitations', () => {
       },
     ],
     [
-      'block without a contact',
+      'block',
       null,
       async () => {
         const w = await invited();
@@ -2504,7 +2494,7 @@ describe('invitations', () => {
       async () => {
         const w = await invited();
         await db.as(w.p, 'select public.connect_withdraw_invitation($1)', [w.inv]);
-        return { student: w.s.id, invitation: w.inv, action: 'maybe', contact: 'x', facts: { status: 'withdrawn' } };
+        return { student: w.s.id, invitation: w.inv, action: 'maybe', facts: { status: 'withdrawn' } };
       },
     ],
     fromStatus('accept', 'accepted', 'bad_transition'),
@@ -2517,12 +2507,12 @@ describe('invitations', () => {
     fromStatus('block', 'declined', null),
     fromStatus('block', 'blocked', null),
     [
-      'decline a blocked invitation with a contact (bad_action first)',
+      'an unknown action on a blocked invitation (bad_action first)',
       'bad_action',
       async () => {
         const w = await invited();
         await setInvitationStatus(w.inv, 'blocked');
-        return { student: w.s.id, invitation: w.inv, action: 'decline', contact: 'x', facts: { status: 'blocked' } };
+        return { student: w.s.id, invitation: w.inv, action: 'unblock', facts: { status: 'blocked' } };
       },
     ],
     ...(['accept', 'decline', 'block'] as const).map(
@@ -2555,15 +2545,6 @@ describe('invitations', () => {
         },
       ],
     ),
-    [
-      'locked: accept with a too-short contact (sharing_locked first)',
-      'sharing_locked',
-      async () => {
-        const w = await invited();
-        await lockSettings(db, w.s.id);
-        return { student: w.s.id, invitation: w.inv, action: 'accept', contact: 'ab', facts: { locked: true } };
-      },
-    ],
     [
       'locked: accept an accepted invitation (bad_transition first)',
       'bad_transition',
@@ -2607,13 +2588,16 @@ describe('invitations', () => {
     ],
     ...(['unverified', 'suspended'] as const).map(
       (status): RespondCase => [
-        `the publisher is now ${status} (status trigger off, so the invitation is still pending)`,
+        `the publisher is now ${status} (status triggers off, so the invitation is still pending)`,
         'no_longer_available',
         async () => {
           const w = await invited();
-          await withoutTrigger('connect_publishers', 'connect_publishers_status_changed', async () => {
-            await db.admin('update public.connect_publishers set status = $2 where account_id = $1', [w.p, status]);
-          });
+          // 停用时另一个触发器把已发布的任务退回审核中（任务的触发器又会撤回邀请），这里也关掉。
+          await withoutTrigger('connect_publishers', 'connect_publishers_status_changed', () =>
+            withoutTrigger('connect_publishers', 'connect_publishers_suspend_quests', async () => {
+              await db.admin('update public.connect_publishers set status = $2 where account_id = $1', [w.p, status]);
+            }),
+          );
           return { student: w.s.id, invitation: w.inv, action: 'accept', facts: { publisherStatus: status } };
         },
       ],
@@ -2640,17 +2624,6 @@ describe('invitations', () => {
           await db.admin(`update public.connect_publishers set status = 'unverified' where account_id = $1`, [w.p]);
         });
         return { student: w.s.id, invitation: w.inv, action: 'accept', facts: { ageBand: '13_17', publisherStatus: 'unverified' } };
-      },
-    ],
-    [
-      'the quest removed and a too-short contact (no_longer_available first)',
-      'no_longer_available',
-      async () => {
-        const w = await invited();
-        await withoutTrigger('connect_quests', 'connect_quests_status_changed', async () => {
-          await db.admin(`update public.connect_quests set status = 'removed' where id = $1`, [w.q]);
-        });
-        return { student: w.s.id, invitation: w.inv, action: 'accept', contact: 'ab', facts: { questStatus: 'removed' } };
       },
     ],
     [
@@ -2688,18 +2661,17 @@ describe('invitations', () => {
       ageBand: '18_plus',
       action: bad(s.action),
       status: 'pending',
-      contact: s.contact ?? null,
       publisherStatus: 'verified',
       questStatus: 'published',
       locked: false,
       ...s.facts,
     };
-    const db_ = answer(await respond(db, s.student, s.invitation, s.action, s.contact ?? null));
+    const db_ = answer(await respond(db, s.student, s.invitation, s.action));
     expect(respondInvitationRefusal(facts), 'ts').toBe(expected);
     expect(db_.code, `sql: ${db_.message}`).toBe(expected);
   });
 
-  /** 学生收到的邀请：pending、accepted（留了联系方式）、declined、blocked、withdrawn 各一条，来自不同的发布者。 */
+  /** 学生收到的邀请：pending、accepted、declined、blocked、withdrawn 各一条，来自不同的发布者。 */
   async function invitationsOfEveryStatus(s: { id: string; handle: string }) {
     const make = async () => {
       const p = await newPublisher(db, reviewer);
@@ -2707,7 +2679,7 @@ describe('invitations', () => {
     };
     const pending = await make();
     const accepted = await make();
-    expect(await respond(db, s.id, accepted, 'accept', 'jane@example.com')).toBeNull();
+    expect(await respond(db, s.id, accepted, 'accept')).toBeNull();
     const declined = await make();
     expect(await respond(db, s.id, declined, 'decline')).toBeNull();
     const blocked = await make();
@@ -2719,8 +2691,8 @@ describe('invitations', () => {
   }
 
   async function invitationRow(id: string) {
-    const rows = await db.admin<{ status: string; student_contact: string | null; responded: boolean }>(
-      'select status, student_contact, responded_at is not null as responded from public.connect_invitations where id = $1',
+    const rows = await db.admin<{ status: string; responded: boolean }>(
+      'select status, responded_at is not null as responded from public.connect_invitations where id = $1',
       [id],
     );
     return rows[0];
@@ -2747,10 +2719,10 @@ describe('invitations', () => {
       expect(saveTalentSettingsRefusal({ ageBand: '18_plus', settings: wiped, confirmedWithAdult: false, locked })).toBeNull();
       expect(await saveSettings(db, s.id, wiped, false)).toBeNull();
 
-      expect(await invitationRow(inv.pending)).toEqual({ status: 'declined', student_contact: null, responded: true });
-      expect(await invitationRow(inv.accepted)).toEqual({ status: 'declined', student_contact: null, responded: true });
-      expect(await invitationRow(inv.declined)).toEqual({ status: 'declined', student_contact: null, responded: true });
-      expect(await invitationRow(inv.blocked)).toEqual({ status: 'blocked', student_contact: null, responded: true });
+      expect(await invitationRow(inv.pending)).toEqual({ status: 'declined', responded: true });
+      expect(await invitationRow(inv.accepted)).toEqual({ status: 'declined', responded: true });
+      expect(await invitationRow(inv.declined)).toEqual({ status: 'declined', responded: true });
+      expect(await invitationRow(inv.blocked)).toEqual({ status: 'blocked', responded: true });
       expect((await invitationRow(inv.withdrawn)).status).toBe('withdrawn');
     }
     // 没有设置行：什么都不做，也不报错。
@@ -2772,7 +2744,7 @@ describe('invitations', () => {
     expect(await storedSettings(db, s.id)).toEqual(after);
     expect(await cardOf(db, s.id)).toEqual(cardFromSettings(after, '13_17', false));
     expect(await cardOf(db, s.id)).toBeNull();
-    expect(await invitationRow(inv.accepted)).toEqual({ status: 'declined', student_contact: null, responded: true });
+    expect(await invitationRow(inv.accepted)).toEqual({ status: 'declined', responded: true });
     expect((await invitationRow(inv.pending)).status).toBe('pending');
     expect((await invitationRow(inv.declined)).status).toBe('declined');
     expect((await invitationRow(inv.blocked)).status).toBe('blocked');
@@ -2782,7 +2754,6 @@ describe('invitations', () => {
       ageBand: '13_17',
       action: 'accept',
       status: 'pending',
-      contact: null,
       publisherStatus: 'verified',
       questStatus: 'published',
       locked: false,
@@ -3171,7 +3142,6 @@ describe('reports and automatic suspension', () => {
       ageBand: '18_plus',
       action,
       status: (await invitationOf(id)).status,
-      contact: null,
       publisherStatus: 'verified',
       questStatus: 'published',
       locked,
@@ -3185,34 +3155,33 @@ describe('reports and automatic suspension', () => {
     expect((await invitationOf(toDecline)).status).toBe('declined');
   });
 
-  it('suspensionDue(n) ↔ whether the n-th upheld report suspends the publisher (dismissed reports do not count)', async () => {
+  it('upheldReportCounts + suspensionDue ↔ whether an upheld report suspends the publisher (distinct reporters or incidents; dismissed ones do not count)', async () => {
     const x = await newPublisher(db, reviewer);
-    type Step = { decision: 'uphold' | 'dismiss'; kind: 'publisher' | 'quest' } | 'reinstate';
+    const q1 = await insertQuest(db, x, { ...QUEST, deadline: later }, 'published');
+    const q2 = await insertQuest(db, x, { ...QUEST, deadline: later }, 'published');
+    // 学生 A 收到 q1 的邀请：他对「邀请」和「q1」的两条举报是同一件事。
+    const a = await db.newAccount('18_plus');
+    expect(await saveSettings(db, a, SETTINGS, true)).toBeNull();
+    const invA = await invite(db, x, await handleOf(db, a), q1);
+    const b = await db.newAccount('18_plus');
+    const c = await db.newAccount('18_plus');
+    type Step = { reporter: string; kind: ReportTargetKind; target: string; quest: string | null; decision: 'uphold' | 'dismiss' } | 'reinstate';
     const steps: Step[] = [
-      { decision: 'uphold', kind: 'publisher' },
-      { decision: 'dismiss', kind: 'publisher' },
-      { decision: 'uphold', kind: 'quest' },
-      { decision: 'uphold', kind: 'publisher' },
+      { reporter: a, kind: 'invitation', target: invA, quest: q1, decision: 'uphold' },
+      { reporter: a, kind: 'quest', target: q1, quest: q1, decision: 'uphold' },
+      { reporter: a, kind: 'publisher', target: x, quest: null, decision: 'dismiss' },
+      { reporter: b, kind: 'quest', target: q1, quest: q1, decision: 'uphold' },
       'reinstate',
-      { decision: 'uphold', kind: 'quest' },
+      { reporter: c, kind: 'quest', target: q2, quest: q2, decision: 'uphold' },
     ];
     // 全部举报先在发布者已核实、任务在列表里的时候提交（停用之后，没被邀请过的人就看不到它了），再按顺序处理。
     const reports = new Map<Step, string>();
     for (const step of steps) {
       if (step === 'reinstate') continue;
-      const reporter = await db.newAccount('18_plus');
-      const target = step.kind === 'publisher' ? x : await insertQuest(db, x, { ...QUEST, deadline: later }, 'published');
-      const [{ id }] = await db.as<{ id: string }>(reporter, 'select public.connect_file_report($1, $2, $3, $4) as id', [
-        step.kind,
-        target,
-        'misleading',
-        null,
-      ]);
-      reports.set(step, id);
+      reports.set(step, await fileReport(step.reporter, step.kind, step.target));
     }
-    let upheld = 0;
-    let suspensions = 0;
-    let checked = 0;
+    const upheld: Pick<CloudReport, 'reporter_id' | 'target_id' | 'quest_id' | 'status'>[] = [];
+    const outcomes: boolean[] = [];
     for (const step of steps) {
       if (step === 'reinstate') {
         await db.as(reviewer, `select public.connect_review_publisher($1, 'reinstate', 'Appeal accepted.', null)`, [x]);
@@ -3223,16 +3192,15 @@ describe('reports and automatic suspension', () => {
       const before = await publisherStatusOf(db, x);
       await db.as(reviewer, 'select public.connect_handle_report($1, $2, $3)', [reports.get(step), step.decision, 'Reviewed.']);
       const after = await publisherStatusOf(db, x);
-      if (step.decision === 'uphold') upheld += 1;
+      if (step.decision === 'uphold') upheld.push({ reporter_id: step.reporter, target_id: step.target, quest_id: step.quest, status: 'upheld' });
+      const counts = upheldReportCounts(upheld);
       const suspendedNow = before !== 'suspended' && after === 'suspended';
-      const label = `${step.decision} ${step.kind} report, ${upheld} upheld so far, publisher was ${before}`;
-      expect(suspendedNow, label).toBe(step.decision === 'uphold' && before !== 'suspended' && suspensionDue(upheld));
-      if (suspendedNow) suspensions += 1;
-      checked += 1;
+      const label = `${step.decision} ${step.kind} report, counts ${JSON.stringify(counts)}, publisher was ${before}`;
+      expect(suspendedNow, label).toBe(step.decision === 'uphold' && before !== 'suspended' && suspensionDue(counts));
+      outcomes.push(suspendedNow);
     }
-    expect(checked).toBe(5);
-    // 第 2 条成立时暂停；第 3 条时已经暂停；恢复后第 4 条成立又暂停。
-    expect(suspensions).toBe(2);
+    // A 对同一件事的两条举报不停用；B 举报同一件事（第二个举报人）才停用；恢复后 C 举报另一件事又停用。
+    expect(outcomes).toEqual([false, false, false, true, true]);
     const logs = await db.admin<{ n: number }>(
       `select count(*)::int as n from public.connect_review_log where action = 'auto_suspend_publisher' and target_id = $1`,
       [x],
@@ -3323,7 +3291,6 @@ const ROW_TYPES: Record<string, Record<string, 'YES' | 'NO'>> = {
     share_handle: 'NO',
     quest_id: 'NO',
     status: 'NO',
-    student_contact: 'YES',
     sent_at: 'NO',
     responded_at: 'YES',
   } satisfies Nullability<CloudInvitation>,

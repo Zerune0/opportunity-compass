@@ -95,6 +95,14 @@ async function invite(w: World, publisher: string, handle: string, quest: string
   return rows[0].id;
 }
 
+/** 客户端能读的举报列（snapshot 不给客户端，只有审核人经由 connect_report_snapshot 读）。 */
+const REPORT_CLIENT_COLUMNS =
+  'id, reporter_id, target_kind, target_id, publisher_id, quest_id, share_handle, reason, details, status, created_at, handled_at';
+
+/** 以某个账号的身份读一张表里它能读的全部列。 */
+const selectAllAs = (w: World, uid: string, table: string) =>
+  w.db.as(uid, `select ${table === 'connect_reports' ? REPORT_CLIENT_COLUMNS : '*'} from public.${table}`);
+
 const CONNECT_TABLES = [
   'connect_daily_counts',
   'connect_publishers',
@@ -269,7 +277,7 @@ describe('2. students do not see a quest until a reviewer has approved it', () =
   });
 });
 
-describe('3. a publisher can query only what the student chose to share, and never a contact detail', () => {
+describe('3. a publisher can query only what the student chose to share, and no contact detail exists to query', () => {
   let w: World;
   let publisher: string;
   let unverified: string;
@@ -332,7 +340,7 @@ describe('3. a publisher can query only what the student chose to share, and nev
     await invite(w, publisher, minor.handle, quest);
     let everything = '';
     for (const table of [...CONNECT_TABLES, 'accounts', 'consents', 'student_store', 'outcome_submissions']) {
-      everything += JSON.stringify(await w.db.as(publisher, `select * from public.${table}`));
+      everything += JSON.stringify(await selectAllAs(w, publisher, table));
     }
     everything += JSON.stringify(await w.db.as(publisher, 'select * from public.connect_published_quests()'));
     everything += JSON.stringify(await w.db.as(publisher, 'select * from public.connect_my_invitations()'));
@@ -342,38 +350,26 @@ describe('3. a publisher can query only what the student chose to share, and nev
     }
   });
 
-  it('a 13-17 student cannot accept, so no contact detail can ever be stored for them', async () => {
+  it('a 13-17 student cannot accept, but can decline', async () => {
     const [inv] = await w.db.as<{ id: string }>(minor.id, 'select id from public.connect_my_invitations()');
-    expect(await w.db.refusal(minor.id, `select public.connect_respond_invitation($1, 'accept', null)`, [inv.id])).toBe(
-      'connect:adults_only_accept',
-    );
-    expect(await w.db.refusal(minor.id, `select public.connect_respond_invitation($1, 'accept', 'mina@example.org')`, [inv.id])).toBe(
-      'connect:adults_only_accept',
-    );
-    expect(await w.db.as(publisher, 'select status, student_contact from public.connect_invitations where id = $1', [inv.id])).toEqual([
-      { status: 'pending', student_contact: null },
-    ]);
-    // 可以拒绝。
-    await w.db.as(minor.id, `select public.connect_respond_invitation($1, 'decline', null)`, [inv.id]);
-    expect(await w.db.as(publisher, 'select status, student_contact from public.connect_invitations where id = $1', [inv.id])).toEqual([
-      { status: 'declined', student_contact: null },
-    ]);
+    expect(await w.db.refusal(minor.id, `select public.connect_respond_invitation($1, 'accept')`, [inv.id])).toBe('connect:adults_only_accept');
+    expect(await w.db.as(publisher, 'select status from public.connect_invitations where id = $1', [inv.id])).toEqual([{ status: 'pending' }]);
+    await w.db.as(minor.id, `select public.connect_respond_invitation($1, 'decline')`, [inv.id]);
+    expect(await w.db.as(publisher, 'select status from public.connect_invitations where id = $1', [inv.id])).toEqual([{ status: 'declined' }]);
   });
 
-  it('an adult student: no contact before accepting, only what they typed after, gone again when they decline', async () => {
+  it('no contact exchange in the first version: accepting takes no contact, and the invitation has nowhere to keep one', async () => {
     const inv = await invite(w, publisher, adult.handle, quest);
-    const seen = () => w.db.as(publisher, 'select status, student_contact from public.connect_invitations where id = $1', [inv]);
-    expect(await seen()).toEqual([{ status: 'pending', student_contact: null }]);
-    await w.db.as(adult.id, `select public.connect_respond_invitation($1, 'accept', 'adult.student@example.org')`, [inv]);
-    expect(await seen()).toEqual([{ status: 'accepted', student_contact: 'adult.student@example.org' }]);
-    await w.db.as(adult.id, `select public.connect_respond_invitation($1, 'decline', null)`, [inv]);
-    expect(await seen()).toEqual([{ status: 'declined', student_contact: null }]);
-  });
-
-  it('the table itself refuses a contact detail on an invitation that is not accepted', async () => {
-    await expect(
-      w.db.admin(`update public.connect_invitations set student_contact = 'x@example.org' where status <> 'accepted'`),
-    ).rejects.toThrow(/check constraint/);
+    expect(
+      await w.db.refusal(adult.id, `select public.connect_respond_invitation($1, 'accept', 'adult.student@example.org')`, [inv]),
+    ).toMatch(/does not exist/);
+    await w.db.as(adult.id, `select public.connect_respond_invitation($1, 'accept')`, [inv]);
+    const [row] = await w.db.as(publisher, 'select * from public.connect_invitations where id = $1', [inv]);
+    expect(row.status).toBe('accepted');
+    expect(Object.keys(row).sort()).toEqual(['id', 'publisher_id', 'quest_id', 'responded_at', 'sent_at', 'share_handle', 'status']);
+    expect(Object.keys((await w.db.as(adult.id, 'select * from public.connect_my_invitations()'))[0])).not.toContain('student_contact');
+    await w.db.as(adult.id, `select public.connect_respond_invitation($1, 'decline')`, [inv]);
+    expect(await w.db.as(publisher, 'select status from public.connect_invitations where id = $1', [inv])).toEqual([{ status: 'declined' }]);
   });
 
   it('nobody can write invitations, cards or settings directly', async () => {
@@ -429,7 +425,7 @@ describe('3. a publisher can query only what the student chose to share, and nev
     const student = await newSharingStudent(w, '18_plus');
     const second = await newPublishedQuest(w, publisher, 'Second quest');
     const inv = await invite(w, publisher, student.handle, quest);
-    await w.db.as(student.id, `select public.connect_respond_invitation($1, 'block', null)`, [inv]);
+    await w.db.as(student.id, `select public.connect_respond_invitation($1, 'block')`, [inv]);
     expect(await w.db.as(publisher, 'select * from public.connect_talent_cards where share_handle = $1', [student.handle])).toEqual([]);
     expect(await w.db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [student.handle, second])).toBe(
       'connect:nothing_shared',
@@ -487,8 +483,18 @@ describe('4. report -> reviewer decision -> suspension, with a record', () => {
 
   it('the reporter reads their own report; the reported publisher reads none', async () => {
     expect(await w.db.as(students[0].id, 'select id, status from public.connect_reports')).toEqual([{ id: reports[0], status: 'open' }]);
-    expect(await w.db.as(publisher, 'select * from public.connect_reports')).toEqual([]);
+    expect(await selectAllAs(w, publisher, 'connect_reports')).toEqual([]);
     expect(await w.db.as(publisher, 'select * from public.connect_review_log')).toEqual([]);
+    // 举报人能读自己举报的状态和理由，读不到 snapshot。
+    expect(await w.db.as(students[0].id, 'select reason, details, status from public.connect_reports')).toEqual([
+      { reason: 'asks_for_payment', details: 'Asked me to pay a deposit.', status: 'open' },
+    ]);
+    expect(await w.db.refusal(students[0].id, 'select snapshot from public.connect_reports')).toMatch(/permission denied/);
+    expect(await w.db.refusal(students[0].id, 'select * from public.connect_reports')).toMatch(/permission denied/);
+    expect(await w.db.refusal(students[0].id, 'select public.connect_report_snapshot($1)', [reports[0]])).toBe('connect:not_reviewer');
+    // 审核人可以读。
+    const [{ snap }] = await w.db.as<{ snap: Row }>(w.reviewer, 'select public.connect_report_snapshot($1) as snap', [reports[0]]);
+    expect(snap).toMatchObject({ title: 'Weekend robotics build' });
   });
 
   it('only a reviewer can decide, and a note is required', async () => {
@@ -552,6 +558,24 @@ describe('4. report -> reviewer decision -> suspension, with a record', () => {
     expect(await w.db.admin('select status from public.connect_publishers where account_id = $1', [publisher])).toEqual([{ status: 'unverified' }]);
     expect(await w.db.as(students[2].id, 'select * from public.connect_published_quests()')).toEqual([]);
   });
+
+  it('verifying again does not bring the quests back: each one must be approved again', async () => {
+    // 停用时已发布的任务退回了审核中。
+    expect(await w.db.admin('select status, published_at from public.connect_quests where id = $1', [quest])).toEqual([
+      { status: 'in_review', published_at: null },
+    ]);
+    await w.db.as(
+      w.reviewer,
+      `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`,
+      [publisher],
+    );
+    expect(await w.db.admin('select status from public.connect_publishers where account_id = $1', [publisher])).toEqual([{ status: 'verified' }]);
+    expect(await w.db.as(students[2].id, 'select id from public.connect_published_quests()')).toEqual([]);
+    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [
+      quest,
+    ]);
+    expect(await w.db.as(students[2].id, 'select id from public.connect_published_quests()')).toEqual([{ id: quest }]);
+  });
 });
 
 describe('rate limits', () => {
@@ -586,7 +610,7 @@ describe('rate limits', () => {
     const inv = await invite(w, publisher, s.handle, q1);
     expect(await w.db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [s.handle, q2])).toBe('connect:pending_exists');
     expect(await w.db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [s.handle, q1])).toBe('connect:already_invited');
-    await w.db.as(s.id, `select public.connect_respond_invitation($1, 'decline', null)`, [inv]);
+    await w.db.as(s.id, `select public.connect_respond_invitation($1, 'decline')`, [inv]);
     expect(await w.db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [s.handle, q1])).toBe('connect:already_invited');
     expect(await w.db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [s.handle, q2])).toBeNull();
   });

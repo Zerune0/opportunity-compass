@@ -162,9 +162,9 @@ export async function invite(db: TestDb, publisher: string, handle: string, ques
   return rows[0].id;
 }
 
-/** 学生回应邀请；返回拒绝信息（成功为 null）。 */
-export function respond(db: TestDb, student: string, invitation: string, action: string | null, contact: string | null = null) {
-  return db.refusal(student, 'select public.connect_respond_invitation($1, $2, $3)', [invitation, action, contact]);
+/** 学生回应邀请（第一版没有联系方式交换，回应不带联系方式）；返回拒绝信息（成功为 null）。 */
+export function respond(db: TestDb, student: string, invitation: string, action: string | null) {
+  return db.refusal(student, 'select public.connect_respond_invitation($1, $2)', [invitation, action]);
 }
 
 /** UTC 今天加 n 天（YYYY-MM-DD），由数据库算。 */

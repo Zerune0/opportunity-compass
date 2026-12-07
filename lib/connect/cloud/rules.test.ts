@@ -55,6 +55,9 @@ import {
   settingsForAgeBand,
   submitQuestRefusal,
   suspensionDue,
+  upheldReportCounts,
+  CLOUD_EVIDENCE_STATUSES,
+  cloudEvidenceStatus,
   talentSettingsFromProfile,
   talentShareFromProfile,
   validateTalentSettings,
@@ -69,6 +72,7 @@ import {
   type PublisherStatus,
   type QuestAction,
   type QuestStatus,
+  type ReportStatus,
   type RespondInvitationFacts,
   type ReviewPublisherFacts,
   type ReviewQuestFacts,
@@ -311,8 +315,6 @@ describe('constants (the same values as the SQL)', () => {
       talent_evidence_skills: 20,
       talent_text: 60,
       collaboration_note: 1000,
-      student_contact_min: 3,
-      student_contact: 200,
       report_details: 1000,
     });
     // 合作说明的上限与本地示例共用，也是 noteLooksLikeContact 的「超过 1000 个字符」。
@@ -1162,7 +1164,7 @@ describe('reviewQuestRefusal (connect_review_quest)', () => {
 describe('validateTalentSettings', () => {
   const v = (patch: object) => validateTalentSettings(deepFreeze({ ...SETTINGS, ...patch }));
   const skill = (name: string) => ({ name, level: 'beginner' });
-  const ev = (patch: object = {}) => ({ kind: 'course', status: 'reviewed', skills: [], ...patch });
+  const ev = (patch: object = {}) => ({ kind: 'course', status: 'self_reported', skills: [], ...patch });
 
   it('accepts valid settings and the nothing-shared default', () => {
     expect(validateTalentSettings(SETTINGS)).toBeNull();
@@ -1229,11 +1231,26 @@ describe('validateTalentSettings', () => {
     expect(v({ evidence: Array.from({ length: 31 }, () => ev()) })).toBe('invalid_input');
     expect(v({ evidence: [ev({ title: 'My project' })] })).toBe('invalid_input');
     expect(v({ evidence: [ev({ id: 'ev-1' })] })).toBe('invalid_input');
-    expect(v({ evidence: [{ kind: 'course', status: 'reviewed' }] })).toBe('invalid_input');
+    expect(v({ evidence: [{ kind: 'course', status: 'self_reported' }] })).toBe('invalid_input');
     expect(v({ evidence: [ev({ kind: 'essay' })] })).toBe('invalid_input');
     expect(v({ evidence: [ev({ status: 'verified' })] })).toBe('invalid_input');
     expect(v({ evidence: [ev({ skills: TAGS.slice(0, 20) })] })).toBeNull();
     expect(v({ evidence: [ev({ skills: TAGS.slice(0, 21) })] })).toBe('invalid_input');
+  });
+
+  it('cloudEvidenceStatus: a profile status becomes one the cloud accepts (unverified stays, everything else is self_reported)', () => {
+    expect(cloudEvidenceStatus('self_reported')).toBe('self_reported');
+    expect(cloudEvidenceStatus('evidence_attached')).toBe('self_reported');
+    expect(cloudEvidenceStatus('reviewed')).toBe('self_reported');
+    expect(cloudEvidenceStatus('unverified')).toBe('unverified');
+  });
+
+  it('evidence status: only self_reported or unverified; the client cannot claim evidence_attached or reviewed', () => {
+    expect([...CLOUD_EVIDENCE_STATUSES]).toEqual(['self_reported', 'unverified']);
+    for (const status of ['self_reported', 'unverified']) expect(v({ evidence: [ev({ status })] }), status).toBeNull();
+    for (const status of ['reviewed', 'evidence_attached', 'verified', 'Self_reported', '', null]) {
+      expect(v({ evidence: [ev({ status })] }), String(status)).toBe('invalid_input');
+    }
   });
 
   it('collaboration note: null or at most 1000 characters', () => {
@@ -1416,14 +1433,14 @@ describe('settingsForAgeBand', () => {
           ...SETTINGS,
           skills: [{ name: 'oceans', level: 'beginner' }, null, { name: 'python', level: 'beginner', id: 'x' }],
           interests: ['oceans', 5, 'art'],
-          evidence: [{ kind: 'course', status: 'reviewed', skills: ['juggling', 'sql'], title: 'T' }, 'x'],
+          evidence: [{ kind: 'course', status: 'unverified', skills: ['juggling', 'sql'], title: 'T' }, 'x'],
         }),
       ),
       '18_plus',
     );
     expect(out.skills).toEqual([{ name: 'python', level: 'beginner' }]);
     expect(out.interests).toEqual(['art']);
-    expect(out.evidence).toEqual([{ kind: 'course', status: 'reviewed', skills: ['sql'] }]);
+    expect(out.evidence).toEqual([{ kind: 'course', status: 'unverified', skills: ['sql'] }]);
   });
 
   it('settings that pass validation store exactly what they say, once normalized', () => {
@@ -1609,7 +1626,8 @@ describe('talentSettingsFromProfile', () => {
       share_evidence: true,
       evidence: [
         { kind: 'project', status: 'self_reported', skills: ['python'] },
-        { kind: 'course', status: 'evidence_attached', skills: [] },
+        // 档案里是 evidence_attached：云端无法核对，按 self_reported 分享。
+        { kind: 'course', status: 'self_reported', skills: [] },
       ],
       share_note: true,
       collaboration_note: 'Free on weekends.',
@@ -1640,7 +1658,7 @@ describe('talentSettingsFromProfile', () => {
     const { settings, left_out } = talentShareFromProfile(profile, choices);
     expect(settings.skills).toEqual([{ name: 'data_science', level: 'advanced' }]);
     expect(settings.interests).toEqual(['climate', 'ocean_science']);
-    expect(settings.evidence).toEqual([{ kind: 'project', status: 'reviewed', skills: ['sql', 'data_science'] }]);
+    expect(settings.evidence).toEqual([{ kind: 'project', status: 'self_reported', skills: ['sql', 'data_science'] }]);
     expect(left_out).toEqual({ skills: ['Juggling'], interests: ['oceans'], evidence_skills: ['Juggling'] });
     expect(validateTalentSettings(settings)).toBeNull();
     expect(settingsForAgeBand(settings, '18_plus')).toEqual(settings);
@@ -1813,7 +1831,6 @@ describe('respondInvitationRefusal (connect_respond_invitation)', () => {
     ageBand: '18_plus',
     action: 'accept',
     status: 'pending',
-    contact: null,
     publisherStatus: 'verified',
     questStatus: 'published',
     locked: false,
@@ -1830,7 +1847,6 @@ describe('respondInvitationRefusal (connect_respond_invitation)', () => {
         [(f) => ({ ...f, ageBand: '13_17' }), 'adults_only_accept'],
         [(f) => ({ ...f, locked: true }), 'sharing_locked'],
         [(f) => ({ ...f, publisherStatus: 'suspended' }), 'no_longer_available'],
-        [(f) => ({ ...f, contact: 'ab' }), 'invalid_input'],
       ],
       respondInvitationRefusal,
     );
@@ -1841,23 +1857,8 @@ describe('respondInvitationRefusal (connect_respond_invitation)', () => {
     for (const action of ['decline', 'block']) expect(r({ action, status: 'withdrawn' })).toBe('not_found');
   });
 
-  it('bad_action: unknown actions, or any contact that is not null with decline or block', () => {
+  it('bad_action: unknown actions', () => {
     for (const action of ['unblock', 'ACCEPT', '', null, undefined]) expect(r({ action }), String(action)).toBe('bad_action');
-    expect(r({ action: 'decline', contact: 'me@example.com' })).toBe('bad_action');
-    expect(r({ action: 'block', contact: 'x' })).toBe('bad_action');
-    // 拒绝 / 屏蔽时给了联系方式，比状态不对先报。
-    expect(r({ action: 'decline', status: 'blocked', contact: 'x' })).toBe('bad_action');
-    // 与 SQL 的 `p_contact is not null` 相同：空字符串、空白也算给了（只有接受时空白才等于没留）。
-    for (const contact of ['', ' ', '   ', '\t']) {
-      expect(r({ action: 'decline', contact }), JSON.stringify(contact)).toBe('bad_action');
-      expect(r({ action: 'block', contact }), JSON.stringify(contact)).toBe('bad_action');
-    }
-    expect(r({ action: 'block', contact: bad(0) })).toBe('bad_action');
-    // null / undefined（数据库那边都是 null）才算没给。
-    for (const contact of [null, undefined]) {
-      expect(r({ action: 'decline', contact }), String(contact)).toBeNull();
-      expect(r({ action: 'block', contact }), String(contact)).toBeNull();
-    }
   });
 
   it('accept: only a pending invitation', () => {
@@ -1883,16 +1884,15 @@ describe('respondInvitationRefusal (connect_respond_invitation)', () => {
     }
   });
 
-  it('accept: an optional contact of 3–200 characters after trimming spaces', () => {
-    for (const contact of [null, undefined, '', '   ']) expect(r({ contact }), JSON.stringify(contact)).toBeNull();
-    expect(r({ contact: 'abc' })).toBeNull();
-    expect(r({ contact: repeat(200) })).toBeNull();
-    expect(r({ contact: `  ${repeat(200)}  ` })).toBeNull();
-    expect(r({ contact: repeat(200, EMOJI) })).toBeNull();
-    expect(r({ contact: 'ab' })).toBe('invalid_input');
-    expect(r({ contact: '  ab  ' })).toBe('invalid_input');
-    expect(r({ contact: repeat(201) })).toBe('invalid_input');
-    expect(r({ contact: 12345 })).toBe('invalid_input');
+  it('no contact exchange in the first version: the facts have no contact, and a stray one changes nothing', () => {
+    expect(Object.keys(OK).sort()).toEqual(['action', 'ageBand', 'locked', 'publisherStatus', 'questStatus', 'status']);
+    expect(r({})).toBeNull();
+    for (const contact of ['me@example.com', 'ab', '', null]) {
+      expect(r({ contact }), JSON.stringify(contact)).toBeNull();
+      expect(r({ action: 'decline', contact }), JSON.stringify(contact)).toBeNull();
+    }
+    expect(CONNECT_MAX).not.toHaveProperty('student_contact');
+    expect(CONNECT_MAX).not.toHaveProperty('student_contact_min');
   });
 
   it('accept: not while the student’s sharing is locked by review (unknown lock state counts as locked); decline and block still work', () => {
@@ -1992,16 +1992,53 @@ describe('fileReportRefusal (connect_file_report)', () => {
   });
 });
 
-describe('suspensionDue', () => {
-  it('two upheld reports suspend a publisher', () => {
-    expect(suspensionDue(0)).toBe(false);
-    expect(suspensionDue(1)).toBe(false);
-    expect(suspensionDue(2)).toBe(true);
-    expect(suspensionDue(3)).toBe(true);
+describe('upheldReportCounts / suspensionDue', () => {
+  const report = (reporter_id: string | null, target_id: string, quest_id: string | null, status: ReportStatus = 'upheld') => ({
+    reporter_id,
+    target_id,
+    quest_id,
+    status,
+  });
+
+  it('2 distinct reporters or 2 distinct incidents suspend a publisher', () => {
+    expect(suspensionDue({ reporters: 0, incidents: 0 })).toBe(false);
+    expect(suspensionDue({ reporters: 1, incidents: 1 })).toBe(false);
+    expect(suspensionDue({ reporters: 2, incidents: 1 })).toBe(true);
+    expect(suspensionDue({ reporters: 1, incidents: 2 })).toBe(true);
+    expect(suspensionDue({ reporters: 3, incidents: 3 })).toBe(true);
+  });
+
+  it('one student reporting the same incident twice counts once (invitation + its quest, or the same quest again)', () => {
+    const same = upheldReportCounts(deepFreeze([report('s1', 'inv1', 'q1'), report('s1', 'q1', 'q1'), report('s1', 'q1', 'q1')]));
+    expect(same).toEqual({ reporters: 1, incidents: 1 });
+    expect(suspensionDue(same)).toBe(false);
+  });
+
+  it('two students about one incident, or one student about two incidents, suspend', () => {
+    const twoReporters = upheldReportCounts(deepFreeze([report('s1', 'q1', 'q1'), report('s2', 'inv2', 'q1')]));
+    expect(twoReporters).toEqual({ reporters: 2, incidents: 1 });
+    expect(suspensionDue(twoReporters)).toBe(true);
+    const twoIncidents = upheldReportCounts(deepFreeze([report('s1', 'q1', 'q1'), report('s1', 'pub', null)]));
+    expect(twoIncidents).toEqual({ reporters: 1, incidents: 2 });
+    expect(suspensionDue(twoIncidents)).toBe(true);
+  });
+
+  it('only upheld reports count; a deleted reporter (null) adds no reporter but still an incident', () => {
+    expect(upheldReportCounts([report('s1', 'q1', 'q1'), report('s2', 'q2', 'q2', 'open'), report('s3', 'q3', 'q3', 'dismissed')])).toEqual({
+      reporters: 1,
+      incidents: 1,
+    });
+    expect(upheldReportCounts([report(null, 'q1', 'q1'), report(null, 'q1', 'q1')])).toEqual({ reporters: 0, incidents: 1 });
+    expect(upheldReportCounts(bad(null))).toEqual({ reporters: 0, incidents: 0 });
+    expect(upheldReportCounts(bad([null, 5, 'x']))).toEqual({ reporters: 0, incidents: 0 });
   });
 
   it('a count that is not a finite number never triggers a suspension', () => {
-    for (const n of [Number.NaN, Number.POSITIVE_INFINITY, '5', null, undefined]) expect(suspensionDue(bad(n)), String(n)).toBe(false);
+    for (const n of [Number.NaN, Number.POSITIVE_INFINITY, '5', null, undefined]) {
+      expect(suspensionDue(bad({ reporters: n, incidents: n })), String(n)).toBe(false);
+    }
+    expect(suspensionDue(bad(null))).toBe(false);
+    expect(suspensionDue(bad(2))).toBe(false);
   });
 });
 
@@ -2031,7 +2068,6 @@ describe('13–17 accounts (and unknown age bands)', () => {
           ageBand: '13_17',
           action: 'accept',
           status: 'pending',
-          contact: null,
           publisherStatus: 'verified',
           questStatus: 'published',
           locked: false,

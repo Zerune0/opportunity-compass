@@ -68,12 +68,9 @@ describe('connect_0002 right after connect_0001, before the reports file', () =>
     const quest = await newPublishedQuest(db, reviewer, publisher);
     const student = await newSharingStudent(db, '18_plus');
     const inv = await invite(db, publisher, student.handle, quest);
-    expect(await respond(db, student.id, inv, 'accept', 'student@example.org')).toBeNull();
+    expect(await respond(db, student.id, inv, 'accept')).toBeNull();
     expect(await respond(db, student.id, inv, 'block')).toBeNull();
-    expect(await adminRow(db, 'select status, student_contact from public.connect_invitations where id = $1', [inv])).toEqual({
-      status: 'blocked',
-      student_contact: null,
-    });
+    expect(await adminRow(db, 'select status from public.connect_invitations where id = $1', [inv])).toEqual({ status: 'blocked' });
     expect(await db.refusal(student.id, 'select public.connect_delete_talent_settings()')).toBeNull();
     expect(await db.refusal(publisher, 'select public.connect_delete_quest($1)', [await newDraft(db, publisher)])).toBeNull();
   });
@@ -85,6 +82,57 @@ describe('connect_0002 right after connect_0001, before the reports file', () =>
     await db.exec(migrationSql(CONNECT_MIGRATIONS[0]));
     await db.exec(migrationSql(CONNECT_MIGRATIONS[1]));
     expect(await tableSnapshot(db, FILE_1_AND_2_TABLES)).toEqual(before);
+  });
+
+  it('re-running turns evidence stored as evidence_attached or reviewed (by an older version) into self_reported, and the card follows', async () => {
+    const student = await newSharingStudent(db, '18_plus');
+    const old = [
+      { kind: 'project', status: 'reviewed', skills: ['python'] },
+      { kind: 'course', status: 'unverified', skills: [] },
+      { kind: 'certificate', status: 'evidence_attached', skills: [] },
+    ];
+    await db.admin('update public.connect_talent_settings set evidence = $2::jsonb where account_id = $1', [student.id, JSON.stringify(old)]);
+    expect(await adminRow(db, 'select evidence from public.connect_talent_cards where share_handle = $1', [student.handle])).toEqual({ evidence: old });
+    await db.exec(migrationSql(CONNECT_MIGRATIONS[1]));
+    const fixed = [
+      { kind: 'project', status: 'self_reported', skills: ['python'] },
+      { kind: 'course', status: 'unverified', skills: [] },
+      { kind: 'certificate', status: 'self_reported', skills: [] },
+    ];
+    expect(await adminRow(db, 'select evidence from public.connect_talent_settings where account_id = $1', [student.id])).toEqual({ evidence: fixed });
+    expect(await adminRow(db, 'select evidence from public.connect_talent_cards where share_handle = $1', [student.handle])).toEqual({ evidence: fixed });
+  });
+
+  it('re-running on a database from the version with contact exchange drops the contact column, its check and the old functions', async () => {
+    // 以前的版本留下的东西：列、约束、带 p_contact 的回应函数、多一列 student_contact 的收件箱。
+    await db.exec(`
+      alter table public.connect_invitations add column student_contact text;
+      alter table public.connect_invitations add constraint connect_invitations_contact_only_accepted
+        check (student_contact is null or (status = 'accepted' and char_length(student_contact) between 3 and 200));
+      create function public.connect_respond_invitation(p_invitation uuid, p_action text, p_contact text)
+        returns void language sql as $$ select null::void $$;
+      drop function public.connect_my_invitations();
+      create function public.connect_my_invitations() returns table (id uuid, student_contact text)
+        language sql as $$ select null::uuid, null::text where false $$;
+    `);
+    const publisher = await newPublisher(db, reviewer);
+    const student = await newSharingStudent(db, '18_plus');
+    const inv = await invite(db, publisher, student.handle, await newPublishedQuest(db, reviewer, publisher));
+    await db.admin(`update public.connect_invitations set status = 'accepted', student_contact = 'me@example.org' where id = $1`, [inv]);
+
+    await db.exec(migrationSql(CONNECT_MIGRATIONS[1]));
+
+    const columns = await db.admin<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'connect_invitations'`,
+    );
+    expect(columns.map((c) => c.column_name)).not.toContain('student_contact');
+    expect(await db.admin(`select conname from pg_constraint where conname = 'connect_invitations_contact_only_accepted'`)).toEqual([]);
+    const fns = await db.admin<{ sig: string }>(
+      `select p.oid::regprocedure::text as sig from pg_proc p where p.proname in ('connect_respond_invitation', 'connect_my_invitations') order by 1`,
+    );
+    expect(fns.map((f) => f.sig)).toEqual(['connect_my_invitations()', 'connect_respond_invitation(uuid,text)']);
+    expect(Object.keys((await db.as(student.id, 'select * from public.connect_my_invitations()'))[0])).not.toContain('student_contact');
+    expect(await adminRow(db, 'select status from public.connect_invitations where id = $1', [inv])).toEqual({ status: 'accepted' });
   });
 });
 
@@ -109,7 +157,7 @@ describe('connect_0002 functions, triggers and tables', () => {
   const cardOf = (handle: string) =>
     adminRow(db, 'select skills, interests, evidence, collaboration_note from public.connect_talent_cards where share_handle = $1', [handle]);
   const invitationRow = (id: string) =>
-    adminRow(db, 'select status, student_contact, responded_at is not null as responded from public.connect_invitations where id = $1', [id]);
+    adminRow(db, 'select status, responded_at is not null as responded from public.connect_invitations where id = $1', [id]);
   const send = (publisher: string, handle: string, quest: string) =>
     db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [handle, quest]);
   const lock = (account: string) => db.admin('update public.connect_talent_settings set locked_by_review = true where account_id = $1', [account]);
@@ -247,6 +295,8 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await db.refusal(student, `insert into public.connect_tag_vocabulary (tag) values ('my_new_tag')`)).toMatch(/permission denied/);
       expect(await db.refusal(student, `delete from public.connect_tag_vocabulary`)).toMatch(/permission denied/);
       expect(await db.as(NO_USER, 'select count(*)::int as n from public.connect_tag_vocabulary')).toEqual([{ n: 0 }]);
+      // 只登录、还没建账号的会话也读不到。
+      expect(await db.as(await db.newSignIn(), 'select count(*)::int as n from public.connect_tag_vocabulary')).toEqual([{ n: 0 }]);
     });
 
     it('the table refuses a tag that is not lower-case words joined by single underscores, or longer than 40 characters', async () => {
@@ -298,7 +348,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const withoutNote: Settings = { ...SHARE_ALL };
       delete withoutNote.share_note;
       const evidence = (e: Settings) => ({ ...SHARE_ALL, evidence: [e] });
-      const goodEvidence = { kind: 'project', status: 'reviewed', skills: ['python'] };
+      const goodEvidence = { kind: 'project', status: 'self_reported', skills: ['python'] };
       const bad: unknown[] = [
         [1],
         'settings',
@@ -324,9 +374,12 @@ describe('connect_0002 functions, triggers and tables', () => {
         { ...SHARE_ALL, evidence: {} },
         evidence({ ...goodEvidence, title: 'My robot' }),
         evidence({ ...goodEvidence, id: 'evidence-1' }),
-        evidence({ kind: 'project', status: 'reviewed' }),
+        evidence({ kind: 'project', status: 'self_reported' }),
         evidence({ ...goodEvidence, kind: 'essay' }),
         evidence({ ...goodEvidence, status: 'approved' }),
+        // 附了材料、有人审阅过：云端无法核对，客户端不能声明。
+        evidence({ ...goodEvidence, status: 'reviewed' }),
+        evidence({ ...goodEvidence, status: 'evidence_attached' }),
         evidence({ ...goodEvidence, skills: 'python' }),
         evidence({ ...goodEvidence, skills: [1] }),
         evidence({ ...goodEvidence, skills: [''] }),
@@ -348,7 +401,7 @@ describe('connect_0002 functions, triggers and tables', () => {
         ...SHARE_ALL,
         skills: tags.map((t) => ({ name: t.padEnd(60, ' '), level: 'advanced' })),
         interests: tags.map((t) => t.padStart(60, ' ')),
-        evidence: Array.from({ length: 30 }, () => ({ kind: 'recommendation_letter', status: 'evidence_attached', skills: tags.slice(0, 20) })),
+        evidence: Array.from({ length: 30 }, () => ({ kind: 'recommendation_letter', status: 'unverified', skills: tags.slice(0, 20) })),
         collaboration_note: 'n'.repeat(1000),
       };
       expect(await saveSettings(db, student, max)).toBeNull();
@@ -370,7 +423,7 @@ describe('connect_0002 functions, triggers and tables', () => {
         interests: ['Climate', 'CLIMATE', 'public   health', 'Public_Health'],
         evidence: [
           { kind: 'project', status: 'self_reported', skills: ['Python', 'python ', 'machine-learning'] },
-          { kind: 'course', status: 'reviewed', skills: ['Python'] },
+          { kind: 'course', status: 'unverified', skills: ['Python'] },
         ],
       };
       expect(await saveSettings(db, student, settings)).toBeNull();
@@ -382,7 +435,7 @@ describe('connect_0002 functions, triggers and tables', () => {
         interests: ['climate', 'public_health'],
         evidence: [
           { kind: 'project', status: 'self_reported', skills: ['python', 'machine_learning'] },
-          { kind: 'course', status: 'reviewed', skills: ['python'] },
+          { kind: 'course', status: 'unverified', skills: ['python'] },
         ],
       };
       expect(await settingsRow(student)).toMatchObject(expected);
@@ -394,7 +447,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const cases: Settings[] = [
         { ...SHARE_ALL, skills: [{ name: 'underwater basket weaving', level: 'beginner' }] },
         { ...SHARE_ALL, interests: ['climate', 'oceans'] },
-        { ...SHARE_ALL, evidence: [{ kind: 'project', status: 'reviewed', skills: ['python', 'pyth0n'] }] },
+        { ...SHARE_ALL, evidence: [{ kind: 'project', status: 'self_reported', skills: ['python', 'pyth0n'] }] },
         { ...SHARE_ALL, share_skills: false, skills: [{ name: 'not a tag', level: 'beginner' }] },
         { ...SHARE_ALL, skills: [{ name: 'mysite.com', level: 'beginner' }] },
         { ...SHARE_ALL, interests: ['call 555 123 4567'] },
@@ -530,11 +583,11 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(seen).toEqual(expect.arrayContaining([a.handle, b.handle]));
     });
 
-    it('a reviewer reads no invitations (and so no contact details)', async () => {
+    it('a reviewer reads no invitations', async () => {
       const publisher = await newPublisher(db, reviewer);
       const student = await newSharingStudent(db, '18_plus');
       const inv = await invite(db, publisher, student.handle, await newPublishedQuest(db, reviewer, publisher));
-      await respond(db, student.id, inv, 'accept', 'me@example.org');
+      await respond(db, student.id, inv, 'accept');
       expect(await db.as(reviewer, 'select * from public.connect_invitations')).toEqual([]);
     });
 
@@ -566,6 +619,35 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await settingsRow(student.id)).toMatchObject({ sharing_on: false, skills: SHARE_ALL.skills, share_handle: student.handle });
     });
 
+    it('stopping declines the student\'s pending invitations; accepted, declined, blocked and other students\' ones stay', async () => {
+      const student = await newSharingStudent(db, '18_plus');
+      const other = await newSharingStudent(db, '18_plus');
+      const invitations: Record<string, string> = {};
+      for (const label of ['pending', 'accepted', 'declined', 'blocked']) {
+        const publisher = await newPublisher(db, reviewer);
+        invitations[label] = await invite(db, publisher, student.handle, await newPublishedQuest(db, reviewer, publisher));
+      }
+      const publisher = await newPublisher(db, reviewer);
+      const othersPending = await invite(db, publisher, other.handle, await newPublishedQuest(db, reviewer, publisher));
+      await respond(db, student.id, invitations.accepted, 'accept');
+      await respond(db, student.id, invitations.declined, 'decline');
+      await respond(db, student.id, invitations.blocked, 'block');
+      expect(await db.refusal(student.id, 'select public.connect_stop_sharing()')).toBeNull();
+      expect(await invitationRow(invitations.pending)).toEqual({ status: 'declined', responded: true });
+      expect(await invitationRow(invitations.accepted)).toMatchObject({ status: 'accepted' });
+      expect(await invitationRow(invitations.declined)).toMatchObject({ status: 'declined' });
+      expect(await invitationRow(invitations.blocked)).toMatchObject({ status: 'blocked' });
+      expect(await invitationRow(othersPending)).toEqual({ status: 'pending', responded: false });
+      expect(await cardOf(student.handle)).toBeUndefined();
+      // 发布者看到的和普通的拒绝一样。
+      const [{ publisher_id }] = await db.admin<{ publisher_id: string }>('select publisher_id from public.connect_invitations where id = $1', [
+        invitations.pending,
+      ]);
+      expect(await db.as(publisher_id, 'select status from public.connect_invitations where id = $1', [invitations.pending])).toEqual([
+        { status: 'declined' },
+      ]);
+    });
+
     it('clearing empties everything shared and removes the card, but keeps the row, the share handle and the blocks', async () => {
       const student = await newSharingStudent(db, '18_plus');
       const blocker = await newPublisher(db, reviewer);
@@ -590,20 +672,20 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await invitationRow(blockedInv)).toMatchObject({ status: 'blocked' });
     });
 
-    it('clearing declines pending and accepted invitations and clears the contact; declined and blocked ones stay as they are', async () => {
+    it('clearing declines pending and accepted invitations; declined and blocked ones stay as they are', async () => {
       const student = await newSharingStudent(db, '18_plus');
       const invitations: Record<string, string> = {};
       for (const label of ['pending', 'accepted', 'declined']) {
         const publisher = await newPublisher(db, reviewer);
         invitations[label] = await invite(db, publisher, student.handle, await newPublishedQuest(db, reviewer, publisher));
       }
-      await respond(db, student.id, invitations.accepted, 'accept', 'me@example.org');
+      await respond(db, student.id, invitations.accepted, 'accept');
       await respond(db, student.id, invitations.declined, 'decline');
       await db.admin(`update public.connect_invitations set responded_at = null where id = $1`, [invitations.declined]);
       expect(await clear(student.id)).toBeNull();
-      expect(await invitationRow(invitations.pending)).toEqual({ status: 'declined', student_contact: null, responded: true });
-      expect(await invitationRow(invitations.accepted)).toEqual({ status: 'declined', student_contact: null, responded: true });
-      expect(await invitationRow(invitations.declined)).toEqual({ status: 'declined', student_contact: null, responded: false });
+      expect(await invitationRow(invitations.pending)).toEqual({ status: 'declined', responded: true });
+      expect(await invitationRow(invitations.accepted)).toEqual({ status: 'declined', responded: true });
+      expect(await invitationRow(invitations.declined)).toEqual({ status: 'declined', responded: false });
     });
 
     it('clearing is allowed while locked by review; the lock stays, so sharing still cannot be turned on', async () => {
@@ -688,8 +770,8 @@ describe('connect_0002 functions, triggers and tables', () => {
       const student = await newSharingStudent(db, '18_plus');
       const id = await invite(db, publisher, student.handle, quest);
       expect(
-        await adminRow(db, 'select publisher_id, share_handle, quest_id, status, student_contact, responded_at from public.connect_invitations where id = $1', [id]),
-      ).toEqual({ publisher_id: publisher, share_handle: student.handle, quest_id: quest, status: 'pending', student_contact: null, responded_at: null });
+        await adminRow(db, 'select publisher_id, share_handle, quest_id, status, responded_at from public.connect_invitations where id = $1', [id]),
+      ).toEqual({ publisher_id: publisher, share_handle: student.handle, quest_id: quest, status: 'pending', responded_at: null });
       expect(await db.as(publisher, `select n from public.connect_daily_counts where kind = 'invitation'`)).toEqual([{ n: 1 }]);
     });
   });
@@ -718,7 +800,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const pendingInv = await invite(db, publisher, pending.handle, quest);
       expect(await withdraw(publisher, pendingInv)).toBeNull();
       expect(await withdraw(publisher, pendingInv)).toBe('connect:bad_transition');
-      expect(await invitationRow(pendingInv)).toEqual({ status: 'withdrawn', student_contact: null, responded: false });
+      expect(await invitationRow(pendingInv)).toEqual({ status: 'withdrawn', responded: false });
       expect(await db.as(pending.id, 'select id from public.connect_invitations')).toEqual([]);
       expect(await db.as(pending.id, 'select id from public.connect_my_invitations()')).toEqual([]);
     });
@@ -748,36 +830,27 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await respond(db, student.id, inv, 'decline')).toBe('connect:not_found');
     });
 
-    it('refuses an unknown or missing action, and a contact with decline or block (even an empty one), with bad_action', async () => {
+    it('refuses an unknown or missing action with bad_action', async () => {
       const { student, inv } = await pendingInvitation();
       expect(await respond(db, student.id, inv, null)).toBe('connect:bad_action');
       expect(await respond(db, student.id, inv, 'maybe')).toBe('connect:bad_action');
-      expect(await respond(db, student.id, inv, 'decline', '')).toBe('connect:bad_action');
-      expect(await respond(db, student.id, inv, 'block', 'me@example.org')).toBe('connect:bad_action');
-      expect(await invitationRow(inv)).toEqual({ status: 'pending', student_contact: null, responded: false });
+      expect(await invitationRow(inv)).toEqual({ status: 'pending', responded: false });
     });
 
-    it('accepting stores the contact trimmed, or null when none or a blank one is given', async () => {
-      const student = await newSharingStudent(db, '18_plus');
-      const cases: [string | null, string | null][] = [
-        ['  me@example.org  ', 'me@example.org'],
-        [null, null],
-        ['   ', null],
-        ['abc', 'abc'],
-        ['x'.repeat(200), 'x'.repeat(200)],
-      ];
-      for (const [given, stored] of cases) {
-        const { inv } = await pendingInvitation(student);
-        expect(await respond(db, student.id, inv, 'accept', given)).toBeNull();
-        expect(await invitationRow(inv)).toEqual({ status: 'accepted', student_contact: stored, responded: true });
-      }
-    });
-
-    it('a contact shorter than 3 or longer than 200 characters is refused (invalid_input) and the invitation stays pending', async () => {
+    it('no contact exchange: accepting takes no contact, the old three-argument call no longer exists, and the table has no contact column', async () => {
       const { student, inv } = await pendingInvitation();
-      expect(await respond(db, student.id, inv, 'accept', ' ab ')).toBe('connect:invalid_input');
-      expect(await respond(db, student.id, inv, 'accept', 'x'.repeat(201))).toBe('connect:invalid_input');
-      expect(await invitationRow(inv)).toEqual({ status: 'pending', student_contact: null, responded: false });
+      expect(await db.refusal(student.id, `select public.connect_respond_invitation($1, 'accept', 'me@example.org')`, [inv])).toMatch(
+        /function public\.connect_respond_invitation\(.*\) does not exist/,
+      );
+      expect(await invitationRow(inv)).toEqual({ status: 'pending', responded: false });
+      expect(await respond(db, student.id, inv, 'accept')).toBeNull();
+      expect(await invitationRow(inv)).toEqual({ status: 'accepted', responded: true });
+      const columns = await db.admin<{ column_name: string }>(
+        `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'connect_invitations'`,
+      );
+      expect(columns.map((c) => c.column_name)).not.toContain('student_contact');
+      const inbox = await db.as(student.id, 'select * from public.connect_my_invitations()');
+      expect(Object.keys(inbox[0])).not.toContain('student_contact');
     });
 
     it('only a pending invitation can be accepted (bad_transition), checked before the age band', async () => {
@@ -796,8 +869,8 @@ describe('connect_0002 functions, triggers and tables', () => {
       // 由 admin 直接加锁，检查函数自己的这一道关（维持卡片举报的完整流程见 reports.db.test.ts：待回应的邀请保持待回应）。
       const a = await pendingInvitation();
       await lock(a.student.id);
-      expect(await respond(db, a.student.id, a.inv, 'accept', 'me@example.org')).toBe('connect:sharing_locked');
-      expect(await invitationRow(a.inv)).toEqual({ status: 'pending', student_contact: null, responded: false });
+      expect(await respond(db, a.student.id, a.inv, 'accept')).toBe('connect:sharing_locked');
+      expect(await invitationRow(a.inv)).toEqual({ status: 'pending', responded: false });
       await db.admin(`update public.connect_quests set status = 'in_review' where id = $1`, [a.quest]);
       await db.admin(`update public.connect_invitations set status = 'pending' where id = $1`, [a.inv]);
       expect(await respond(db, a.student.id, a.inv, 'accept')).toBe('connect:sharing_locked');
@@ -828,7 +901,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       );
       try {
         for (const action of ['accept', 'decline', 'block']) expect(await respond(db, a.student.id, a.inv, action), action).toBe('connect:not_found');
-        expect(await invitationRow(a.inv)).toEqual({ status: 'pending', student_contact: null, responded: false });
+        expect(await invitationRow(a.inv)).toEqual({ status: 'pending', responded: false });
         expect(await db.as(a.student.id, 'select * from public.connect_blocks')).toEqual([]);
       } finally {
         await db.admin('delete from public.connect_invitations where id = $1', [a.inv]);
@@ -842,12 +915,12 @@ describe('connect_0002 functions, triggers and tables', () => {
       await reviewPublisher(a.publisher, 'unverify', 'Check again.');
       expect(await invitationRow(a.inv)).toMatchObject({ status: 'withdrawn' });
       await db.admin(`update public.connect_invitations set status = 'pending' where id = $1`, [a.inv]);
-      expect(await respond(db, a.student.id, a.inv, 'accept', 'me@example.org')).toBe('connect:no_longer_available');
+      expect(await respond(db, a.student.id, a.inv, 'accept')).toBe('connect:no_longer_available');
       const b = await pendingInvitation();
       await db.admin(`update public.connect_quests set status = 'in_review' where id = $1`, [b.quest]);
       await db.admin(`update public.connect_invitations set status = 'pending' where id = $1`, [b.inv]);
       expect(await respond(db, b.student.id, b.inv, 'accept')).toBe('connect:no_longer_available');
-      expect(await invitationRow(b.inv)).toEqual({ status: 'pending', student_contact: null, responded: false });
+      expect(await invitationRow(b.inv)).toEqual({ status: 'pending', responded: false });
     });
 
     it('decline works from pending and accepted, not from declined or blocked', async () => {
@@ -860,13 +933,13 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await invitationRow(b.inv)).toMatchObject({ status: 'blocked' });
     });
 
-    it('block marks every invitation from that publisher to this student and clears contacts; other publishers and withdrawn ones are untouched', async () => {
+    it('block marks every invitation from that publisher to this student; other publishers and withdrawn ones are untouched', async () => {
       const publisher = await newPublisher(db, reviewer);
       const quests = [];
       for (let i = 0; i < 4; i++) quests.push(await newPublishedQuest(db, reviewer, publisher));
       const student = await newSharingStudent(db, '18_plus');
       const accepted = await invite(db, publisher, student.handle, quests[0]);
-      await respond(db, student.id, accepted, 'accept', 'me@example.org');
+      await respond(db, student.id, accepted, 'accept');
       const declined = await invite(db, publisher, student.handle, quests[1]);
       await respond(db, student.id, declined, 'decline');
       const withdrawn = await invite(db, publisher, student.handle, quests[2]);
@@ -875,7 +948,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const other = await pendingInvitation(student);
       expect(await respond(db, student.id, pending, 'block')).toBeNull();
       for (const id of [accepted, declined, pending]) {
-        expect(await invitationRow(id)).toEqual({ status: 'blocked', student_contact: null, responded: true });
+        expect(await invitationRow(id)).toEqual({ status: 'blocked', responded: true });
       }
       expect(await invitationRow(withdrawn)).toMatchObject({ status: 'withdrawn' });
       expect(await invitationRow(other.inv)).toMatchObject({ status: 'pending' });
@@ -900,7 +973,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       await respond(db, student.id, inv, 'block');
       expect(await db.refusal(student.id, 'select public.connect_unblock_publisher($1)', [publisher])).toBeNull();
       expect(await db.as(student.id, 'select * from public.connect_blocks')).toEqual([]);
-      expect(await invitationRow(inv)).toMatchObject({ status: 'declined', student_contact: null });
+      expect(await invitationRow(inv)).toMatchObject({ status: 'declined' });
       expect(await db.as(publisher, 'select share_handle from public.connect_talent_cards where share_handle = $1', [student.handle])).toEqual([
         { share_handle: student.handle },
       ]);
@@ -920,7 +993,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const older = await invite(db, olderBy, student.handle, olderQuest);
       const newerBy = await newPublisher(db, reviewer, { name: 'Newer Lab' });
       const newer = await invite(db, newerBy, student.handle, await newPublishedQuest(db, reviewer, newerBy, { title: 'Newer quest' }));
-      await respond(db, student.id, older, 'accept', 'me@example.org');
+      await respond(db, student.id, older, 'accept');
       const rows = await db.as(student.id, 'select * from public.connect_my_invitations()');
       expect(rows.map((r) => r.id)).toEqual([newer, older]);
       expect(rows[1]).toMatchObject({
@@ -934,7 +1007,6 @@ describe('connect_0002 functions, triggers and tables', () => {
         publisher_name: 'Older Lab',
         publisher_kind: 'research_group',
         publisher_status: 'verified',
-        student_contact: 'me@example.org',
       });
       expect(Object.keys(rows[0])).toEqual([
         'id',
@@ -950,7 +1022,6 @@ describe('connect_0002 functions, triggers and tables', () => {
         'publisher_name',
         'publisher_kind',
         'publisher_status',
-        'student_contact',
       ]);
     });
 
@@ -959,7 +1030,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const quest = await newPublishedQuest(db, reviewer, publisher, { title: 'Inbox quest' });
       const student = await newSharingStudent(db, '18_plus');
       const inv = await invite(db, publisher, student.handle, quest);
-      await respond(db, student.id, inv, 'accept', 'me@example.org');
+      await respond(db, student.id, inv, 'accept');
       const row = async () =>
         (
           await db.as(
@@ -985,9 +1056,9 @@ describe('connect_0002 functions, triggers and tables', () => {
       // 发布者改名：回到未核实，新名字（还没审核）和任务文字都不给。
       await db.as(publisher, `select public.connect_update_publisher('Renamed Lab', 'research_group', null, null)`);
       expect(await row()).toEqual({ ...hiddenQuest, quest_status: 'published', publisher_name: null, publisher_kind: null, publisher_status: 'unverified' });
-      // 被停用：同样都不给。
+      // 被停用：同样都不给（已发布的任务退回审核中）。
       await reviewPublisher(publisher, 'suspend', 'Asked for money.');
-      expect(await row()).toEqual({ ...hiddenQuest, quest_status: 'published', publisher_name: null, publisher_kind: null, publisher_status: 'suspended' });
+      expect(await row()).toEqual({ ...hiddenQuest, quest_status: 'in_review', publisher_name: null, publisher_kind: null, publisher_status: 'suspended' });
     });
 
     it('is empty for a session without a user id and for an account without settings', async () => {
@@ -997,20 +1068,19 @@ describe('connect_0002 functions, triggers and tables', () => {
   });
 
   describe('status triggers on publishers and quests', () => {
-    it('unverifying a publisher withdraws its pending invitations; an accepted contact stays until it is suspended', async () => {
+    it('unverifying a publisher withdraws its pending invitations; accepted ones stay, also when it is suspended', async () => {
       const publisher = await newPublisher(db, reviewer);
       const quest = await newPublishedQuest(db, reviewer, publisher);
       const a = await newSharingStudent(db, '18_plus');
       const b = await newSharingStudent(db, '18_plus');
       const accepted = await invite(db, publisher, a.handle, quest);
-      await respond(db, a.id, accepted, 'accept', 'me@example.org');
+      await respond(db, a.id, accepted, 'accept');
       const pending = await invite(db, publisher, b.handle, quest);
       await reviewPublisher(publisher, 'unverify', 'Check again.');
       expect(await invitationRow(pending)).toMatchObject({ status: 'withdrawn' });
-      expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted', student_contact: 'me@example.org' });
-      // 从未核实直接停用，也清空联系方式。
+      expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted' });
       await reviewPublisher(publisher, 'suspend', 'Asked for money.');
-      expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted', student_contact: null });
+      expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted' });
     });
 
     it('a published quest that goes back to draft or is removed withdraws its pending invitations; answered ones stay', async () => {
@@ -1019,30 +1089,30 @@ describe('connect_0002 functions, triggers and tables', () => {
       const toRemove = await newPublishedQuest(db, reviewer, publisher);
       const [a, b, c] = [await newSharingStudent(db, '18_plus'), await newSharingStudent(db, '18_plus'), await newSharingStudent(db, '18_plus')];
       const accepted = await invite(db, publisher, a.handle, toDraft);
-      await respond(db, a.id, accepted, 'accept', 'me@example.org');
+      await respond(db, a.id, accepted, 'accept');
       const pending = await invite(db, publisher, b.handle, toDraft);
       const pendingOnRemoved = await invite(db, publisher, c.handle, toRemove);
       await db.as(publisher, 'select public.connect_withdraw_quest($1)', [toDraft]);
       expect(await invitationRow(pending)).toMatchObject({ status: 'withdrawn' });
-      expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted', student_contact: 'me@example.org' });
+      expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted' });
       await db.as(reviewer, `select public.connect_review_quest($1, 'remove', 'Off topic.', null)`, [toRemove]);
       expect(await invitationRow(pendingOnRemoved)).toMatchObject({ status: 'withdrawn' });
     });
   });
 
   describe('age band corrected to 13-17 (trigger connect_accounts_minor_cleanup)', () => {
-    it('turns sharing off, clears the note, removes the card, and declines accepted invitations clearing the contact', async () => {
+    it('turns sharing off, clears the note, removes the card, and declines accepted invitations', async () => {
       const publisher = await newPublisher(db, reviewer);
       const student = await newSharingStudent(db, '18_plus');
       const accepted = await invite(db, publisher, student.handle, await newPublishedQuest(db, reviewer, publisher));
-      await respond(db, student.id, accepted, 'accept', 'me@example.org');
+      await respond(db, student.id, accepted, 'accept');
       const other = await newPublisher(db, reviewer);
       const pending = await invite(db, other, student.handle, await newPublishedQuest(db, reviewer, other));
       expect(await cardOf(student.handle)).toMatchObject({ collaboration_note: 'Free on weekends.' });
       await db.admin(`update public.accounts set age_band = '13_17' where id = $1`, [student.id]);
       expect(await settingsRow(student.id)).toMatchObject({ sharing_on: false, share_note: false, collaboration_note: null, skills: SHARE_ALL.skills });
       expect(await cardOf(student.handle)).toBeUndefined();
-      expect(await invitationRow(accepted)).toEqual({ status: 'declined', student_contact: null, responded: true });
+      expect(await invitationRow(accepted)).toEqual({ status: 'declined', responded: true });
       expect(await invitationRow(pending)).toMatchObject({ status: 'pending' });
       // 要再分享得先确认和大人谈过。
       expect(await saveSettings(db, student.id, SHARE_SKILLS, false)).toBe('connect:adult_confirmation_required');
@@ -1103,15 +1173,12 @@ describe('connect_0002 functions, triggers and tables', () => {
       }
     });
 
-    it('an accepted invitation holds a contact of 3 to 200 characters; one invitation per quest and one pending per publisher and student', async () => {
+    it('one invitation per quest and one pending per publisher and student', async () => {
       const publisher = await newPublisher(db, reviewer);
       const first = await newPublishedQuest(db, reviewer, publisher);
       const second = await newPublishedQuest(db, reviewer, publisher);
       const student = await newSharingStudent(db, '18_plus');
-      const inv = await invite(db, publisher, student.handle, first);
-      await expect(
-        db.admin(`update public.connect_invitations set status = 'accepted', student_contact = 'ab' where id = $1`, [inv]),
-      ).rejects.toThrow(/connect_invitations_contact_only_accepted/);
+      await invite(db, publisher, student.handle, first);
       await expect(
         db.admin(`insert into public.connect_invitations (publisher_id, share_handle, quest_id, status) values ($1, $2, $3, 'declined')`, [
           publisher,

@@ -14,11 +14,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalizeTag } from '../../tags';
 import type { StudentSkill } from '../../types';
-import { EVIDENCE_KINDS, EVIDENCE_STATUSES, OPPORTUNITY_CATEGORIES, SKILL_LEVELS } from '../../validation';
+import { EVIDENCE_KINDS, OPPORTUNITY_CATEGORIES, SKILL_LEVELS } from '../../validation';
 import { PUBLISHER_KINDS } from '../publishers';
 import { TALENT_NOTE_MAX } from '../talent';
 import { CONNECT_TAG_VOCABULARY } from './vocabulary';
 import {
+  CLOUD_EVIDENCE_STATUSES,
   CLOUD_INVITATION_STATUSES,
   CLOUD_QUEST_FORMATS,
   CLOUD_TALENT_SETTINGS_KEYS,
@@ -206,6 +207,9 @@ describe('connect migrations: the text parses as expected', () => {
       'connect_send_invitation',
       'connect_respond_invitation',
       'connect_file_report',
+      'connect_report_snapshot',
+      'connect_has_account',
+      'connect_publishers_suspend_quests',
       'connect_handle_report',
     ]) {
       expect(() => fn(name), name).not.toThrow();
@@ -217,6 +221,19 @@ describe('connect migrations: the text parses as expected', () => {
     expect(signature(fn('connect_review_quest'))).toBe('public.connect_review_quest(uuid, text, text, timestamptz)');
     expect(SQL).toContain('drop function if exists public.connect_review_publisher(uuid, text, text);');
     expect(SQL).toContain('drop function if exists public.connect_review_quest(uuid, text, text);');
+  });
+
+  it('no contact exchange: no student_contact column, acceptance takes no contact, and the old versions are dropped', () => {
+    expect(signature(fn('connect_respond_invitation'))).toBe('public.connect_respond_invitation(uuid, text)');
+    expect(SQL).toContain('drop function if exists public.connect_respond_invitation(uuid, text, text);');
+    expect(SQL).toContain('alter table public.connect_invitations drop column if exists student_contact;');
+    expect(tableBlock('connect_invitations')).not.toMatch(/contact/);
+    for (const f of FUNCTIONS) expect(f.body, f.name).not.toMatch(/student_contact|p_contact|v_contact/);
+    // 收件箱的返回类型变了：先删掉再建。
+    expect(SQL.indexOf('drop function if exists public.connect_my_invitations();')).toBeGreaterThanOrEqual(0);
+    expect(SQL.indexOf('drop function if exists public.connect_my_invitations();')).toBeLessThan(
+      SQL.indexOf('create or replace function public.connect_my_invitations()'),
+    );
   });
 });
 
@@ -374,7 +391,8 @@ describe('value lists in the SQL equal the TypeScript lists', () => {
     expect(keyArrays).toEqual([byteOrder(CLOUD_TALENT_SETTINGS_KEYS), byteOrder(skillKeys), byteOrder(evidenceKeys)]);
     expectSameValues(inlineList(body, "(v_item ->> 'level')"), SKILL_LEVELS);
     expectSameValues(inlineList(body, "(v_item ->> 'kind')"), EVIDENCE_KINDS);
-    expectSameValues(inlineList(body, "(v_item ->> 'status')"), EVIDENCE_STATUSES);
+    // 只有学生能如实声明的两种（CLOUD_EVIDENCE_STATUSES）：evidence_attached、reviewed 客户端写不进来。
+    expectSameValues(inlineList(body, "(v_item ->> 'status')"), CLOUD_EVIDENCE_STATUSES);
     // 五个开关都检查了是布尔值。
     const flags = [...body.matchAll(/jsonb_typeof\(p_settings -> '(\w+)'\) is distinct from 'boolean'/g)].map((m) => m[1]);
     expect(byteOrder(flags)).toEqual(byteOrder(['sharing_on', 'share_skills', 'share_interests', 'share_evidence', 'share_note']));
@@ -448,8 +466,6 @@ describe('length and count limits equal CONNECT_MAX', () => {
     ['connect_save_talent_settings', "jsonb_array_length(v_item -> 'skills') > #", [M.talent_evidence_skills], 1],
     ['connect_save_talent_settings', 'char_length(v_str) < # or char_length(v_str) > #', [1, M.talent_text], 3],
     ['connect_save_talent_settings', 'char_length(v_note) > #', [M.collaboration_note], 1],
-    ['connect_invitations', 'char_length(student_contact) between # and #', [M.student_contact_min, M.student_contact], 1],
-    ['connect_respond_invitation', 'char_length(v_contact) < # or char_length(v_contact) > #', [M.student_contact_min, M.student_contact], 1],
     ['connect_reports', 'char_length(details) <= #', [M.report_details], 1],
     ['connect_file_report', 'char_length(v_details) > #', [M.report_details], 1],
   ];
@@ -530,6 +546,13 @@ describe('row level security and grants', () => {
       if (table === 'connect_quests') {
         quests.push(what);
         expect(what, what).toMatch(/^(select|insert \([^)]*\)|update \([^)]*\))$/);
+      } else if (table === 'connect_reports') {
+        // 举报：除 snapshot 以外的列（snapshot 只有审核人经由 connect_report_snapshot 读）。
+        expect(what, what).toMatch(/^select \([^)]*\)$/);
+        const cols = what.slice('select ('.length, -1).split(',').map((c) => c.trim());
+        expect(cols).not.toContain('snapshot');
+        const tableCols = [...tableBlock('connect_reports').matchAll(/\n  (\w+) (?:uuid|text|jsonb|timestamptz)\b/g)].map((m) => m[1]);
+        expect(byteOrder(cols)).toEqual(byteOrder(tableCols.filter((c) => c !== 'snapshot')));
       } else expect(what, `${table}: ${what}`).toBe('select');
     }
     expect(quests.map((w) => w.split(' ')[0])).toEqual(['select', 'insert', 'update']);
