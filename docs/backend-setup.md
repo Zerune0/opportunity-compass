@@ -29,6 +29,7 @@ Set these in Vercel (Project → Settings → Environment Variables) and in `.en
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | the project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the **publishable** key (`sb_publishable_…`, Settings → API Keys) or the legacy anon key; never a secret / service_role key |
+| `NEXT_PUBLIC_CONNECT_CLOUD` | optional. `1` opens the Connect cloud pages under `/connect/cloud` (needs the two values above and the `connect_*` migrations). Leave unset until reviewers have the `reviewer` role; without it every `/connect/cloud` route shows "Connect is not available yet" and makes no request. The cloud pages read lists in pages of 500: keep the project's API "Max rows" setting (Settings → API) at 500 or more. |
 
 Redeploy without the build cache after changing variables (see CONTRACT ⑧).
 

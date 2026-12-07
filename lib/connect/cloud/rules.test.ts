@@ -7,13 +7,18 @@
  * - 标签只能是词表里的词（归一化后）；合作说明像联系方式时被拒绝（保存）或去掉（组装、名片）；
  * - 审核带着看到的那一版（时间戳按微秒比较）；输入一律深度冻结，证明不被修改。
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalizeTag } from '../../tags';
 import type { AccountRole, AgeBand, StudentProfile } from '../../types';
 import { OPPORTUNITY_CATEGORIES } from '../../validation';
+import { PUBLISHER_KINDS } from '../publishers';
 import { TALENT_NOTE_MAX } from '../talent';
 import { CONNECT_TAG_VOCABULARY } from './vocabulary';
 import {
+  CLOUD_PUBLISHER_KINDS,
+  publisherProfileProblems,
   CLOUD_INVITATION_STATUSES,
   CLOUD_QUEST_CONTENT_FIELDS,
   CLOUD_QUEST_FORMATS,
@@ -2142,5 +2147,90 @@ describe('inputs are never mutated', () => {
     );
 
     expect(JSON.stringify([quest, settings, profile, choices])).toBe(before);
+  });
+});
+
+// ───────────────────────────── 发布者资料的逐项检查（C5 第 2 部分新增）─────────────────────────────
+
+describe('publisherProfileProblems (the invalid_input checks of connect_register_publisher / connect_update_publisher)', () => {
+  const OK = deepFreeze({ display_name: 'Harbor Science Lab', kind: 'research_group' as const, organization_url: null, description: null });
+  const codesOf = (p: unknown) => publisherProfileProblems(deepFreeze(bad(p))).map((x) => `${x.field}:${x.code}`);
+
+  it('CLOUD_PUBLISHER_KINDS is the list in the SQL (table CHECK and both functions) and the local PUBLISHER_KINDS', () => {
+    expect([...CLOUD_PUBLISHER_KINDS]).toEqual(['research_group', 'student_club', 'nonprofit', 'project_team', 'individual']);
+    expect([...CLOUD_PUBLISHER_KINDS].sort()).toEqual([...PUBLISHER_KINDS].sort());
+    const sql = readFileSync(join(__dirname, '../../../supabase/migrations/connect_0001_publishers_and_quests.sql'), 'utf8');
+    // The table CHECK, then the checks in connect_register_publisher and connect_update_publisher.
+    const lists = [...sql.matchAll(/(?<![a-z])(?:p_)?kind (?:not )?in \(([^)]*'research_group'[^)]*)\)/g)].map((m) =>
+      m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')),
+    );
+    expect(lists).toHaveLength(3);
+    for (const l of lists) expect(l).toEqual([...CLOUD_PUBLISHER_KINDS]);
+  });
+
+  it('valid profiles have no problems: lengths after trimming spaces only, counted in code points; blank optional fields are not given', () => {
+    const valid: unknown[] = [
+      OK,
+      { ...OK, display_name: '  ab  ' },
+      { ...OK, display_name: repeat(80) },
+      { ...OK, display_name: `   ${repeat(80)}   ` },
+      { ...OK, display_name: EMOJI.repeat(2) },
+      { ...OK, display_name: EMOJI.repeat(80) },
+      // A tab is not trimmed (Postgres btrim removes spaces only): "\ta" is two characters.
+      { ...OK, display_name: '\ta' },
+      ...CLOUD_PUBLISHER_KINDS.map((kind) => ({ ...OK, kind })),
+      { ...OK, organization_url: '' },
+      { ...OK, organization_url: '   ' },
+      { ...OK, organization_url: undefined },
+      { ...OK, organization_url: ' https://lab.example.org ' },
+      { ...OK, organization_url: `https://${repeat(292)}` },
+      { ...OK, description: '' },
+      { ...OK, description: `  ${repeat(1000)}  ` },
+      { ...OK, description: EMOJI.repeat(1000) },
+    ];
+    for (const p of valid) expect(codesOf(p), JSON.stringify(p)).toEqual([]);
+  });
+
+  it('every problem, per field, in field order', () => {
+    const cases: [unknown, string[]][] = [
+      [{ ...OK, display_name: '' }, ['display_name:required']],
+      [{ ...OK, display_name: '    ' }, ['display_name:required']],
+      [{ ...OK, display_name: null }, ['display_name:required']],
+      [{ ...OK, display_name: 12 }, ['display_name:required']],
+      [{ ...OK, display_name: ' a ' }, ['display_name:too_short']],
+      [{ ...OK, display_name: EMOJI }, ['display_name:too_short']],
+      [{ ...OK, display_name: repeat(81) }, ['display_name:too_long']],
+      [{ ...OK, display_name: EMOJI.repeat(81) }, ['display_name:too_long']],
+      [{ ...OK, kind: null }, ['kind:required']],
+      [{ ...OK, kind: undefined }, ['kind:required']],
+      [{ ...OK, kind: 'company' }, ['kind:out_of_range']],
+      [{ ...OK, kind: 'Nonprofit' }, ['kind:out_of_range']],
+      [{ ...OK, kind: '' }, ['kind:out_of_range']],
+      [{ ...OK, organization_url: 'http://lab.example.org' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: 'https://' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: 'https://lab example.org' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: '\thttps://lab.example.org' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: 5 }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: `https://${repeat(293)}` }, ['organization_url:too_long']],
+      [{ ...OK, organization_url: `http://${repeat(300)}` }, ['organization_url:not_https', 'organization_url:too_long']],
+      [{ ...OK, description: repeat(1001) }, ['description:too_long']],
+      [{ ...OK, description: 7 }, ['description:out_of_range']],
+      [
+        { display_name: 'a', kind: 'x', organization_url: 'ftp://x', description: repeat(1001) },
+        ['display_name:too_short', 'kind:out_of_range', 'organization_url:not_https', 'description:too_long'],
+      ],
+      [null, ['display_name:required', 'kind:required']],
+      [undefined, ['display_name:required', 'kind:required']],
+      ['Harbor', ['display_name:required', 'kind:required']],
+      [[OK], ['display_name:required', 'kind:required']],
+    ];
+    for (const [p, codes] of cases) expect(codesOf(p), JSON.stringify(p)).toEqual(codes);
+  });
+
+  it('does not change its input', () => {
+    const p = deepFreeze({ display_name: ' a ', kind: 'x', organization_url: 'http://x', description: repeat(1001) });
+    const before = JSON.stringify(p);
+    publisherProfileProblems(bad(p));
+    expect(JSON.stringify(p)).toBe(before);
   });
 });
