@@ -1023,6 +1023,18 @@ describe('connect_0001 functions, tables and triggers', () => {
       expect(await db.refusal(NO_USER, 'select * from public.connect_published_quests()')).toBe('connect:not_signed_in');
     });
 
+    it('refuses a signed-in session without an account row with no_account; it also reads no verified publishers', async () => {
+      const p = await newPublisher(db, reviewer, { name: 'Account Check Lab' });
+      await newPublishedQuest(db, reviewer, p);
+      const signInOnly = await db.newSignIn();
+      expect(await db.refusal(signInOnly, 'select * from public.connect_published_quests()')).toBe('connect:no_account');
+      expect(await db.as(signInOnly, 'select account_id from public.connect_publishers')).toEqual([]);
+      // 有账号的学生照常能读。
+      const student = await db.newAccount('18_plus');
+      expect((await db.as(student, 'select id from public.connect_published_quests() where publisher_id = $1', [p])).length).toBe(1);
+      expect(await db.as(student, 'select account_id from public.connect_publishers where account_id = $1', [p])).toEqual([{ account_id: p }]);
+    });
+
     it('lists published quests of verified publishers due today or later, newest first, with exactly the public columns', async () => {
       const p = await newPublisher(db, reviewer, { name: 'Listing Lab' });
       const older = await newPublishedQuest(db, reviewer, p, { title: 'Older' });

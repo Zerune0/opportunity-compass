@@ -34,6 +34,7 @@ const CLIENT_FUNCTIONS = [
   'connect_delete_talent_settings()',
   'connect_file_report(text,uuid,text,text)',
   'connect_handle_report(uuid,text,text)',
+  'connect_has_account()',
   'connect_has_blocked_me(uuid)',
   'connect_is_active_publisher()',
   'connect_is_reviewer()',
@@ -42,7 +43,8 @@ const CLIENT_FUNCTIONS = [
   'connect_my_invitations()',
   'connect_published_quests()',
   'connect_register_publisher(text,text,text,text)',
-  'connect_respond_invitation(uuid,text,text)',
+  'connect_report_snapshot(uuid)',
+  'connect_respond_invitation(uuid,text)',
   'connect_review_publisher(uuid,text,text,timestamp with time zone)',
   'connect_review_quest(uuid,text,text,timestamp with time zone)',
   'connect_save_talent_settings(jsonb,boolean)',
@@ -60,6 +62,7 @@ const INTERNAL_FUNCTIONS = [
   'connect_bump_daily(text,integer)',
   'connect_normalize_tag(text)',
   'connect_publishers_status_changed()',
+  'connect_publishers_suspend_quests()',
   'connect_quests_stamp()',
   'connect_quests_status_changed()',
   'connect_talent_sync_card()',
@@ -81,6 +84,22 @@ const SNAPSHOT_QUEST_COLUMNS = [
   'deadline',
   'source_url',
 ];
+/** 客户端能读的举报列：除 snapshot 以外的全部（snapshot 只有审核人经由 connect_report_snapshot 读）。 */
+const REPORT_CLIENT_COLUMNS = [
+  'created_at',
+  'details',
+  'handled_at',
+  'id',
+  'publisher_id',
+  'quest_id',
+  'reason',
+  'reporter_id',
+  'share_handle',
+  'status',
+  'target_id',
+  'target_kind',
+];
+const REPORT_SELECT = `select ${REPORT_CLIENT_COLUMNS.join(', ')} from public.connect_reports`;
 const QUEST_CONTENT_COLUMNS = [
   'category',
   'compensation',
@@ -129,7 +148,15 @@ describe('the three connect files together', () => {
        group by table_name order by 1`,
     );
     const all = await connectTableNames(db);
-    expect(tables).toEqual(all.map((name) => ({ name, privileges: 'SELECT' })));
+    // connect_reports 没有整表的 select，只有列级的（见下）。
+    expect(tables).toEqual(all.filter((name) => name !== 'connect_reports').map((name) => ({ name, privileges: 'SELECT' })));
+    const reportColumns = await db.admin<{ privilege: string; columns: string }>(
+      `select privilege_type as privilege, string_agg(column_name, ',' order by column_name) as columns
+       from information_schema.column_privileges
+       where grantee = 'authenticated' and table_schema = 'public' and table_name = 'connect_reports'
+       group by privilege_type order by 1`,
+    );
+    expect(reportColumns).toEqual([{ privilege: 'SELECT', columns: REPORT_CLIENT_COLUMNS.join(',') }]);
     const columns = await db.admin<{ privilege: string; columns: string }>(
       `select privilege_type as privilege, string_agg(column_name, ',' order by column_name) as columns
        from information_schema.column_privileges
@@ -143,7 +170,7 @@ describe('the three connect files together', () => {
   });
 
   it('running all three files again on a database full of data changes no row, and everything still works', async () => {
-    // 每张表都放进数据：发布者、任务、学生设置和卡片、邀请（含联系方式）、屏蔽、举报、审核记录、每日计数、词表。
+    // 每张表都放进数据：发布者、任务、学生设置和卡片、邀请、屏蔽、举报、审核记录、每日计数、词表。
     const publisher = await newPublisher(db, reviewer);
     const blocked = await newPublisher(db, reviewer, { name: 'Blocked Lab' });
     const quest = await newPublishedQuest(db, reviewer, publisher);
@@ -151,7 +178,7 @@ describe('the three connect files together', () => {
     const student = await newSharingStudent(db, '18_plus');
     const minor = await newSharingStudent(db, '13_17');
     const accepted = await invite(db, publisher, student.handle, quest);
-    await respond(db, student.id, accepted, 'accept', 'me@example.org');
+    await respond(db, student.id, accepted, 'accept');
     await invite(db, publisher, minor.handle, quest);
     const toBlock = await invite(db, blocked, student.handle, blockedQuest);
     await respond(db, student.id, toBlock, 'block');
@@ -415,10 +442,10 @@ describe('connect_0003 reports', () => {
       const publisher = await newPublisher(db, reviewer);
       const id = await fileId(publisher, 'talent_card', student.handle, 'spam');
       await handle(reviewer, id, 'dismiss', 'Nothing wrong.');
-      expect(await db.as(student.id, 'select * from public.connect_reports')).toEqual([]);
-      expect(await db.as(await db.newAccount('18_plus'), 'select * from public.connect_reports')).toEqual([]);
+      expect(await db.as(student.id, REPORT_SELECT)).toEqual([]);
+      expect(await db.as(await db.newAccount('18_plus'), REPORT_SELECT)).toEqual([]);
       expect((await db.as(reviewer2, 'select id from public.connect_reports where id = $1', [id])).length).toBe(1);
-      const [own] = await db.as(publisher, 'select * from public.connect_reports where id = $1', [id]);
+      const [own] = await db.as(publisher, `${REPORT_SELECT} where id = $1`, [id]);
       expect(own.status).toBe('dismissed');
       expect(JSON.stringify(own)).not.toContain('Nothing wrong.');
     });
@@ -486,7 +513,8 @@ describe('connect_0003 reports', () => {
       await db.admin(`update public.accounts set roles = array['student', 'reviewer'] where id = $1`, [both]);
       const { id } = await openReport();
       const student = await newSharingStudent(db, '18_plus');
-      expect(await db.as(both, 'select * from public.connect_reports')).toEqual([]);
+      expect(await db.as(both, REPORT_SELECT)).toEqual([]);
+      expect(await db.refusal(both, 'select public.connect_report_snapshot($1)', [id])).toBe('connect:not_reviewer');
       expect(await db.as(both, 'select * from public.connect_talent_cards')).toEqual([]);
       expect(await db.as(both, 'select * from public.connect_review_log')).toEqual([]);
       expect(await handle(both, id, 'dismiss')).toBe('connect:not_reviewer');
@@ -580,10 +608,10 @@ describe('connect_0003 reports', () => {
       const adult = await newSharingStudent(db, '18_plus');
       const inv = await invite(db, publisher, adult.handle, quest);
       await lockCard(adult.handle);
-      expect(await respond(db, adult.id, inv, 'accept', 'me@example.org')).toBe('connect:sharing_locked');
+      expect(await respond(db, adult.id, inv, 'accept')).toBe('connect:sharing_locked');
       expect(await invitationStatus(inv)).toBe('pending');
       expect(await unlock(reviewer, adult.handle)).toBeNull();
-      expect(await respond(db, adult.id, inv, 'accept', 'me@example.org')).toBeNull();
+      expect(await respond(db, adult.id, inv, 'accept')).toBeNull();
       expect(await invitationStatus(inv)).toBe('accepted');
 
       const minor = await newSharingStudent(db, '13_17');
@@ -619,10 +647,14 @@ describe('connect_0003 reports', () => {
       await db.as(publisher, `update public.connect_quests set title = 'Something else', goal = 'Changed.' where id = $1`, [quest]);
       await db.as(publisher, `select public.connect_update_publisher('Renamed Lab', 'research_group', 'https://lab.example.org', null)`);
       expect(await snapshotOf(id)).toEqual(seen);
-      // 举报人和审核人能读，被举报的发布者读不到。
-      expect(await db.as(student, 'select snapshot from public.connect_reports where id = $1', [id])).toEqual([{ snapshot: seen }]);
-      expect(await db.as(reviewer2, 'select snapshot from public.connect_reports where id = $1', [id])).toEqual([{ snapshot: seen }]);
-      expect(await db.as(publisher, 'select snapshot from public.connect_reports')).toEqual([]);
+      // 只有审核人能读（经由 connect_report_snapshot）；举报人和被举报的发布者都读不到。
+      expect(await db.as(reviewer2, 'select public.connect_report_snapshot($1) as snapshot', [id])).toEqual([{ snapshot: seen }]);
+      for (const uid of [student, publisher, reviewer2]) {
+        expect(await db.refusal(uid, 'select snapshot from public.connect_reports where id = $1', [id])).toMatch(/permission denied/);
+      }
+      expect(await db.refusal(student, 'select public.connect_report_snapshot($1)', [id])).toBe('connect:not_reviewer');
+      expect(await db.refusal(publisher, 'select public.connect_report_snapshot($1)', [id])).toBe('connect:not_reviewer');
+      expect(await db.as(student, `${REPORT_SELECT} where id = $1`, [id])).toMatchObject([{ id, reason: 'misleading', status: 'open' }]);
     });
 
     it('an invitation report keeps the quest the student was invited to', async () => {
@@ -710,6 +742,170 @@ describe('connect_0003 reports', () => {
       expect((await logFor(aboutInvitation)).map((r) => r.action)).toEqual(['dismiss_report']);
       // 两条维持的举报，但发布者已经不在了：没有什么可停用的。
       expect((await logFor(publisher)).map((r) => r.action)).not.toContain('auto_suspend_publisher');
+    });
+  });
+
+  describe('automatic suspension counts distinct reporters or distinct incidents', () => {
+    /** 发布者 + 已发布的任务 + 收到这个任务邀请的学生。 */
+    async function invitedStudent() {
+      const publisher = await newPublisher(db, reviewer);
+      const quest = await newPublishedQuest(db, reviewer, publisher);
+      const student = await newSharingStudent(db, '18_plus');
+      const inv = await invite(db, publisher, student.handle, quest);
+      return { publisher, quest, student, inv };
+    }
+
+    it('one student\'s two upheld reports about one incident (the invitation and its quest) do not suspend', async () => {
+      const { publisher, quest, student, inv } = await invitedStudent();
+      const aboutInvitation = await fileId(student.id, 'invitation', inv, 'asks_for_payment');
+      const aboutQuest = await fileId(student.id, 'quest', quest, 'asks_for_payment');
+      expect(await handle(reviewer, aboutInvitation, 'uphold')).toBeNull();
+      expect(await handle(reviewer, aboutQuest, 'uphold')).toBeNull();
+      expect(await db.admin(`select count(*)::int as n from public.connect_reports where publisher_id = $1 and status = 'upheld'`, [publisher])).toEqual([
+        { n: 2 },
+      ]);
+      expect(await publisherStatus(publisher)).toBe('verified');
+      expect((await logFor(publisher)).map((r) => r.action)).not.toContain('auto_suspend_publisher');
+    });
+
+    it('the same student reporting the same quest again after it was upheld still counts once', async () => {
+      const { publisher, quest, student, inv } = await invitedStudent();
+      // 第一次：举报任务，维持（任务下架）；邀请还在，所以学生仍然看得到这个任务，可以再举报一次。
+      expect(await respond(db, student.id, inv, 'accept')).toBeNull();
+      expect(await handle(reviewer, await fileId(student.id, 'quest', quest), 'uphold')).toBeNull();
+      expect(await handle(reviewer, await fileId(student.id, 'quest', quest), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('verified');
+    });
+
+    it('two students reporting the same incident suspend', async () => {
+      const { publisher, quest, student, inv } = await invitedStudent();
+      expect(await handle(reviewer, await fileId(student.id, 'invitation', inv), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('verified');
+      expect(await handle(reviewer, await fileId(await db.newAccount('18_plus'), 'quest', quest), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('suspended');
+    });
+
+    it('one student reporting two different incidents suspends', async () => {
+      const { publisher, quest, student } = await invitedStudent();
+      const other = await newPublishedQuest(db, reviewer, publisher);
+      expect(await handle(reviewer, await fileId(student.id, 'quest', quest), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('verified');
+      expect(await handle(reviewer, await fileId(student.id, 'quest', other), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('suspended');
+    });
+
+    it('dismissed reports do not count', async () => {
+      const { publisher, quest } = await invitedStudent();
+      expect(await handle(reviewer, await fileId(await db.newAccount('18_plus'), 'quest', quest), 'dismiss')).toBeNull();
+      expect(await handle(reviewer, await fileId(await db.newAccount('18_plus'), 'publisher', publisher), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('verified');
+    });
+  });
+
+  describe('a suspended publisher\'s quests leave the list until a reviewer approves them again', () => {
+    const listed = async (student: string, publisher: string) =>
+      (await db.as<{ id: string }>(student, 'select id from public.connect_published_quests() where publisher_id = $1', [publisher])).map((r) => r.id);
+    const questRow = (quest: string) =>
+      adminRow(db, 'select status, published_at is not null as has_published_at, submitted_at is not null as has_submitted_at from public.connect_quests where id = $1', [
+        quest,
+      ]);
+
+    it('suspend → reinstate → verify: published quests are back in review, not listed until approved again; drafts and rejected ones stay', async () => {
+      const publisher = await newPublisher(db, reviewer);
+      const quest = await newPublishedQuest(db, reviewer, publisher);
+      const draft = await newDraft(db, publisher);
+      const student = await db.newAccount('18_plus');
+      expect(await listed(student, publisher)).toEqual([quest]);
+
+      await reviewPublisher(publisher, 'suspend', 'Asked for money.');
+      expect(await questRow(quest)).toEqual({ status: 'in_review', has_published_at: false, has_submitted_at: true });
+      expect(await adminRow(db, 'select status from public.connect_quests where id = $1', [draft])).toEqual({ status: 'draft' });
+      expect(await listed(student, publisher)).toEqual([]);
+
+      await reviewPublisher(publisher, 'reinstate', 'Appeal accepted.');
+      await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`, [
+        publisher,
+      ]);
+      expect(await publisherStatus(publisher)).toBe('verified');
+      expect(await questRow(quest)).toMatchObject({ status: 'in_review' });
+      expect(await listed(student, publisher)).toEqual([]);
+
+      await db.as(reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
+      expect(await listed(student, publisher)).toEqual([quest]);
+    });
+
+    it('an automatic suspension does the same, and the quests cannot be approved while the publisher is suspended', async () => {
+      const publisher = await newPublisher(db, reviewer);
+      const quest = await newPublishedQuest(db, reviewer, publisher);
+      const other = await newPublishedQuest(db, reviewer, publisher);
+      expect(await handle(reviewer, await fileId(await db.newAccount('18_plus'), 'publisher', publisher), 'uphold')).toBeNull();
+      expect(await handle(reviewer, await fileId(await db.newAccount('18_plus'), 'quest', quest), 'uphold')).toBeNull();
+      expect(await publisherStatus(publisher)).toBe('suspended');
+      // 被举报的任务下架；另一个退回审核中。
+      expect(await questRow(quest)).toMatchObject({ status: 'removed' });
+      expect(await questRow(other)).toMatchObject({ status: 'in_review' });
+      expect(
+        await db.refusal(reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [
+          other,
+        ]),
+      ).toBe('connect:not_verified');
+    });
+
+    it('unverifying (not a suspension) keeps the quests published; they come back when the publisher is verified again', async () => {
+      const publisher = await newPublisher(db, reviewer);
+      const quest = await newPublishedQuest(db, reviewer, publisher);
+      const student = await db.newAccount('18_plus');
+      await reviewPublisher(publisher, 'unverify', 'Check again.');
+      expect(await questRow(quest)).toMatchObject({ status: 'published' });
+      expect(await listed(student, publisher)).toEqual([]);
+      await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`, [
+        publisher,
+      ]);
+      expect(await listed(student, publisher)).toEqual([quest]);
+    });
+  });
+
+  describe('reporters never read the card they reported', () => {
+    it('after the student wipes sharing, the reporting publisher gets no skills, interests or evidence anywhere', async () => {
+      const student = await newSharingStudent(db, '18_plus');
+      const publisher = await newPublisher(db, reviewer);
+      const quest = await newPublishedQuest(db, reviewer, publisher);
+      await invite(db, publisher, student.handle, quest);
+      const id = await fileId(publisher, 'talent_card', student.handle, 'inappropriate');
+      expect(await db.refusal(student.id, 'select public.connect_delete_talent_settings()')).toBeNull();
+
+      const shared = ['python', 'ocean_science', 'project', 'self_reported', 'Free on weekends.'];
+      let everything = '';
+      // 词表是所有人共用的标签清单（里面当然有 python），不算学生的数据；卡片表里别的测试的学生也在分享 python，
+      // 所以卡片只看这个学生的句柄。
+      for (const table of (await connectTableNames(db)).filter((t) => t !== 'connect_tag_vocabulary')) {
+        const sql =
+          table === 'connect_reports'
+            ? REPORT_SELECT
+            : table === 'connect_talent_cards'
+              ? `select * from public.connect_talent_cards where share_handle = '${student.handle}'`
+              : `select * from public.${table}`;
+        everything += JSON.stringify(await db.as(publisher, sql));
+      }
+      everything += JSON.stringify(await db.as(publisher, 'select * from public.connect_published_quests()'));
+      everything += JSON.stringify(await db.as(publisher, 'select * from public.connect_my_invitations()'));
+      expect(everything).toContain(id); // 自己的举报确实读到了
+      // 任务内容里也不会出现这些词（任务是 fixtures 里写的），所以出现就是从学生那里来的。
+      for (const word of shared) expect(everything, word).not.toContain(word);
+      expect(await db.refusal(publisher, 'select snapshot from public.connect_reports')).toMatch(/permission denied/);
+      expect(await db.refusal(publisher, 'select public.connect_report_snapshot($1)', [id])).toBe('connect:not_reviewer');
+      // 证据还在举报里，审核人照样能读到。
+      const [{ snapshot }] = await db.as<{ snapshot: { skills: unknown } }>(reviewer, 'select public.connect_report_snapshot($1) as snapshot', [id]);
+      expect(snapshot.skills).toEqual([{ name: 'python', level: 'beginner' }]);
+    });
+
+    it('connect_report_snapshot: not_found for an unknown report and for a reviewer\'s own card', async () => {
+      expect(await db.refusal(reviewer, 'select public.connect_report_snapshot($1)', [MISSING_ID])).toBe('connect:not_found');
+      const sharing = await newReviewer(db);
+      await saveSettings(db, sharing, SHARE_ALL);
+      const id = await fileId(await newPublisher(db, reviewer), 'talent_card', await handleOf(db, sharing), 'spam');
+      expect(await db.refusal(sharing, 'select public.connect_report_snapshot($1)', [id])).toBe('connect:not_found');
+      expect(await db.refusal(reviewer2, 'select public.connect_report_snapshot($1)', [id])).toBeNull();
     });
   });
 

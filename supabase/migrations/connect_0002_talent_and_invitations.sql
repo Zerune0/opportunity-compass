@@ -8,13 +8,16 @@
 --   学生能写自由文字的地方只剩合作说明（只有成年学生的会保存），它要通过 connect_looks_like_contact。
 -- - 13–17 岁账号（age_band 不是 '18_plus'，缺失也按未成年处理）：合作说明从不保存、从不进卡片；
 --   打开分享要先确认和可信任的大人谈过（p_confirmed_with_adult）；不能接受邀请（只能拒绝或屏蔽，
---   想参加就走任务的官方链接）；不保存任何联系方式。
--- - 学生联系方式唯一可能存在的地方是 connect_invitations.student_contact：成年学生接受邀请时自愿填写；
---   表约束保证状态不是 accepted 时它一定为空。
+--   想参加就走任务的官方链接）。
+-- - 第一版没有任何联系方式交换：接受邀请不带联系方式，数据库里没有存学生联系方式的列（以前的版本有
+--   connect_invitations.student_contact，重新运行时删掉）。接受之后双方怎么联系，走任务的官方链接。
+-- - 作品证据的状态只能是学生自己能如实声明的 self_reported / unverified：evidence_attached、reviewed 表示「附了
+--   材料」「有人审阅过」，云端无法核对，客户端写不进来（以前存下的在重新运行时降为 self_reported）。
+-- - 学生停止分享（connect_stop_sharing）时，发给他的待回应邀请全部改为已拒绝。
 -- - 发布者不能写任何留言：邀请只指向一个审核通过、已发布的任务。
 -- - 屏蔽不对被屏蔽的发布者隐藏：它发出的邀请会显示为 blocked。它看不到这张卡片，再发邀请按 nothing_shared 拒绝
 --   （和学生没分享任何东西时同一个代码）。
--- - 审核人不读邀请（也就读不到联系方式）：举报里已经带着涉及的发布者和任务。
+-- - 审核人不读邀请：举报里已经带着涉及的发布者和任务。
 -- 在 connect_0001 之后运行；可以重复运行。
 
 -- ───────── 像联系方式吗 ─────────
@@ -98,7 +101,7 @@ alter table public.connect_tag_vocabulary enable row level security;
 
 drop policy if exists "connect_tag_vocabulary: signed-in read" on public.connect_tag_vocabulary;
 create policy "connect_tag_vocabulary: signed-in read" on public.connect_tag_vocabulary
-  for select to authenticated using (auth.uid() is not null);
+  for select to authenticated using (public.connect_has_account());
 
 revoke all on public.connect_tag_vocabulary from anon, authenticated;
 grant select on public.connect_tag_vocabulary to authenticated;
@@ -384,7 +387,8 @@ revoke all on function public.connect_normalize_tag(text) from authenticated;
 
 -- ───────── 学生的分享设置（只有本人能读）─────────
 -- 只能通过 connect_save_talent_settings / connect_stop_sharing / connect_delete_talent_settings 修改。
--- skills = [{name, level}]；interests = [字符串]；evidence = [{kind, status, skills}]（没有标题、没有 id）。
+-- skills = [{name, level}]；interests = [字符串]；evidence = [{kind, status, skills}]（没有标题、没有 id；
+-- status 只能是 self_reported / unverified）。
 -- 标签都是词表里的写法。这一行（连同 share_handle、审核锁）只在账号删除时随之删除。
 create table if not exists public.connect_talent_settings (
   account_id uuid primary key references public.accounts (id) on delete cascade,
@@ -552,13 +556,14 @@ create table if not exists public.connect_invitations (
   share_handle uuid not null references public.connect_talent_settings (share_handle) on delete cascade,
   quest_id uuid not null references public.connect_quests (id) on delete cascade,
   status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'blocked', 'withdrawn')),
-  student_contact text,
   sent_at timestamptz not null default now(),
   responded_at timestamptz,
-  constraint connect_invitations_contact_only_accepted
-    check (student_contact is null or (status = 'accepted' and char_length(student_contact) between 3 and 200)),
   constraint connect_invitations_once unique (publisher_id, share_handle, quest_id)
 );
+
+-- 第一版没有联系方式交换：以前的版本留下的列和约束在重新运行时删掉（连同存过的联系方式）。
+alter table public.connect_invitations drop constraint if exists connect_invitations_contact_only_accepted;
+alter table public.connect_invitations drop column if exists student_contact;
 
 create unique index if not exists connect_invitations_one_pending on public.connect_invitations (publisher_id, share_handle) where status = 'pending';
 create index if not exists connect_invitations_handle on public.connect_invitations (share_handle);
@@ -714,7 +719,7 @@ begin
   end loop;
 
   -- evidence：最多 30 项，每项正好是 {kind, status, skills}（没有标题、没有 id）；kind 是 EvidenceKind；
-  -- status 是 EvidenceStatus；skills 最多 20 项，每项是 1–60 个字符的字符串（每一项自己的 skills 里去重）。
+  -- status 只能是 self_reported / unverified（evidence_attached、reviewed 云端无法核对，客户端不能声明）；skills 最多 20 项，每项是 1–60 个字符的字符串（每一项自己的 skills 里去重）。
   v_evidence := p_settings -> 'evidence';
   if jsonb_typeof(v_evidence) is distinct from 'array' then
     raise exception 'connect:invalid_input';
@@ -741,7 +746,7 @@ begin
     ) then
       raise exception 'connect:invalid_input';
     end if;
-    if (v_item ->> 'status') not in ('self_reported', 'evidence_attached', 'reviewed', 'unverified') then
+    if (v_item ->> 'status') not in ('self_reported', 'unverified') then
       raise exception 'connect:invalid_input';
     end if;
     if jsonb_array_length(v_item -> 'skills') > 20 then
@@ -836,17 +841,49 @@ revoke all on function public.connect_save_talent_settings(jsonb, boolean) from 
 revoke all on function public.connect_save_talent_settings(jsonb, boolean) from anon;
 grant execute on function public.connect_save_talent_settings(jsonb, boolean) to authenticated;
 
+-- 以前的版本允许客户端写 evidence_attached / reviewed：已经存下的降为 self_reported（触发器随即更新卡片）。
+-- 只改含有这两种状态的行，所以在已经符合规则的数据库上重新运行什么都不改。
+update public.connect_talent_settings s
+  set evidence = (
+    select coalesce(jsonb_agg(
+             case when t.e ->> 'status' in ('self_reported', 'unverified') then t.e
+                  else jsonb_set(t.e, '{status}', '"self_reported"') end
+             order by t.ord), '[]'::jsonb)
+    from jsonb_array_elements(s.evidence) with ordinality as t(e, ord)
+  )
+  where exists (
+    select 1 from jsonb_array_elements(s.evidence) as x(e)
+    where (x.e ->> 'status') is distinct from 'self_reported' and (x.e ->> 'status') is distinct from 'unverified'
+  );
+
 -- ───────── 停止分享 ─────────
--- 关掉分享（不需要确认）；触发器随即删除卡片。没有设置行时什么都不做。
+-- 关掉分享（不需要确认）；触发器随即删除卡片。发给本人的待回应邀请全部改为已拒绝（发布者看到的和普通的拒绝
+-- 一样）；已接受、已拒绝、已屏蔽的不动。没有设置行时什么都不做。加锁顺序：学生设置 → 邀请。
+-- 以前的版本是 language sql，函数签名没变，create or replace 可以直接换成 plpgsql。
 create or replace function public.connect_stop_sharing()
 returns void
-language sql
+language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_uid uuid := auth.uid();
+  v_handle uuid;
+begin
+  select s.share_handle into v_handle
+    from public.connect_talent_settings s
+    where s.account_id = v_uid
+    for update;
+  if v_handle is null then
+    return;
+  end if;
   update public.connect_talent_settings
     set sharing_on = false, updated_at = now()
-    where account_id = auth.uid();
+    where account_id = v_uid;
+  update public.connect_invitations
+    set status = 'declined', responded_at = now()
+    where share_handle = v_handle and status = 'pending';
+end;
 $$;
 
 revoke all on function public.connect_stop_sharing() from public;
@@ -855,7 +892,7 @@ grant execute on function public.connect_stop_sharing() to authenticated;
 
 -- ───────── 清空分享设置 ─────────
 -- 清空本人分享的全部内容：分享关掉、各项开关关掉、标签清空、说明清空（卡片随即删除）；本人收到的待回应和已接受的
--- 邀请改为已拒绝，联系方式清空（发布者看到的和普通的拒绝一样）。
+-- 邀请改为已拒绝（发布者看到的和普通的拒绝一样）。
 -- 设置行本身、share_handle、审核锁、屏蔽记录和举报都留着：删掉行会换一个新句柄，等于甩掉未处理的举报、审核锁和
 -- 所有屏蔽。被审核锁定时也可以清空（锁仍在）。设置行只在账号删除时随之删除。没有设置行时什么都不做。
 create or replace function public.connect_delete_talent_settings()
@@ -884,7 +921,7 @@ begin
         updated_at = now()
     where account_id = v_uid;
   update public.connect_invitations
-    set status = 'declined', student_contact = null, responded_at = now()
+    set status = 'declined', responded_at = now()
     where share_handle = v_handle and status in ('pending', 'accepted');
 end;
 $$;
@@ -1012,17 +1049,18 @@ revoke all on function public.connect_withdraw_invitation(uuid) from anon;
 grant execute on function public.connect_withdraw_invitation(uuid) to authenticated;
 
 -- ───────── 学生回应邀请 ─────────
+-- 第一版没有联系方式交换：三种回应都不带联系方式。以前的三个参数的版本（带 p_contact）删除（不留重载）。
 -- accept：只能接受待回应的邀请（bad_transition）；只有 18_plus 账号能接受（adults_only_accept）；
---         分享被审核锁定时不能接受（sharing_locked）；发布者仍已核实、任务仍已发布（no_longer_available）；
---         联系方式可选（空白 = 不留），留的话去首尾空格后 3–200 个字符（invalid_input）。
--- decline：待回应 / 已接受 → 已拒绝，联系方式清空。
--- block：写入屏蔽；这个发布者发给本人的待回应 / 已接受 / 已拒绝的邀请全部改为已屏蔽，联系方式清空。
--- 只有 accept 可以带联系方式；decline / block 带了（不是 null）就是 bad_action。
+--         分享被审核锁定时不能接受（sharing_locked）；发布者仍已核实、任务仍已发布（no_longer_available）。
+-- decline：待回应 / 已接受 → 已拒绝。
+-- block：写入屏蔽；这个发布者发给本人的待回应 / 已接受 / 已拒绝的邀请全部改为已屏蔽。
 -- 被审核锁定的学生：发给他的待回应邀请保持待回应（不改成 withdrawn，那会让发布者看出学生被处理过），
 -- 但锁定期间不能接受（检查顺序 bad_transition → adults_only_accept → sharing_locked）；拒绝和屏蔽照常。
 -- 加锁顺序（发布者 → 学生设置 → 邀请）：先不加锁读出这条（发给本人的）邀请的发布者，对发布者行加 for key share
 -- （过程中它不会被删除；和别处的 for no key update 不冲突），发布者行不在了 → not_found；再锁设置行、再锁邀请。
-create or replace function public.connect_respond_invitation(p_invitation uuid, p_action text, p_contact text)
+drop function if exists public.connect_respond_invitation(uuid, text, text);
+
+create or replace function public.connect_respond_invitation(p_invitation uuid, p_action text)
 returns void
 language plpgsql
 security definer
@@ -1030,7 +1068,6 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
-  v_contact text := nullif(btrim(p_contact), '');
   v_handle uuid;
   v_locked boolean;
   v_status text;
@@ -1071,9 +1108,6 @@ begin
   if p_action is null or p_action not in ('accept', 'decline', 'block') then
     raise exception 'connect:bad_action';
   end if;
-  if p_action <> 'accept' and p_contact is not null then
-    raise exception 'connect:bad_action';
-  end if;
 
   if p_action = 'accept' then
     if v_status <> 'pending' then
@@ -1091,25 +1125,22 @@ begin
     if v_pub_status is distinct from 'verified' or v_quest_status is distinct from 'published' then
       raise exception 'connect:no_longer_available';
     end if;
-    if v_contact is not null and (char_length(v_contact) < 3 or char_length(v_contact) > 200) then
-      raise exception 'connect:invalid_input';
-    end if;
     update public.connect_invitations
-      set status = 'accepted', student_contact = v_contact, responded_at = now()
+      set status = 'accepted', responded_at = now()
       where id = p_invitation;
   elsif p_action = 'decline' then
     if v_status not in ('pending', 'accepted') then
       raise exception 'connect:bad_transition';
     end if;
     update public.connect_invitations
-      set status = 'declined', student_contact = null, responded_at = now()
+      set status = 'declined', responded_at = now()
       where id = p_invitation;
   else
     insert into public.connect_blocks (share_handle, publisher_id)
     values (v_handle, v_publisher)
     on conflict do nothing;
     update public.connect_invitations
-      set status = 'blocked', student_contact = null, responded_at = now()
+      set status = 'blocked', responded_at = now()
       where publisher_id = v_publisher
         and share_handle = v_handle
         and status in ('pending', 'accepted', 'declined');
@@ -1117,9 +1148,9 @@ begin
 end;
 $$;
 
-revoke all on function public.connect_respond_invitation(uuid, text, text) from public;
-revoke all on function public.connect_respond_invitation(uuid, text, text) from anon;
-grant execute on function public.connect_respond_invitation(uuid, text, text) to authenticated;
+revoke all on function public.connect_respond_invitation(uuid, text) from public;
+revoke all on function public.connect_respond_invitation(uuid, text) from anon;
+grant execute on function public.connect_respond_invitation(uuid, text) to authenticated;
 
 -- ───────── 解除屏蔽 ─────────
 -- 删除本人对这个发布者的屏蔽；这个发布者发给本人、状态为已屏蔽的邀请改回已拒绝（不恢复成待回应）。
@@ -1157,6 +1188,9 @@ grant execute on function public.connect_unblock_publisher(uuid) to authenticate
 -- 本人收到的邀请（发布者撤回的除外），新的在前。任务和发布者的状态照实给；内容只给审核过、此刻仍然有效的：
 -- 任务标题、截止日期、链接只在任务已发布且发布者已核实时给，否则为空（撤回成草稿后改过的文字、被停用的发布者
 -- 写的文字都不会出现在收件箱里）；发布者名称和种类只在发布者已核实时给，否则为空。
+-- 没有账号的会话没有设置行，所以什么都读不到。以前的版本多返回一列 student_contact：返回类型变了，先删掉再建。
+drop function if exists public.connect_my_invitations();
+
 create or replace function public.connect_my_invitations()
 returns table (
   id uuid,
@@ -1171,8 +1205,7 @@ returns table (
   publisher_id uuid,
   publisher_name text,
   publisher_kind text,
-  publisher_status text,
-  student_contact text
+  publisher_status text
 )
 language sql
 stable
@@ -1188,8 +1221,7 @@ as $$
          p.account_id,
          case when p.status = 'verified' then p.display_name end,
          case when p.status = 'verified' then p.kind end,
-         p.status,
-         i.student_contact
+         p.status
   from public.connect_invitations i
   join public.connect_talent_settings s on s.share_handle = i.share_handle
   join public.connect_quests q on q.id = i.quest_id
@@ -1205,7 +1237,7 @@ grant execute on function public.connect_my_invitations() to authenticated;
 
 -- ───────── 发布者状态变化 → 邀请 ─────────
 -- 发布者不再是已核实（降为未核实或被停用）：它的待回应邀请全部撤回。
--- 被停用：另外清空它所有邀请里的学生联系方式。
+-- （被停用时它已发布的任务退回审核中，见 connect_0001 的 connect_publishers_suspend_quests。）
 -- 定义在这个文件里，所以 connect_0001 单独运行时不依赖邀请表。
 create or replace function public.connect_publishers_status_changed()
 returns trigger
@@ -1218,11 +1250,6 @@ begin
     update public.connect_invitations
       set status = 'withdrawn'
       where publisher_id = new.account_id and status = 'pending';
-  end if;
-  if new.status = 'suspended' then
-    update public.connect_invitations
-      set student_contact = null
-      where publisher_id = new.account_id and student_contact is not null;
   end if;
   return null;
 end;
@@ -1262,13 +1289,13 @@ revoke all on function public.connect_quests_status_changed() from public;
 revoke all on function public.connect_quests_status_changed() from anon;
 revoke all on function public.connect_quests_status_changed() from authenticated;
 
--- ───────── 账号年龄段改为未成年 → 停用发布者、关掉分享、清掉说明和联系方式 ─────────
+-- ───────── 账号年龄段改为未成年 → 停用发布者、关掉分享、清掉说明 ─────────
 -- 年龄段由 admin 用服务端密钥修改。只在年龄段真的改变、而且改成不是 18_plus 时执行（触发器的 when 条件），
 -- 账号的其他修改不会碰分享设置：
 -- - 这个账号如果是发布者、还没被停用 → 停用（发布者必须是成年账号），写一条审核记录（没有审核人）；
---   发布者状态触发器随即撤回它的待回应邀请、清空它收到的联系方式。
+--   发布者状态触发器随即撤回它的待回应邀请，已发布的任务退回审核中。
 -- - 分享关掉（要再打开得先确认和可信任的大人谈过），合作说明清空、share_note 关闭（卡片随即删除）。
--- - 本人已接受的邀请改为已拒绝、联系方式清空：发布者看到的和普通的拒绝一样，看不出是年龄段更正。
+-- - 本人已接受的邀请改为已拒绝：发布者看到的和普通的拒绝一样，看不出是年龄段更正。
 -- 按加锁顺序先改发布者，再改学生设置和邀请。
 create or replace function public.connect_accounts_minor_cleanup()
 returns trigger
@@ -1289,7 +1316,7 @@ begin
       set sharing_on = false, share_note = false, collaboration_note = null, updated_at = now()
       where account_id = new.id and (sharing_on or share_note or collaboration_note is not null);
     update public.connect_invitations
-      set status = 'declined', student_contact = null, responded_at = now()
+      set status = 'declined', responded_at = now()
       where status = 'accepted'
         and share_handle in (select s.share_handle from public.connect_talent_settings s where s.account_id = new.id);
   end if;

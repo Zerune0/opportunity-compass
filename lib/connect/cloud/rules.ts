@@ -19,10 +19,12 @@
  *   `cardFromSettings` ↔ 触发器 `connect_talent_sync_card`（发布者能查到的名片只来自它）。
  * - `sendInvitationRefusal` ↔ `connect_send_invitation`；`respondInvitationRefusal` ↔ `connect_respond_invitation`。
  * - `fileReportRefusal` ↔ `connect_file_report`（举报时存下的 snapshot 形状见 CloudReportSnapshotByKind）；
- *   `suspensionDue` ↔ `connect_handle_report` 里的自动暂停。
+ *   `upheldReportCounts` + `suspensionDue` ↔ `connect_handle_report` 里的自动暂停（不同的举报人 / 不同的事）。
  *
  * 13–17 岁（账号 age_band 不是 18_plus）：合作说明不存储、不上名片；打开分享前要确认和家长 / 监护人 / 老师谈过；
- * 邀请不能接受（只能拒绝或屏蔽，申请走任务的官方链接）；任何地方都不存联系方式。
+ * 邀请不能接受（只能拒绝或屏蔽，申请走任务的官方链接）。
+ * 第一版没有任何联系方式交换：接受邀请不带联系方式，数据库里没有存学生联系方式的地方（任何年龄都一样）。
+ * 分享出去的证据状态只能是 CLOUD_EVIDENCE_STATUSES（self_reported / unverified）：附了材料、有人审阅过云端无法核对。
  * 发布者必须是成年账号；审核人不能注册成发布者。发布者只通过 share_handle 认识学生，看不到学生的账号 id。
  * 学生分享的标签只能是词表里的词（归一化后的写法），学生能写自由文字的地方只有合作说明。
  *
@@ -154,6 +156,18 @@ export type CloudInvitationStatus = (typeof CLOUD_INVITATION_STATUSES)[number];
 export const INVITATION_RESPONSES = ['accept', 'decline', 'block'] as const;
 export type InvitationResponse = (typeof INVITATION_RESPONSES)[number];
 
+/**
+ * 分享到云端的证据能用的状态（`connect_save_talent_settings` 只接受这两种）：学生自己能如实声明的。
+ * evidence_attached（附了材料）、reviewed（有人审阅过）云端无法核对，不能由客户端声明。
+ */
+export const CLOUD_EVIDENCE_STATUSES = ['self_reported', 'unverified'] as const satisfies readonly EvidenceStatus[];
+export type CloudEvidenceStatus = (typeof CLOUD_EVIDENCE_STATUSES)[number];
+
+/** 档案里的证据状态 → 分享出去的状态：unverified 照旧，其余（自述、附了材料、审阅过）一律按 self_reported。 */
+export function cloudEvidenceStatus(status: EvidenceStatus): CloudEvidenceStatus {
+  return status === 'unverified' ? 'unverified' : 'self_reported';
+}
+
 export const REPORT_TARGET_KINDS = ['publisher', 'quest', 'invitation', 'talent_card'] as const;
 export type ReportTargetKind = (typeof REPORT_TARGET_KINDS)[number];
 
@@ -220,8 +234,6 @@ export const CONNECT_MAX = {
   /** 技能名、兴趣、证据技能：每个 1–60 个字符。 */
   talent_text: 60,
   collaboration_note: TALENT_NOTE_MAX,
-  student_contact_min: 3,
-  student_contact: 200,
   report_details: 1000,
 } as const;
 
@@ -308,10 +320,10 @@ export interface CloudQuest extends CloudQuestContent {
   published_at: string | null;
 }
 
-/** 分享出去的一条证据：只有种类、状态和技能——没有标题，也没有 id。 */
+/** 分享出去的一条证据：只有种类、状态和技能——没有标题，也没有 id。状态只能是 CLOUD_EVIDENCE_STATUSES。 */
 export interface CloudTalentEvidence {
   kind: EvidenceKind;
-  status: EvidenceStatus;
+  status: CloudEvidenceStatus;
   skills: string[];
 }
 
@@ -362,15 +374,13 @@ export interface CloudTalentCard {
 /** 名片的内容部分（`cardFromSettings` 的结果）。 */
 export type CloudTalentCardContent = Omit<CloudTalentCard, 'share_handle' | 'updated_on'>;
 
-/** `connect_invitations` 的一行。邀请只指向一个审核过的任务，没有发布者写的留言。 */
+/** `connect_invitations` 的一行。邀请只指向一个审核过的任务，没有发布者写的留言，也没有学生的联系方式。 */
 export interface CloudInvitation {
   id: string;
   publisher_id: string;
   share_handle: string;
   quest_id: string;
   status: CloudInvitationStatus;
-  /** 只有成年学生接受时才可能有（表约束：其余状态一律为 null，长度 3–200）。 */
-  student_contact: string | null;
   sent_at: string;
   responded_at: string | null;
 }
@@ -424,7 +434,10 @@ export interface CloudReportSnapshotByKind {
 }
 export type CloudReportSnapshot = CloudReportSnapshotByKind[ReportTargetKind];
 
-/** `connect_reports` 的一行。审核人的说明不在这里（在审核记录里），所以举报人看不到。 */
+/**
+ * `connect_reports` 的一行。审核人的说明不在这里（在审核记录里），所以举报人看不到。
+ * 客户端直接读表时没有 snapshot 这一列（列级授权）：只有审核人能通过 `connect_report_snapshot()` 读它。
+ */
 export interface CloudReport {
   id: string;
   reporter_id: string | null;
@@ -1004,7 +1017,7 @@ const isEvidence = (v: unknown): v is CloudTalentEvidence =>
   isObj(v) &&
   hasExactKeys(v, ['kind', 'status', 'skills']) &&
   isOneOf(EVIDENCE_KINDS, v.kind) &&
-  isOneOf(EVIDENCE_STATUSES, v.status) &&
+  isOneOf(CLOUD_EVIDENCE_STATUSES, v.status) &&
   isTextList(v.skills, CONNECT_MAX.talent_evidence_skills);
 
 /**
@@ -1079,7 +1092,7 @@ export function settingsForAgeBand(settings: CloudTalentSettings, ageBand: AgeBa
   }
   const evidence: CloudTalentEvidence[] = list(settings.evidence)
     .filter(isObj)
-    .map((e) => ({ kind: e.kind as EvidenceKind, status: e.status as EvidenceStatus, skills: storedTags(e.skills) }));
+    .map((e) => ({ kind: e.kind as EvidenceKind, status: e.status as CloudEvidenceStatus, skills: storedTags(e.skills) }));
   const stored: CloudTalentSettings = { ...settings, skills, interests: storedTags(settings.interests), evidence };
   if (!isAdult(ageBand)) return { ...stored, share_note: false, collaboration_note: null };
   return { ...stored, collaboration_note: nonBlank(stored.collaboration_note) ? stored.collaboration_note : null };
@@ -1169,7 +1182,7 @@ export interface TalentShareFromProfile {
  * - skills：选中的、档案里确实有的技能，只取 `{name, level}`；按档案顺序，最多 30 项；水平不认识的不要；
  * - interests：share_interests 为 true 时档案里的兴趣（最多 30 项），否则 []（没选的不离开浏览器）；
  * - evidence：选中的证据只留 `{kind, status, skills}`（证据技能最多 20 个）；按档案顺序，按 id 去重，最多 30 条；
- *   种类或状态不认识的证据不要；
+ *   种类或状态不认识的证据不要；状态经过 cloudEvidenceStatus（附了材料、审阅过 → self_reported）；
  * - collaboration_note：去掉首尾空白，空白、超过 1000 个字符或像联系方式（noteLooksLikeContact）时为 null；
  * - share_skills / share_evidence / share_note = 对应的内容非空；share_interests = 选了且非空。
  * 永远不会带上证据标题、证据 id、档案 id、显示名、学校、地区、身份标签、出生日期或年龄。
@@ -1218,7 +1231,7 @@ export function talentShareFromProfile(profile: StudentProfile, choices: TalentS
     seenEvidence.add(e.id);
     evidence.push({
       kind: e.kind,
-      status: e.status,
+      status: cloudEvidenceStatus(e.status),
       skills: tagsOf(list(e.skills), CONNECT_MAX.talent_evidence_skills, left_out.evidence_skills),
     });
   }
@@ -1298,8 +1311,6 @@ export interface RespondInvitationFacts {
   action: InvitationResponse | null | undefined;
   /** 邀请的当前状态；不是发给自己的句柄、不存在、或发布者账号已经删除时为 null。 */
   status: CloudInvitationStatus | null | undefined;
-  /** 接受时可选留下的联系方式（只有成年学生；空白 = 不留）；拒绝、屏蔽时必须是 null（连空字符串也不行）。 */
-  contact: string | null | undefined;
   publisherStatus: PublisherStatus | null | undefined;
   questStatus: QuestStatus | null | undefined;
   /**
@@ -1309,16 +1320,12 @@ export interface RespondInvitationFacts {
   locked: boolean;
 }
 
-/** 接受时留了联系方式：不是 null，也不是空白（去掉首尾空格后为空的算没留，存为 null）。 */
-const contactGiven = (v: unknown): boolean => !isNullish(v) && !(typeof v === 'string' && btrim(v) === '');
-
 /**
  * 回应邀请会不会被拒绝（`connect_respond_invitation`），按 SQL 的顺序：
- * not_found（不是发给自己的、不存在、已撤回或状态不认识）→ bad_action（动作不是 accept / decline / block，
- * 或拒绝、屏蔽时 contact 不是 null——空字符串、空白也算给了）→ 按动作：
+ * not_found（不是发给自己的、不存在、已撤回或状态不认识）→ bad_action（动作不是 accept / decline / block）→ 按动作：
  * - accept：bad_transition（不是待回应）→ adults_only_accept（不是明确 18_plus）→ sharing_locked（分享被审核锁定；
- *   locked 只有显式 false 才算没锁定）→ no_longer_available（发布者不再是 verified、或任务不再是 published）→
- *   invalid_input（联系方式去掉首尾空格后不是 3–200 个字符）；
+ *   locked 只有显式 false 才算没锁定）→ no_longer_available（发布者不再是 verified、或任务不再是 published）；
+ *   第一版没有联系方式交换，接受不带任何联系方式；
  * - decline：只有 pending / accepted 可以，否则 bad_transition；
  * - block：任何（未撤回的）状态都可以。
  */
@@ -1328,16 +1335,13 @@ export function respondInvitationRefusal(facts: RespondInvitationFacts): Connect
   if (!isOneOf(CLOUD_INVITATION_STATUSES, status) || status === 'withdrawn') return 'not_found';
   const action = f.action;
   if (!isOneOf(INVITATION_RESPONSES, action)) return 'bad_action';
-  if (action !== 'accept' && !isNullish(f.contact)) return 'bad_action';
   switch (action) {
     case 'accept': {
       if (status !== 'pending') return 'bad_transition';
       if (!isAdult(f.ageBand)) return 'adults_only_accept';
       if (f.locked !== false) return 'sharing_locked';
       if (f.publisherStatus !== 'verified' || f.questStatus !== 'published') return 'no_longer_available';
-      if (!contactGiven(f.contact)) return null;
-      const length = typeof f.contact === 'string' ? charLength(btrim(f.contact)) : -1;
-      return length >= CONNECT_MAX.student_contact_min && length <= CONNECT_MAX.student_contact ? null : 'invalid_input';
+      return null;
     }
     case 'decline':
       return status === 'pending' || status === 'accepted' ? null : 'bad_transition';
@@ -1388,10 +1392,39 @@ export function fileReportRefusal(facts: FileReportFacts): ConnectErrorCode | nu
   return null;
 }
 
+/** 一个发布者被维持（upheld）的举报里，有多少个不同的举报人、多少件不同的事。 */
+export interface UpheldReportCounts {
+  reporters: number;
+  incidents: number;
+}
+
 /**
- * 成立的举报数达到 CONNECT_LIMITS.upheld_reports_to_suspend 时，发布者应被自动暂停（已暂停的不再重复）。
- * 计数不是有限数字时为 false：自动暂停是针对发布者的处理，不在坏数据上触发。
+ * 数一个发布者被维持的举报（与 `connect_handle_report` 相同）：只看 status = 'upheld' 的；
+ * reporters = 不同的 reporter_id（举报人删除账号后为 null，不计入）；
+ * incidents = 不同的「事」，一件事 = quest_id ?? target_id（同一任务的任务举报和邀请举报算一件，举报发布者本人算一件）。
+ * 调用方只传这个发布者的举报；形状不对的行跳过。
  */
-export function suspensionDue(upheldCount: number): boolean {
-  return typeof upheldCount === 'number' && Number.isFinite(upheldCount) && upheldCount >= CONNECT_LIMITS.upheld_reports_to_suspend;
+export function upheldReportCounts(
+  reports: readonly Pick<CloudReport, 'reporter_id' | 'target_id' | 'quest_id' | 'status'>[],
+): UpheldReportCounts {
+  const reporters = new Set<string>();
+  const incidents = new Set<string>();
+  for (const r of Array.isArray(reports) ? reports : []) {
+    if (!isObj(r) || r.status !== 'upheld') continue;
+    if (typeof r.reporter_id === 'string') reporters.add(r.reporter_id);
+    const incident = typeof r.quest_id === 'string' ? r.quest_id : r.target_id;
+    if (typeof incident === 'string') incidents.add(incident);
+  }
+  return { reporters: reporters.size, incidents: incidents.size };
+}
+
+/**
+ * 发布者应被自动暂停（已暂停的不再重复）：被维持的举报来自 CONNECT_LIMITS.upheld_reports_to_suspend 个不同的举报人，
+ * 或者涉及这么多件不同的事（见 upheldReportCounts）。同一个举报人对同一件事的多条举报只算一次。
+ * 计数不是有限数字时那一项不算：自动暂停是针对发布者的处理，不在坏数据上触发。
+ */
+export function suspensionDue(counts: UpheldReportCounts): boolean {
+  const c: Partial<Record<keyof UpheldReportCounts, unknown>> = isObj(counts) ? counts : {};
+  const reached = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= CONNECT_LIMITS.upheld_reports_to_suspend;
+  return reached(c.reporters) || reached(c.incidents);
 }
