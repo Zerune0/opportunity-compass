@@ -1529,30 +1529,29 @@ describe('names and titles: organizer_text_problem gives exactly what titleProbl
   });
 
   it('every code point: forbidden / combining / a letter in SQL exactly when it is in TEXT_FORBIDDEN_RANGES / TEXT_COMBINING_RANGES / TEXT_LETTER_RANGES', async () => {
-    // 每个码点单独对三个字符类各查一次。一次查一段，整个码点空间都查。
+    // 每个码点单独对三个字符类各查一次，整个码点空间在一条语句里查完：第 i 位是 all[i] 在不在这个类里（'1' / '0'），
+    // 按 all 的顺序拼成一串，再在这里逐位和范围比对。三个类先从函数源码里取出一次（materialized；
+    // 直接 join 子查询时，每一行都会把 prosrc 重新匹配一遍，整个测试要慢几十倍）。
     const all = Array.from({ length: 0x110000 }, (_, cp) => cp).filter((cp) => cp > 0 && (cp < 0xd800 || cp > 0xdfff));
-    const forbidden = new Set<number>();
-    const combining = new Set<number>();
-    const letters = new Set<number>();
-    const chunk = 50_000;
-    for (let i = 0; i < all.length; i += chunk) {
-      const part = all.slice(i, i + chunk);
-      const rows = await db.admin<{ cp: number; bad: boolean; mark: boolean; letter: boolean }>(
-        `select x.cp, chr(x.cp) ~ ('[' || r.f || ']') as bad, chr(x.cp) ~ ('[' || r.c || ']') as mark, chr(x.cp) ~ ('[' || r.l || ']') as letter
-         from unnest($1::int[]) as x(cp), ${CLASSES}`,
-        [part],
-      );
-      for (const r of rows) {
-        if (r.bad) forbidden.add(r.cp);
-        if (r.mark) combining.add(r.cp);
-        if (r.letter) letters.add(r.cp);
-      }
+    const [flags] = await db.admin<{ bad: string; mark: string; letter: string }>(
+      `with r as materialized (select * from ${CLASSES})
+       select string_agg((chr(x.cp) ~ ('[' || r.f || ']'))::int::text, '' order by x.i) as bad,
+              string_agg((chr(x.cp) ~ ('[' || r.c || ']'))::int::text, '' order by x.i) as mark,
+              string_agg((chr(x.cp) ~ ('[' || r.l || ']'))::int::text, '' order by x.i) as letter
+       from unnest($1::int[]) with ordinality as x(cp, i), r`,
+      [all],
+    );
+    // 每个码点正好一位（null 会被 string_agg 跳过，长度就对不上）。
+    for (const bits of [flags.bad, flags.mark, flags.letter]) {
+      expect(bits).toHaveLength(all.length);
+      expect(/^[01]*$/.test(bits)).toBe(true);
     }
     const inRanges = (ranges: readonly (readonly [number, number])[], cp: number) => ranges.some(([a, b]) => cp >= a && cp <= b);
-    expect(all.filter((cp) => forbidden.has(cp) !== inRanges(TEXT_FORBIDDEN_RANGES, cp))).toEqual([]);
-    expect(all.filter((cp) => combining.has(cp) !== inRanges(TEXT_COMBINING_RANGES, cp))).toEqual([]);
-    expect(all.filter((cp) => letters.has(cp) !== inRanges(TEXT_LETTER_RANGES, cp))).toEqual([]);
-    expect(combining.size).toBeGreaterThan(400);
+    const disagree = (bits: string, ranges: readonly (readonly [number, number])[]) => all.filter((cp, i) => (bits[i] === '1') !== inRanges(ranges, cp));
+    expect(disagree(flags.bad, TEXT_FORBIDDEN_RANGES)).toEqual([]);
+    expect(disagree(flags.mark, TEXT_COMBINING_RANGES)).toEqual([]);
+    expect(disagree(flags.letter, TEXT_LETTER_RANGES)).toEqual([]);
+    expect(flags.mark.split('1').length - 1).toBeGreaterThan(400);
   }, 180_000);
 
   it('U+0000: the TypeScript rules refuse it before any request; Postgres cannot hold it in text at all', async () => {
