@@ -32,14 +32,20 @@ export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
       return;
     }
     const statusValue = data.get("status");
+    const skills = parseSkills(String(data.get("skills") ?? ""));
+    const description = String(data.get("description") ?? "").trim() || null;
+    const changedContent = title !== item.title || kind !== item.kind ||
+      JSON.stringify(skills) !== JSON.stringify(item.skills) ||
+      (url || null) !== (item.url ?? null) || description !== (item.description ?? null);
     const updated = updateEvidence(item.id, {
       title,
       kind,
-      skills: parseSkills(String(data.get("skills") ?? "")),
-      // A status set by someone else ("reviewed") is kept only if the student leaves it unchanged.
-      status: statusValue === "reviewed" && item.status === "reviewed" ? "reviewed" : toStudentStatus(statusValue),
+      skills,
+      // An earlier review cannot attest to content the student has since changed.
+      status: statusValue === "reviewed" && item.status === "reviewed" && !changedContent ? "reviewed" :
+        statusValue === "reviewed" ? "unverified" : toStudentStatus(statusValue),
       url: url || null,
-      description: String(data.get("description") ?? "").trim() || null,
+      description,
     });
     if (!updated) {
       setError("Could not save the changes in this browser.");
