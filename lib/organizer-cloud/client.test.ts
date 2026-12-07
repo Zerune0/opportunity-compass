@@ -249,37 +249,67 @@ describe('summaries', () => {
 
   it('fetchSummaries: metadata only, newest first; mine is worked out from the owner, whose id is not handed on', async () => {
     const rows = [
-      { id: SUMMARY_ID, owner_id: ME, team_id: TEAM, title: 'Spring', created_at: '2026-12-02T10:00:00Z' },
-      { id: CODE, owner_id: OTHER, team_id: TEAM, title: 'Old', created_at: '2026-12-01T10:00:00Z' },
+      { id: SUMMARY_ID, owner_id: ME, team_id: TEAM, created_at: '2026-12-02T10:00:00Z', evaluation_date: '2026-12-01', students: 25 },
+      { id: CODE, owner_id: OTHER, team_id: TEAM, created_at: '2026-12-01T10:00:00Z', evaluation_date: '2026-11-30', students: 31 },
     ];
-    const { sb, calls } = fakeClient(() => ({ data: rows, error: null }));
+    const titles = [{ id: SUMMARY_ID, title: 'Spring' }];
+    const answer = (call: Call): Result => ({ data: call.kind === 'rpc' ? titles : rows, error: null });
+    const { sb, calls } = fakeClient(answer);
     const r = await fetchSummaries(sb, ME);
     expect(r).toEqual({
       ok: true,
       summaries: [
-        { id: SUMMARY_ID, team_id: TEAM, title: 'Spring', created_at: '2026-12-02T10:00:00Z', mine: true },
-        { id: CODE, team_id: TEAM, title: 'Old', created_at: '2026-12-01T10:00:00Z', mine: false },
+        { id: SUMMARY_ID, team_id: TEAM, title: 'Spring', label: { evaluation_date: '2026-12-01', students: 25 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+        // Someone else's summary: no title (the database does not give it), only the fixed fields for a label.
+        { id: CODE, team_id: TEAM, title: null, label: { evaluation_date: '2026-11-30', students: 31 }, created_at: '2026-12-01T10:00:00Z', mine: false },
       ],
     });
-    // No summary body in the list call, and no account id in what the page gets.
+    // No summary body and no title column in the list call (only two values from inside the summary); own titles come from a function.
     expect(calls).toEqual([
-      { kind: 'select', target: 'organizer_summaries', columns: 'id, owner_id, team_id, title, created_at', order: ['created_at', { ascending: false }] },
+      {
+        kind: 'select',
+        target: 'organizer_summaries',
+        columns: 'id, owner_id, team_id, created_at, evaluation_date:summary->>evaluation_date, students:summary->list->students',
+        order: ['created_at', { ascending: false }],
+      },
+      { kind: 'rpc', target: 'organizer_my_summary_titles', args: undefined },
     ]);
-    expect(calls[0].columns).not.toMatch(/summary/);
+    expect(calls[0].columns).not.toMatch(/\btitle\b|summary,|summary$/);
     expect(JSON.stringify(r)).not.toContain(OTHER);
     expect(JSON.stringify(r)).not.toContain(ME);
-    expect(await fetchSummaries(fakeClient(() => ({ data: rows, error: null })).sb, OTHER)).toMatchObject({
-      summaries: [{ mine: false }, { mine: true }],
-    });
+    // Viewed by the other owner: their summary is theirs, and a title for a row that is not yours is never used.
+    const other = await fetchSummaries(
+      fakeClient((call) => ({ data: call.kind === 'rpc' ? [{ id: CODE, title: 'Coaches' }, { id: SUMMARY_ID, title: 'Spring' }] : rows, error: null })).sb,
+      OTHER,
+    );
+    expect(other).toMatchObject({ summaries: [{ mine: false, title: null }, { mine: true, title: 'Coaches' }] });
+    // Only teammates' summaries: no title request at all.
+    const theirs = fakeClient(() => ({ data: [rows[1]], error: null }));
+    expect(await fetchSummaries(theirs.sb, ME)).toMatchObject({ ok: true, summaries: [{ title: null }] });
+    expect(theirs.calls.map((c) => c.kind)).toEqual(['select']);
     expect(await fetchSummaries(fakeClient(() => ({ data: null, error: null })).sb, ME)).toEqual({ ok: true, summaries: [] });
   });
 
+  it('fetchSummaries: label fields that cannot be read become null (the page shows "?"); they never fail the list', async () => {
+    const row = { id: CODE, owner_id: OTHER, team_id: TEAM, created_at: '2026-12-01T10:00:00Z' };
+    for (const [evaluation_date, students] of [[null, null], ['2026-02-31', -1], ['yesterday', 2.5], [7, '25']] as const) {
+      const r = await fetchSummaries(fakeClient(() => ({ data: [{ ...row, evaluation_date, students }], error: null })).sb, ME);
+      expect(r).toMatchObject({ ok: true, summaries: [{ label: { evaluation_date: null, students: null } }] });
+    }
+  });
+
   it('fetchSummaries: a malformed row or answer fails the read; errors are passed on', async () => {
-    const row = { id: SUMMARY_ID, owner_id: ME, team_id: null, title: 'Spring', created_at: '2026-12-02T10:00:00Z' };
-    for (const bad of [{ ...row, id: 7 }, { ...row, owner_id: 'me' }, { ...row, team_id: 'team' }, { ...row, title: null }, { ...row, created_at: 5 }, { ...row, created_at: 'yesterday' }, { ...row, created_at: '2026-12-0' }]) {
-      expect(await fetchSummaries(fakeClient(() => ({ data: [bad], error: null })).sb, ME)).toEqual({ ok: false, code: 'bad_response' });
+    const row = { id: SUMMARY_ID, owner_id: ME, team_id: null, created_at: '2026-12-02T10:00:00Z', evaluation_date: '2026-12-01', students: 25 };
+    const titles = (call: Call, data: unknown[]): Result => ({ data: call.kind === 'rpc' ? [{ id: SUMMARY_ID, title: 'Spring' }] : data, error: null });
+    for (const bad of [{ ...row, id: 7 }, { ...row, owner_id: 'me' }, { ...row, team_id: 'team' }, { ...row, created_at: 5 }, { ...row, created_at: 'yesterday' }, { ...row, created_at: '2026-12-0' }]) {
+      expect(await fetchSummaries(fakeClient((c) => titles(c, [bad])).sb, ME)).toEqual({ ok: false, code: 'bad_response' });
     }
     expect(await fetchSummaries(fakeClient(() => ({ data: { rows: [row] }, error: null })).sb, ME)).toEqual({ ok: false, code: 'bad_response' });
+    // A malformed title answer fails the read too.
+    for (const bad of [{ rows: [] }, [{ id: SUMMARY_ID, title: null }], [{ id: 'x', title: 'Spring' }]]) {
+      expect(await fetchSummaries(fakeClient((c) => ({ data: c.kind === 'rpc' ? bad : [row], error: null })).sb, ME)).toEqual({ ok: false, code: 'bad_response' });
+    }
+    expect(await fetchSummaries(fakeClient((c) => (c.kind === 'rpc' ? dbError('no_account')() : { data: [row], error: null })).sb, ME)).toEqual({ ok: false, code: 'no_account' });
     expect(await fetchSummaries(fakeClient(dbError('not_organizer')).sb, ME)).toEqual({ ok: false, code: 'not_organizer' });
     expect(await fetchSummaries(fakeClient(() => ({ error: { message: 'boom' } })).sb, ME)).toEqual({ ok: false, code: 'error' });
     expect(await fetchSummaries(fakeClient(undefined, true).sb, ME)).toEqual({ ok: false, code: 'error' });

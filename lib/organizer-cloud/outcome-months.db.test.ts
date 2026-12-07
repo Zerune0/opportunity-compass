@@ -18,7 +18,9 @@ import {
   WITH_CONNECT,
   WITHOUT_CONNECT,
   addMonths,
+  countRows,
   insertOutcomeRows,
+  makeCounted,
   newOrganizer,
   newOutsiders,
   newStudents,
@@ -34,6 +36,7 @@ import {
 const expected = (summaries: readonly unknown[]) => JSON.parse(JSON.stringify(aggregateOutcomeSummaries(summaries)));
 
 const SUPPRESSED = { suppressed: true };
+const ZERO = { kind: 'zero' };
 const AGGREGATE_KEYS = ['categories', 'min_group_size', 'period_from', 'period_to', 'record_count', 'rejected', 'stages', 'suppressed'];
 
 type Aggregate = {
@@ -122,7 +125,7 @@ describe('organizer_outcome_month and organizer_outcome_months: callers and mont
     }
   });
 
-  it('both functions are stable security definer functions with a single fixed signature', async () => {
+  it('both functions are volatile (the first look at a closed month stores it) security definer functions with a single fixed signature', async () => {
     const rows = await db.admin(
       `select p.proname, p.pronargs, p.proargtypes::oid[]::regtype[]::text[] as args, p.provolatile, p.prosecdef,
               pg_get_function_result(p.oid) as result
@@ -130,8 +133,8 @@ describe('organizer_outcome_month and organizer_outcome_months: callers and mont
        order by 1`,
     );
     expect(rows).toEqual([
-      { proname: 'organizer_outcome_month', pronargs: 1, args: ['text'], provolatile: 's', prosecdef: true, result: 'jsonb' },
-      { proname: 'organizer_outcome_months', pronargs: 0, args: [], provolatile: 's', prosecdef: true, result: 'TABLE(period text)' },
+      { proname: 'organizer_outcome_month', pronargs: 1, args: ['text'], provolatile: 'v', prosecdef: true, result: 'jsonb' },
+      { proname: 'organizer_outcome_months', pronargs: 0, args: [], provolatile: 'v', prosecdef: true, result: 'TABLE(period text)' },
     ]);
   });
 });
@@ -183,18 +186,19 @@ describe('organizer_outcome_month returns exactly what aggregateOutcomeSummaries
     const got = await compare(summaries, month);
     const cells = cellsOf(got);
     expect(cells[0]).toEqual(SUPPRESSED);
-    expect(cells[1]).toBe(30);
-    expect(cells[2]).toBe(75);
-    expect(cells.slice(3)).toEqual(Array(OUTCOME_CELL_COUNT - 3).fill(0));
-    expect(got.record_count).toBe(15);
-    expect(got.rejected).toBe(0);
+    // 格子 1：10 行贡献、5 行没有（1–9 行没贡献 → 互补规则压制）。
+    expect(cells[1]).toEqual(SUPPRESSED);
+    expect(cells[2]).toEqual({ kind: 'range', low: 70, high: 79 });
+    expect(cells.slice(3)).toEqual(Array(OUTCOME_CELL_COUNT - 3).fill(ZERO));
+    expect(got.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
+    expect(got.rejected).toEqual(ZERO);
     expect([got.period_from, got.period_to]).toEqual([month, month]);
   });
 
   it('each row counts at most 5 in each cell', async () => {
     const month = freshMonth();
     const got = await compare(Array.from({ length: 12 }, () => outcomeSummary(month, () => 9999)), month);
-    expect(cellsOf(got)).toEqual(Array(OUTCOME_CELL_COUNT).fill(60));
+    expect(cellsOf(got)).toEqual(Array(OUTCOME_CELL_COUNT).fill({ kind: 'range', low: 60, high: 69 }));
   });
 
   it('fewer than 10 rows: every number is suppressed, including record_count and rejected, and there is no period', async () => {
@@ -216,10 +220,10 @@ describe('organizer_outcome_month returns exactly what aggregateOutcomeSummaries
       return s;
     };
     const got = await compare(Array.from({ length: 10 }, () => onlySimulated(outcomeSummary(month, () => 2))), month);
-    for (const stage of OUTCOME_STAGES) expect(got.stages[stage]).toEqual({ self_reported: 0, simulated: 20, verified: null });
+    for (const stage of OUTCOME_STAGES) expect(got.stages[stage]).toEqual({ self_reported: ZERO, simulated: { kind: 'range', low: 20, high: 29 }, verified: null });
     for (const c of OPPORTUNITY_CATEGORIES) {
-      expect(got.categories.self_reported[c]).toBe(0);
-      expect(got.categories.simulated[c]).toBe(20);
+      expect(got.categories.self_reported[c]).toEqual(ZERO);
+      expect(got.categories.simulated[c]).toEqual({ kind: 'range', low: 20, high: 29 });
     }
   });
 
@@ -237,8 +241,8 @@ describe('organizer_outcome_month returns exactly what aggregateOutcomeSummaries
       [],
     ];
     const shown = await compare([...valid(12), ...invalid]);
-    expect(shown.rejected).toBe(invalid.length);
-    expect(shown.record_count).toBe(12);
+    expect(shown.rejected).toEqual({ kind: 'fewer_than', limit: 10 });
+    expect(shown.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
     const hidden = await compare([...valid(9), ...invalid]);
     expect(hidden.suppressed).toBe(true);
   });
@@ -340,53 +344,145 @@ describe('organizer_outcome_months and the known limits', () => {
     for (const m of [open, addMonths(open, 1)]) expect(await db.refusal(organizer, SQL.outcomeMonth, [m])).toBe(refused('period_not_closed'));
   });
 
-  it('known limit 1a: in a month of exactly 10, one withdrawal suppresses everything and the month leaves the list', async () => {
+  it('a published month does not change: one withdrawal in a month of exactly 10 leaves the result and the list as they were', async () => {
     const month = addMonths(open, -1);
     const before = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month]);
-    expect(before.record_count).toBe(10);
+    expect(before.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
     // 学生撤回 share_outcomes 同意：0003 的触发器删除他的全部提交，包括已经结束的月份。
     const student = students[0];
     await db.as(student, `insert into public.consents (account_id, document, version) values ($1, 'share_outcomes', 'test')`, [student]);
     await db.as(student, `update public.consents set withdrawn_on = current_date where account_id = $1 and document = 'share_outcomes'`, [student]);
-    const after = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month]);
-    expect(after.suppressed).toBe(true);
-    expect(after.record_count).toEqual(SUPPRESSED);
-    expect(await months()).not.toContain(month);
+    expect(await countRows(db, 'public.outcome_submissions', 'account_id = $1', [student])).toBe(0);
+    expect(await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month])).toStrictEqual(before);
+    expect(await months()).toContain(month);
   });
 
-  it('known limit 1b: with 11 rows, the difference before and after one deletion is that student’s counts, capped at 5', async () => {
+  it('nothing reaches the snapshots table from a client, and a snapshot cannot be changed or deleted', async () => {
+    const month = addMonths(open, -1);
+    for (const uid of [null, organizer, students[1]]) {
+      expect(await db.refusal(uid, 'select * from public.organizer_outcome_month_snapshots')).toMatch(PERMISSION_DENIED);
+    }
+    expect(await db.refusal(organizer, `insert into public.organizer_outcome_month_snapshots (period, result) values ('2001-01', '{}')`)).toMatch(PERMISSION_DENIED);
+    // Even the table owner cannot change or delete a published month (the trigger refuses).
+    await expect(db.admin(`update public.organizer_outcome_month_snapshots set result = '{}' where period = $1`, [month])).rejects.toThrow(refused('invalid_input'));
+    await expect(db.admin(`delete from public.organizer_outcome_month_snapshots where period = $1`, [month])).rejects.toThrow(refused('invalid_input'));
+    for (const internal of ['organizer_outcome_frozen($1)', 'organizer_outcome_aggregate($1)', 'organizer_outcome_counted($1)']) {
+      expect(await db.refusal(organizer, `select public.${internal}`, [month]), internal).toMatch(PERMISSION_DENIED);
+    }
+  });
+});
+
+// ───────────────────────────── 审查时演示的泄露，现在都推不出来 ─────────────────────────────
+
+describe('the leaks shown in review no longer work', () => {
+  let db: TestDb;
+  let organizer: string;
+  let students: string[];
+  let open: string;
+
+  beforeAll(async () => {
+    db = await createTestDb(WITH_CONNECT);
+    organizer = await newOrganizer(db);
+    students = await newStudents(db, 20);
+    open = await openMonth(db);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it('(i) 11 rows, ten reported 1 and one reported 0: no exact count, and the cell is hidden (1 non-contributor)', async () => {
+    const month = addMonths(open, -2);
+    const eleven = Array.from({ length: 11 }, (_, i) => outcomeSummary(month, () => (i === 10 ? 0 : 1)));
+    await insertOutcomeRows(db, rowsFor(students, month, eleven));
+    const got = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month]);
+    expect(got).toStrictEqual(expected(eleven));
+    expect(got.suppressed).toBe(false);
+    // Before: record_count 11 and every cell 10 → exactly one student reported 0. Now: a band, and every cell hidden.
+    expect(got.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
+    expect(cellsOf(got)).toEqual(Array(OUTCOME_CELL_COUNT).fill(SUPPRESSED));
+    // No key carries a bare number except the band bounds and the fixed group size.
+    expect(JSON.stringify(got)).not.toMatch(/"(?!low"|high"|limit"|min_group_size")\w+":\d/);
+    // 10 rows, each reported 1: a band, not "every contributor reported exactly 1".
+    const month10 = addMonths(open, -3);
+    const ten = Array.from({ length: 10 }, () => outcomeSummary(month10, () => 1));
+    await insertOutcomeRows(db, rowsFor(students, month10, ten));
+    const got10 = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month10]);
+    expect(got10).toStrictEqual(expected(ten));
+    expect(cellsOf(got10)).toEqual(Array(OUTCOME_CELL_COUNT).fill({ kind: 'range', low: 10, high: 19 }));
+  });
+
+  it('(ii) 15 students; one withdraws after the month is published: the second query is identical, though the rows are gone', async () => {
+    const month = addMonths(open, -4);
+    const target = students[14];
+    const summaries = Array.from({ length: 15 }, (_, i) => outcomeSummary(month, () => (i === 14 ? 7 : 1)));
+    await insertOutcomeRows(db, rowsFor(students, month, summaries));
+    const first = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month]);
+    expect(first).toStrictEqual(expected(summaries));
+    expect(first.suppressed).toBe(false);
+    // The student withdraws consent: 0003 deletes every submission of theirs, including this month's.
+    await db.as(target, `insert into public.consents (account_id, document, version) values ($1, 'share_outcomes', 'test')`, [target]);
+    await db.as(target, `update public.consents set withdrawn_on = current_date where account_id = $1 and document = 'share_outcomes'`, [target]);
+    expect(await countRows(db, 'public.outcome_submissions', 'account_id = $1', [target])).toBe(0);
+    expect(await countRows(db, 'public.outcome_submissions', 'period = $1', [month])).toBe(14);
+    const second = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month]);
+    expect(second).toStrictEqual(first);
+    // Another organizer, and the month list, see the same published month.
+    expect(await one<Aggregate>(db, await newOrganizer(db), SQL.outcomeMonth, [month])).toStrictEqual(first);
+    expect((await db.as<{ period: string }>(organizer, SQL.outcomeMonths)).map((r) => r.period)).toContain(month);
+    // Deleting a row directly does not change it either.
+    await db.as(students[0], 'delete from public.outcome_submissions where period = $1', [month]);
+    expect(await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month])).toStrictEqual(first);
+  });
+
+  it('(ii-b) before a month is published, a withdrawal is simply not counted (nobody has seen a number yet)', async () => {
+    const month = addMonths(open, -5);
+    const summaries = Array.from({ length: 11 }, () => outcomeSummary(month, () => 1));
+    await insertOutcomeRows(db, rowsFor(students, month, summaries));
+    await db.as(students[10], 'delete from public.outcome_submissions where period = $1', [month]);
+    expect(await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month])).toStrictEqual(expected(summaries.slice(0, 10)));
+  });
+
+  it('(iii) 9 accounts created this month plus 1 real student: the month is suppressed and not listed', async () => {
+    const month = addMonths(open, -6);
+    const real = students[0];
+    const fakes = await newStudents(db, 9);
+    // The real student: account and consent long before the month. The 9 others: created today (after the month began),
+    // each with a share_outcomes consent given today, rows written straight into the closed month.
+    await makeCounted(db, [real]);
+    for (const f of fakes) await db.as(f, `insert into public.consents (account_id, document, version) values ($1, 'share_outcomes', 'test')`, [f]);
+    const summaries = Array.from({ length: 10 }, (_, i) => outcomeSummary(month, () => (i === 0 ? 3 : 1)));
+    await insertOutcomeRows(db, rowsFor([real, ...fakes], month, summaries), { counted: false });
+    const got = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month]);
+    expect(got.suppressed).toBe(true);
+    expect(got).toStrictEqual(expected([summaries[0]]));
+    expect((await db.as<{ period: string }>(organizer, SQL.outcomeMonths)).map((r) => r.period)).not.toContain(month);
+  });
+
+  it('(iii-b) an old account whose consent was given only after the month began is not counted either; both conditions are needed', async () => {
     const month = addMonths(open, -7);
-    const target = students[11];
-    const others = students.slice(1, 11);
-    // 其余 10 名学生每格都是 1；被减掉的这名学生每格都是 7。
-    await insertOutcomeRows(db, [
-      ...rowsFor(others, month, Array.from({ length: 10 }, () => outcomeSummary(month, () => 1))),
-      { account: target, period: month, summary: outcomeSummary(month, () => 7) },
-    ]);
-    const before = cellsOf(await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month])) as number[];
-    // 学生直接删除自己在已结束月份的提交（0003 的 delete own 策略允许）。
-    await db.as(target, 'delete from public.outcome_submissions where period = $1', [month]);
-    const after = cellsOf(await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month])) as number[];
-    expect(before.map((n, i) => n - after[i])).toEqual(Array(OUTCOME_CELL_COUNT).fill(5));
-  });
-
-  it('known limit 4: a shown cell total next to the record count can tell what individual students reported (the contract’s rule, same in TypeScript)', async () => {
-    // 11 条记录：10 名学生每格报 1，1 名每格报 0 → 每格合计 10、记录数 11：只能是 10 人各报 1、1 人报 0。
-    const m1 = addMonths(open, -8);
-    const eleven = Array.from({ length: 11 }, (_, i) => outcomeSummary(m1, () => (i === 10 ? 0 : 1)));
-    // 10 条记录、每人每格报 1 → 合计等于贡献者人数：每个人都正好报了 1。
-    const m2 = addMonths(open, -9);
-    const ten = Array.from({ length: 10 }, () => outcomeSummary(m2, () => 1));
-    await insertOutcomeRows(db, [...rowsFor(students.slice(1), m1, eleven), ...rowsFor(students.slice(1), m2, ten)]);
-
-    const a1 = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [m1]);
-    expect(a1.record_count).toBe(11);
-    expect(cellsOf(a1)).toEqual(Array(OUTCOME_CELL_COUNT).fill(10));
-    expect(a1).toEqual(expected(eleven));
-
-    const a2 = await one<Aggregate>(db, organizer, SQL.outcomeMonth, [m2]);
-    expect(a2.record_count).toBe(10);
-    expect(cellsOf(a2)).toEqual(Array(OUTCOME_CELL_COUNT).fill(10));
-    expect(a2).toEqual(expected(ten));
+    const ten = students.slice(0, 10);
+    const summaries = Array.from({ length: 10 }, () => outcomeSummary(month, () => 1));
+    await insertOutcomeRows(db, rowsFor(ten, month, summaries));
+    // Account 0: created long ago, but its only consent is withdrawn and a new one is given today.
+    const late = await newStudents(db, 1);
+    await db.exec('set session_replication_role = replica');
+    try {
+      await db.admin(`update public.accounts set created_at = '2000-01-01T00:00:00Z' where id = $1`, [late[0]]);
+    } finally {
+      await db.exec('set session_replication_role = origin');
+    }
+    await db.as(late[0], `insert into public.consents (account_id, document, version) values ($1, 'share_outcomes', 'test')`, [late[0]]);
+    // An account created today with a consent dated long ago (only the service key could write that).
+    const fresh = await newStudents(db, 1);
+    await db.exec('set session_replication_role = replica');
+    try {
+      await db.admin(`insert into public.consents (account_id, document, version, accepted_on) values ($1, 'share_outcomes', 'test', '2000-01-01')`, [fresh[0]]);
+    } finally {
+      await db.exec('set session_replication_role = origin');
+    }
+    const extra = [outcomeSummary(month, () => 4), outcomeSummary(month, () => 4)];
+    await insertOutcomeRows(db, rowsFor([late[0], fresh[0]], month, extra), { counted: false });
+    // Only the 10 counted rows: the two extra rows change nothing.
+    expect(await one<Aggregate>(db, organizer, SQL.outcomeMonth, [month])).toStrictEqual(expected(summaries));
   });
 });

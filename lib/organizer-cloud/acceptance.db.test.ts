@@ -423,6 +423,20 @@ function restClient(db: TestDb, uid: string | null): SupabaseClient {
       return failure(e);
     }
   }
+  /**
+   * PostgREST 的列写法 → SQL：`alias:column->a->>b` 读 JSON 路径（PostgREST 照这样翻译，读的仍是 column 这一列的权限）。
+   */
+  const selectList = (columns: string) =>
+    columns
+      .split(',')
+      .map((c) => c.trim())
+      .map((c) => {
+        const m = /^(\w+):(\w+)((?:->>?\w+)+)$/.exec(c);
+        if (m === null) return c;
+        const path = m[3].replace(/(->>?)(\w+)/g, (_x, arrow: string, key: string) => `${arrow}'${key}'`);
+        return `${m[2]}${path} as ${m[1]}`;
+      })
+      .join(', ');
   return {
     rpc,
     from: (table: string) => ({
@@ -430,7 +444,7 @@ function restClient(db: TestDb, uid: string | null): SupabaseClient {
         eq: (column: string, value: unknown) => ({
           maybeSingle: async () => {
             try {
-              const rows = await db.as(uid, `select ${columns} from public.${table} where ${column} = $1::text::uuid`, [value]);
+              const rows = await db.as(uid, `select ${selectList(columns)} from public.${table} where ${column} = $1::text::uuid`, [value]);
               return { data: wire(rows[0] ?? null), error: null };
             } catch (e) {
               return failure(e);
@@ -439,7 +453,7 @@ function restClient(db: TestDb, uid: string | null): SupabaseClient {
         }),
         order: async (column: string, options?: { ascending?: boolean }) => {
           try {
-            const rows = await db.as(uid, `select ${columns} from public.${table} order by ${column} ${options?.ascending === false ? 'desc' : 'asc'}`);
+            const rows = await db.as(uid, `select ${selectList(columns)} from public.${table} order by ${column} ${options?.ascending === false ? 'desc' : 'asc'}`);
             return { data: wire(rows), error: null };
           } catch (e) {
             return failure(e);
@@ -526,12 +540,14 @@ describe.each(SETUPS)('C6 acceptance, %s', (_, migrations) => {
       const protectedSummary = make();
       const cloud = cloudOf(protectedSummary);
       const saved = await id(db, organizer, 'save_summary', '  Spring list  ', cloud, null);
-      const [row] = await db.as<{ title: string; summary: unknown; team_id: string | null; owner_id: string }>(
+      const [row] = await db.as<{ summary: unknown; team_id: string | null; owner_id: string }>(
         organizer,
-        'select title, summary, team_id, owner_id from public.organizer_summaries where id = $1',
+        'select summary, team_id, owner_id from public.organizer_summaries where id = $1',
         [saved],
       );
-      expect(row).toEqual({ title: 'Spring list', summary: cloud, team_id: null, owner_id: organizer });
+      expect(row).toEqual({ summary: cloud, team_id: null, owner_id: organizer });
+      // The trimmed title: the owner reads it through organizer_my_summary_titles (the column is not granted).
+      expect(await db.as(organizer, 'select title from public.organizer_my_summary_titles() where id = $1', [saved])).toEqual([{ title: 'Spring list' }]);
       expect(isOrganizerCloudSummary(row.summary)).toBe(true);
       expect(barrierSummaryFromCloud(row.summary as OrganizerCloudSummary)).toEqual(protectedSummary);
     });
@@ -651,15 +667,17 @@ describe.each(SETUPS)('C6 acceptance, %s', (_, migrations) => {
     it('no table shows them anyone else’s row (the two who lost the role: only their own summary, unshared); the invitation codes cannot be read by anyone', async () => {
       for (const o of outsiders) {
         for (const table of ['organizer_teams', 'organizer_team_members', 'organizer_summaries']) {
-          const sql = `select * from public.${table}`;
+          // organizer_summaries: every column but title (the title column is not granted to anyone).
+          const sql = `select ${table === 'organizer_summaries' ? 'id, owner_id, team_id, summary, created_at' : '*'} from public.${table}`;
           if (o.uid === null) expect(await db.refusal(null, sql), `${o.label}: ${table}`).toMatch(/permission denied/);
           else if (table === 'organizer_summaries' && (o.uid === former || o.uid === minor)) {
-            const rows = await db.as<{ owner_id: string; team_id: string | null; title: string }>(o.uid, sql);
-            expect(rows.map((r) => ({ owner_id: r.owner_id, team_id: r.team_id, title: r.title })), o.label).toEqual([
-              { owner_id: o.uid, team_id: null, title: 'Mine' },
-            ]);
+            const rows = await db.as<{ id: string; owner_id: string; team_id: string | null }>(o.uid, sql);
+            expect(rows.map((r) => ({ owner_id: r.owner_id, team_id: r.team_id })), o.label).toEqual([{ owner_id: o.uid, team_id: null }]);
+            // Their own title, through the function.
+            expect(await db.as(o.uid, 'select id, title from public.organizer_my_summary_titles()'), o.label).toEqual([{ id: rows[0].id, title: 'Mine' }]);
           } else expect(await db.as(o.uid, sql), `${o.label}: ${table}`).toEqual([]);
         }
+        if (o.uid !== null) expect(await db.refusal(o.uid, 'select title from public.organizer_summaries'), o.label).toMatch(/permission denied/);
         expect(await db.refusal(o.uid, 'select * from public.organizer_team_codes'), o.label).toMatch(/permission denied/);
       }
       expect(await db.refusal(owner, 'select * from public.organizer_team_codes')).toMatch(/permission denied/);
@@ -691,8 +709,9 @@ describe.each(SETUPS)('C6 acceptance, %s', (_, migrations) => {
       expect(await visibleSummaries(db, minor)).toEqual([]);
       expect(await visibleSummaries(db, owner)).toEqual([shared]);
 
-      // 降级不换邀请码（和离开一样）：恢复之后可以再加入，读得到分享给团队的；自己的汇总仍然没分享。
-      await id(db, former, 'join_team', code);
+      // 降级时换了邀请码（和离开一样）：旧码不能再加入；拿到新码之后可以，读得到分享给团队的；自己的汇总仍然没分享。
+      expect(codeOf(await call(db, former, 'join_team', code))).toBe('not_found');
+      await id(db, former, 'join_team', await codeOfTeam(db, team));
       expect(await visibleSummaries(db, former)).toEqual(sorted([shared, formerOwn[0].id]));
       expect(await visibleSummaries(db, owner)).toEqual([shared]);
     });
@@ -1086,10 +1105,12 @@ describe.each(SETUPS)('C6 acceptance, %s', (_, migrations) => {
       const read = await client.fetchSummaries(sb, b);
       if (!read.ok) throw new Error(read.code);
       expect(read.summaries).toHaveLength(1);
-      expect(read.summaries[0]).toMatchObject({ id: saved.id, team_id: created.teamId, title: 'Imported list', mine: false });
-      expect(Object.keys(read.summaries[0]).sort()).toEqual(['created_at', 'id', 'mine', 'team_id', 'title']);
+      // A teammate gets no title, only the fixed fields for the automatic label.
+      expect(read.summaries[0]).toMatchObject({ id: saved.id, team_id: created.teamId, title: null, label: { evaluation_date: EVAL, students: 23 }, mine: false });
+      expect(Object.keys(read.summaries[0]).sort()).toEqual(['created_at', 'id', 'label', 'mine', 'team_id', 'title']);
+      expect(JSON.stringify(read)).not.toContain('Imported list');
       expect(typeof read.summaries[0].created_at).toBe('string');
-      expect(await client.fetchSummaries(sa, a)).toMatchObject({ ok: true, summaries: [{ id: saved.id, mine: true }] });
+      expect(await client.fetchSummaries(sa, a)).toMatchObject({ ok: true, summaries: [{ id: saved.id, mine: true, title: 'Imported list', label: { evaluation_date: EVAL, students: 23 } }] });
       const body = await client.fetchSummary(sb, saved.id);
       if (!body.ok) throw new Error(body.code);
       expect(body.summary).toEqual(cloud);

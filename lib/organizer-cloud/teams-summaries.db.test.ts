@@ -56,6 +56,7 @@ const CLIENT_FUNCTIONS = [
   'organizer_join_team(uuid)',
   'organizer_leave_team(uuid)',
   'organizer_limit(text)',
+  'organizer_my_summary_titles()',
   'organizer_outcome_month(text)',
   'organizer_outcome_months()',
   'organizer_remove_member(uuid,uuid)',
@@ -69,7 +70,13 @@ const INTERNAL_FUNCTIONS = [
   'organizer_accounts_lost_organizer()',
   'organizer_caller()',
   'organizer_drop_access(uuid)',
+  'organizer_outcome_aggregate(text)',
+  'organizer_outcome_band(bigint)',
+  'organizer_outcome_cell(jsonb,integer,boolean)',
+  'organizer_outcome_counted(text)',
+  'organizer_outcome_frozen(text)',
   'organizer_outcome_keys()',
+  'organizer_outcome_snapshots_guard()',
   'organizer_outcome_summary_ok(jsonb)',
   'organizer_summaries_guard()',
   'organizer_summary_guard(jsonb)',
@@ -89,6 +96,7 @@ const DEFINER_FUNCTIONS = [
   'organizer_is_organizer()',
   'organizer_join_team(uuid)',
   'organizer_leave_team(uuid)',
+  'organizer_my_summary_titles()',
   'organizer_outcome_month(text)',
   'organizer_outcome_months()',
   'organizer_remove_member(uuid,uuid)',
@@ -98,8 +106,10 @@ const DEFINER_FUNCTIONS = [
   'organizer_team_code(uuid)',
   'organizer_team_members_owner_gone()',
 ];
-const TABLES = ['organizer_summaries', 'organizer_team_codes', 'organizer_team_members', 'organizer_teams'];
+const TABLES = ['organizer_outcome_month_snapshots', 'organizer_summaries', 'organizer_team_codes', 'organizer_team_members', 'organizer_teams'];
 const READABLE_TABLES = ['organizer_summaries', 'organizer_team_members', 'organizer_teams'];
+/** organizer_summaries 上客户端能读的列（没有 title）。 */
+const SUMMARY_COLUMNS = 'id, owner_id, team_id, summary, created_at';
 
 const sortedSigs = async (db: TestDb, where: string) =>
   (
@@ -134,8 +144,8 @@ const visibleSummaryIds = async (db: TestDb, uid: string) =>
 // ───────────────────────────── 迁移 ─────────────────────────────
 
 describe('organizer migrations run in every supported order and re-run without change', () => {
-  /** 建一个团队、一个队员、一份分享的汇总和一份私有的汇总、一条已关闭月份的结果提交。 */
-  async function populate(db: TestDb) {
+  /** 建一个团队、一个队员、一份分享的汇总和一份私有的汇总、一条已关闭月份的结果提交（publish 时这个月也发布：存了快照）。 */
+  async function populate(db: TestDb, publish = true) {
     const owner = await newOrganizer(db);
     const member = await newOrganizer(db);
     const { team, code } = await newTeam(db, owner);
@@ -143,6 +153,8 @@ describe('organizer migrations run in every supported order and re-run without c
     await saveSummary(db, owner, team, 'Shared');
     await saveSummary(db, member, null, 'Private');
     await insertOutcomeRows(db, [{ account: member, period: '2001-01', summary: outcomeSummary('2001-01', () => 1) }]);
+    // 一个已经发布（存了快照）的月份：重复运行迁移不改它。
+    if (publish) await one(db, owner, SQL.outcomeMonth, ['2001-01']);
     return { owner, member, team };
   }
 
@@ -171,19 +183,26 @@ describe('organizer migrations run in every supported order and re-run without c
     }
   });
 
-  it('file 1 runs on its own; file 2 then adds only functions (no table, view or sequence anywhere)', async () => {
+  it('file 1 runs on its own; file 2 then adds functions and the one snapshot table (no view or sequence anywhere)', async () => {
     const db = await createTestDb([...BASE_MIGRATIONS, ORGANIZER_0001]);
     try {
       const relations = `select count(*)::int as n from pg_class where relkind in ('r', 'p', 'v', 'm', 'S', 'f')`;
       const before = await db.admin<{ n: number }>(relations);
       expect(await sortedSigs(db, `p.proname like 'organizer_outcome%'`)).toEqual([]);
-      await populate(db);
+      await populate(db, false);
       await db.exec(migrationSql(ORGANIZER_0002));
-      expect(await db.admin<{ n: number }>(relations)).toEqual(before);
+      expect(await db.admin<{ n: number }>(relations)).toEqual([{ n: before[0].n + 1 }]);
+      expect((await publicTables(db)).filter((t) => t.startsWith('organizer_outcome'))).toEqual(['organizer_outcome_month_snapshots']);
       expect(await sortedSigs(db, `p.proname like 'organizer_outcome%'`)).toEqual([
+        'organizer_outcome_aggregate(text)',
+        'organizer_outcome_band(bigint)',
+        'organizer_outcome_cell(jsonb,integer,boolean)',
+        'organizer_outcome_counted(text)',
+        'organizer_outcome_frozen(text)',
         'organizer_outcome_keys()',
         'organizer_outcome_month(text)',
         'organizer_outcome_months()',
+        'organizer_outcome_snapshots_guard()',
         'organizer_outcome_summary_ok(jsonb)',
       ]);
     } finally {
@@ -201,14 +220,15 @@ describe('organizer migrations run in every supported order and re-run without c
       const schema = await organizerSchema(db);
       const data = await organizerData(db);
       // 快照不是空的：比对确实覆盖了全部对象。
-      expect(schema.tables).toHaveLength(4);
+      expect(schema.tables).toHaveLength(5);
       expect(schema.functions).toHaveLength(CLIENT_FUNCTIONS.length + INTERNAL_FUNCTIONS.length);
       expect(schema.policies).toHaveLength(4);
-      expect(schema.triggers).toHaveLength(3);
-      expect(schema.indexes.length).toBeGreaterThanOrEqual(8);
-      expect(schema.constraints.length).toBeGreaterThanOrEqual(10);
-      expect(schema.columns).toHaveLength(15);
+      expect(schema.triggers).toHaveLength(4);
+      expect(schema.indexes.length).toBeGreaterThanOrEqual(9);
+      expect(schema.constraints.length).toBeGreaterThanOrEqual(12);
+      expect(schema.columns).toHaveLength(18);
       expect(data.outcomes).toHaveLength(1);
+      expect(data.snapshots).toHaveLength(1);
       expect(data.teams).toHaveLength(1);
       expect(data.members).toHaveLength(2);
       expect(data.summaries).toHaveLength(2);
@@ -275,12 +295,17 @@ describe('grants and conventions', () => {
       `select public.organizer_summary_guard('{}'::jsonb)`,
       `select public.organizer_outcome_summary_ok('{}'::jsonb)`,
       'select * from public.organizer_outcome_keys()',
+      'select public.organizer_outcome_band(3)',
+      `select public.organizer_outcome_cell('[10, 20]'::jsonb, 10, false)`,
+      `select * from public.organizer_outcome_counted('2001-01')`,
+      `select public.organizer_outcome_aggregate('2001-01')`,
+      `select public.organizer_outcome_frozen('2001-01')`,
     ]) {
       expect(await db.refusal(organizer, call), call).toMatch(PERMISSION_DENIED);
     }
   });
 
-  it('anon has no privilege on any organizer table; authenticated may only select (the code table: nothing)', async () => {
+  it('anon has no privilege on any organizer table; authenticated may only select (the code and snapshot tables: nothing)', async () => {
     const privileges = ['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger'];
     for (const table of TABLES) {
       for (const p of privileges) {
@@ -289,12 +314,26 @@ describe('grants and conventions', () => {
           [`public.${table}`, p],
         );
         expect(r.anon, `anon ${p} ${table}`).toBe(false);
-        expect(r.authed, `authenticated ${p} ${table}`).toBe(p === 'select' && READABLE_TABLES.includes(table));
+        // The summaries table is granted column by column (no title), so there is no table-wide select.
+        expect(r.authed, `authenticated ${p} ${table}`).toBe(p === 'select' && READABLE_TABLES.includes(table) && table !== 'organizer_summaries');
       }
     }
+    const columns = await db.admin<{ c: string; authed: boolean; anon: boolean }>(
+      `select a.attname as c, has_column_privilege('authenticated', 'public.organizer_summaries', a.attname, 'select') as authed,
+              has_column_privilege('anon', 'public.organizer_summaries', a.attname, 'select') as anon
+       from pg_attribute a where a.attrelid = 'public.organizer_summaries'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum`,
+    );
+    expect(columns).toEqual([
+      { c: 'id', authed: true, anon: false },
+      { c: 'owner_id', authed: true, anon: false },
+      { c: 'team_id', authed: true, anon: false },
+      { c: 'title', authed: false, anon: false },
+      { c: 'summary', authed: true, anon: false },
+      { c: 'created_at', authed: true, anon: false },
+    ]);
   });
 
-  it('row level security is on for all four tables; every policy is a select policy for authenticated only', async () => {
+  it('row level security is on for all five tables; every policy is a select policy for authenticated only', async () => {
     const rls = await db.admin<{ t: string; on: boolean }>(
       `select relname as t, relrowsecurity as on from pg_class where relnamespace = 'public'::regnamespace and relname = any ($1) order by 1`,
       [TABLES],
@@ -402,6 +441,16 @@ describe('non-organizers can do nothing (except leave a team and delete their ow
     expect(await one(db, owner, SQL.teamCode, [team])).toBe(code);
   });
 
+  it('my summary titles: only signed-in callers with an account; a non-organizer gets only their own (none here)', async () => {
+    const titles = 'select id, title from public.organizer_my_summary_titles()';
+    for (const o of outsiders) {
+      if (o.expected === refused('not_organizer')) expect(await db.as(o.uid, titles), o.label).toEqual([]);
+      else if (typeof o.expected === 'string') expect(await db.refusal(o.uid, titles), o.label).toBe(o.expected);
+      else expect(await db.refusal(o.uid, titles), o.label).toMatch(o.expected);
+    }
+    expect(await db.as(owner, titles)).toEqual([{ id: summary, title: 'Fall cohort' }]);
+  });
+
   it('leaving and deleting your own summary need only an account: a non-organizer still listed in a team can leave it', async () => {
     const student = await db.newAccount('18_plus', ['student']);
     // 只有服务端密钥能写出这种状态（触发器在失去角色时已经删掉成员关系）。
@@ -415,10 +464,15 @@ describe('non-organizers can do nothing (except leave a team and delete their ow
   it('non-organizers read no row of any organizer table, and nobody reads the code table', async () => {
     for (const o of outsiders) {
       for (const table of READABLE_TABLES) {
-        if (o.uid === null) expect(await db.refusal(null, `select * from public.${table}`), table).toMatch(PERMISSION_DENIED);
-        else expect(await db.as(o.uid, `select * from public.${table}`), `${o.label}: ${table}`).toEqual([]);
+        const columns = table === 'organizer_summaries' ? SUMMARY_COLUMNS : '*';
+        if (o.uid === null) expect(await db.refusal(null, `select ${columns} from public.${table}`), table).toMatch(PERMISSION_DENIED);
+        else expect(await db.as(o.uid, `select ${columns} from public.${table}`), `${o.label}: ${table}`).toEqual([]);
       }
       expect(await db.refusal(o.uid, 'select * from public.organizer_team_codes')).toMatch(PERMISSION_DENIED);
+      expect(await db.refusal(o.uid, 'select * from public.organizer_outcome_month_snapshots')).toMatch(PERMISSION_DENIED);
+      // Nobody reads the title column directly, not even with select *.
+      expect(await db.refusal(o.uid, 'select title from public.organizer_summaries')).toMatch(PERMISSION_DENIED);
+      expect(await db.refusal(o.uid, 'select * from public.organizer_summaries')).toMatch(PERMISSION_DENIED);
     }
     expect(await db.refusal(owner, 'select * from public.organizer_team_codes')).toMatch(PERMISSION_DENIED);
   });
@@ -426,7 +480,8 @@ describe('non-organizers can do nothing (except leave a team and delete their ow
   it('an organizer who loses the role, or whose account stops being adult, is refused at once and reads only their own summary, unshared', async () => {
     for (const change of [`update public.accounts set roles = array['student'] where id = $1`, `update public.accounts set age_band = '13_17' where id = $1`]) {
       const member = await newOrganizer(db);
-      await one(db, member, SQL.join, [code]);
+      // 前面有人离开或失去角色时邀请码已经换过：用现在的码。
+      await one(db, member, SQL.join, [await one<string>(db, owner, SQL.teamCode, [team])]);
       const own = await saveSummary(db, member, team, 'Mine');
       expect(await visibleSummaryIds(db, member)).toEqual([summary, own].sort());
 
@@ -528,7 +583,11 @@ describe('losing the organizer role frees seats, unshares, and deletes owned tea
     expect(await db.as(owner, 'select account_id from public.organizer_team_members where account_id = $1', [demoted])).toEqual([]);
     expect(await visibleSummaryIds(db, owner)).toEqual([ownerShared]);
     expect(await visibleSummaryIds(db, members[1])).toEqual([ownerShared]);
-    expect(await one(db, twentyFirst, SQL.join, [code])).toBe(team);
+    // 失去角色的成员手里的码作废（同离开，换了新码）；拿新码的人可以加入空出来的位置。
+    const newCode = await one<string>(db, owner, SQL.teamCode, [team]);
+    expect(newCode).not.toBe(code);
+    expect(await db.refusal(twentyFirst, SQL.join, [code])).toBe(refused('not_found'));
+    expect(await one(db, twentyFirst, SQL.join, [newCode])).toBe(team);
     // 自己的东西拿得出来：读得到自己的三份（都不分享）、读不到队长的；删除自己的汇总（按 id），别人的不行。
     expect(await visibleSummaryIds(db, demoted)).toEqual([shared, sharedKept, kept].sort());
     expect(await db.refusal(demoted, SQL.deleteSummary, [randomId()])).toBe(refused('not_found'));
@@ -541,7 +600,8 @@ describe('losing the organizer role frees seats, unshares, and deletes owned tea
     expect(await visibleSummaryIds(db, demoted)).toEqual([sharedKept, kept].sort());
     expect(await db.admin('select team_id from public.organizer_summaries where id = $1', [sharedKept])).toEqual([{ team_id: null }]);
     expect(await visibleSummaryIds(db, owner)).toEqual([ownerShared]);
-    expect(await db.refusal(demoted, SQL.join, [code])).toBe(refused('team_full'));
+    expect(await db.refusal(demoted, SQL.join, [code])).toBe(refused('not_found'));
+    expect(await db.refusal(demoted, SQL.join, [newCode])).toBe(refused('team_full'));
   });
 
   it.each(DEMOTIONS)(
@@ -775,10 +835,10 @@ describe('teams', () => {
     expect(await countRows(db, 'public.organizer_team_members', 'team_id = $1', [team])).toBe(20);
     const late = await newOrganizer(db);
     expect(await db.refusal(late, SQL.join, [code])).toBe(refused('team_full'));
-    // 一个人离开之后又能加入。
+    // 一个人离开之后又能加入（用离开时换的新码）。
     const someone = await one<string>(db, owner, `select account_id as v from public.organizer_team_members where role = 'member' and team_id = $1 limit 1`, [team]);
     await one(db, someone, SQL.leave, [team]);
-    expect(await one(db, late, SQL.join, [code])).toBe(team);
+    expect(await one(db, late, SQL.join, [await one<string>(db, owner, SQL.teamCode, [team])])).toBe(team);
   });
 
   it('teammates read the team name and member account ids, role and join time only; codes and accounts stay hidden', async () => {
@@ -828,13 +888,15 @@ describe('teams', () => {
     expect(await db.as(member, 'select * from public.organizer_teams')).toEqual([]);
     expect(await db.as(member, 'select team_id from public.organizer_summaries')).toEqual([{ team_id: null }]);
 
-    // 离开的人可以用同一个邀请码再加入（拥有者要防止这一点就换邀请码）。
-    await one(db, member, SQL.join, [code]);
+    // 离开时邀请码自动换了：离开的人不能用旧码再加入；拿到新码才能回来。
+    expect(await db.refusal(member, SQL.join, [code])).toBe(refused('not_found'));
+    const newCode = await one<string>(db, owner, SQL.teamCode, [team]);
+    expect(newCode).not.toBe(code);
+    await one(db, member, SQL.join, [newCode]);
     expect(await visibleSummaryIds(db, owner)).toEqual([ownerSummary]);
     expect(await visibleSummaryIds(db, member)).toEqual([ownerSummary, memberSummary].sort());
     await one(db, member, SQL.leave, [team]);
-    await one(db, owner, SQL.resetCode, [team]);
-    expect(await db.refusal(member, SQL.join, [code])).toBe(refused('not_found'));
+    expect(await db.refusal(member, SQL.join, [newCode])).toBe(refused('not_found'));
   });
 
   it('remove: owner only (not_owner / not_found), never the owner (owner_cannot_leave), only a member (not_member)', async () => {
@@ -934,10 +996,41 @@ describe('summaries', () => {
 
   it('save: stores exactly the summary with a trimmed title; the database sets created_at; returns the id', async () => {
     const id = await one<string>(db, organizer, SQL.save, ['  Fall cohort  ', summaryJson(), null]);
-    const [row] = await db.as(organizer, 'select * from public.organizer_summaries where id = $1', [id]);
-    expect(Object.keys(row).sort()).toEqual(['created_at', 'id', 'owner_id', 'summary', 'team_id', 'title']);
-    expect(row).toMatchObject({ id, owner_id: organizer, team_id: null, title: 'Fall cohort', summary: cloudSummary() });
+    const [row] = await db.as(organizer, `select ${SUMMARY_COLUMNS} from public.organizer_summaries where id = $1`, [id]);
+    expect(Object.keys(row).sort()).toEqual(['created_at', 'id', 'owner_id', 'summary', 'team_id']);
+    expect(row).toMatchObject({ id, owner_id: organizer, team_id: null, summary: cloudSummary() });
     expect(row.created_at).toBeInstanceOf(Date);
+    // The owner reads the trimmed title through the function only.
+    expect(await db.as(organizer, 'select id, title from public.organizer_my_summary_titles()')).toEqual([{ id, title: 'Fall cohort' }]);
+    expect(await db.admin('select title from public.organizer_summaries where id = $1', [id])).toEqual([{ title: 'Fall cohort' }]);
+  });
+
+  it('(iv) a teammate cannot read the owner’s title: not from the table, not through the function; they see only the fixed fields', async () => {
+    const owner = await newOrganizer(db);
+    const mate = await newOrganizer(db);
+    const team = await one<string>(db, owner, SQL.createTeam, ['Harbour team']);
+    await one(db, mate, SQL.join, [await one<string>(db, owner, SQL.teamCode, [team])]);
+    const id = await one<string>(db, owner, SQL.save, ['Ana Lee and friends', summaryJson(31), team]);
+    // The teammate sees the shared summary…
+    expect(await db.as(mate, 'select id from public.organizer_summaries where id = $1', [id])).toEqual([{ id }]);
+    // …but not its title, in any way the client can ask.
+    for (const sql of [
+      'select title from public.organizer_summaries',
+      'select * from public.organizer_summaries',
+      'select id, title from public.organizer_summaries where id = $1',
+      `select count(*) from public.organizer_summaries where title like 'Ana%'`,
+      'select s.id from public.organizer_summaries s order by s.title',
+    ]) {
+      const params = sql.includes('$1') ? [id] : [];
+      expect(await db.refusal(mate, sql, params), sql).toMatch(PERMISSION_DENIED);
+    }
+    expect(await db.as(mate, 'select id, title from public.organizer_my_summary_titles()')).toEqual([]);
+    // What the page uses for the label: the evaluation date and the list size from the summary itself.
+    expect(
+      await db.as(mate, `select summary->>'evaluation_date' as d, summary->'list'->'students' as n from public.organizer_summaries where id = $1`, [id]),
+    ).toEqual([{ d: '2026-11-30', n: 31 }]);
+    // The owner still reads it.
+    expect(await db.as(owner, 'select id, title from public.organizer_my_summary_titles()')).toEqual([{ id, title: 'Ana Lee and friends' }]);
   });
 
   it('save: the title must be 1–80 characters after trimming, with no control or invisible characters and 2 letters or digits (invalid_input, checked before the summary)', async () => {

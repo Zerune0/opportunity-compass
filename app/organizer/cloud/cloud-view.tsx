@@ -24,15 +24,17 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "@/components/rpg/translation";
 import { barrierSummaryFromCloud } from "@/lib/organizer-cloud/summary";
 import { teamNameProblem, type TextProblem } from "@/lib/organizer-cloud/rules";
-import { isSuppressed, type MaybeSuppressed, type OutcomeAggregate } from "@/lib/outcomes";
+import { isSuppressed, type BandedCount, type OutcomeAggregate } from "@/lib/outcomes";
 import { OUTCOME_STAGES } from "@/lib/types";
 import type { Locale } from "@/messages/catalog";
 import type { ImportMessageKey, ImportMessageValues } from "../import/messages.en";
-import { renderLine, type ImportLine } from "../import/present";
+import { bandLine, renderLine, type ImportLine } from "../import/present";
 import { useImportText } from "../import/use-import-text";
 import { ImportedBarrierReport } from "../imported/barrier-tables";
 import { CAPTION_CLASS, Computing, FOCUS_RING, HEAD_ROW_CLASS, ROW_CLASS, TD_NUM, TH_COL, TH_COL_NUM, TH_ROW } from "../imported/ui";
 import {
+  autoTitleLine,
+  bandNoteLine,
   capNoteLine,
   codeLine,
   confirmLines,
@@ -49,6 +51,7 @@ import {
   monthLoadingLine,
   noMonthsLine,
   openHeadingLine,
+  ownTitle,
   pageLang,
   removeLabelLine,
   savedOnLine,
@@ -520,7 +523,7 @@ function SaveForm({ teams, busy, onSave }: { teams: readonly CloudTeam[]; busy: 
       <TextField
         label={tx("import.cloud.save.title_label")}
         hint={ln(titleHintLine())}
-        warning={tx("import.cloud.save.title_warning")}
+        warning={tx("import.cloud.save.title_private")}
         value={title}
         onChange={setTitle}
         problem={problem === null ? null : titleProblemLine(problem)}
@@ -591,7 +594,7 @@ function SummaryItem({
   return (
     <li className="space-y-2 rounded border border-gray-300 p-3">
       <h3 id={titleId} className="break-words font-semibold">
-        <bdi>{item.title}</bdi>
+        <SummaryName item={item} />
       </h3>
       <p className="text-sm">{ln(savedOnLine(item.savedOn))}</p>
       <p className="text-sm">{ln(item.whose)}</p>
@@ -626,7 +629,7 @@ function SummaryItem({
         ))}
       {confirming && (
         <ConfirmBox
-          question={deleteConfirmLine(item.title)}
+          question={deleteConfirmLine(ownTitle(item))}
           yes="import.cloud.list.delete_yes"
           busy={busy}
           onYes={() => actions.deleteSummary(item.id)}
@@ -635,6 +638,12 @@ function SummaryItem({
       )}
     </li>
   );
+}
+
+/** 汇总的名字：自己的写自己打的标题（<bdi>），别人的写固定字段生成的标签（标题只有主人看得到）。 */
+function SummaryName({ item }: { item: CloudSummaryItem }) {
+  const { ln } = useCloudText();
+  return item.title !== null ? <bdi>{item.title}</bdi> : <>{ln(autoTitleLine(item.label))}</>;
 }
 
 /** 打开的一份汇总：模拟结果（上界，不是结果），用导入名单障碍汇总的表格显示。 */
@@ -646,7 +655,7 @@ function OpenSummaryRegion({ open, actions }: { open: OpenSummary; actions: Clou
   return (
     <section aria-labelledby={headingId} className="space-y-3 rounded border-2 border-gray-700 p-3">
       <h2 id={headingId} className="break-words text-lg font-semibold">
-        {ln(openHeadingLine(open.title))}
+        {ln(openHeadingLine(open))}
       </h2>
       <div role="note" className="rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
         <p className="text-sm font-semibold">{tx("import.cloud.open.note")}</p>
@@ -705,7 +714,7 @@ function LeftoverItem({ item, busy, confirming, actions }: { item: CloudSummaryI
   return (
     <li className="space-y-2 rounded border border-gray-300 p-3">
       <h3 id={titleId} className="break-words font-semibold">
-        <bdi>{item.title}</bdi>
+        <SummaryName item={item} />
       </h3>
       <p className="text-sm">{ln(savedOnLine(item.savedOn))}</p>
       <p className={BUTTON_ROW}>
@@ -715,7 +724,7 @@ function LeftoverItem({ item, busy, confirming, actions }: { item: CloudSummaryI
       </p>
       {confirming && (
         <ConfirmBox
-          question={deleteConfirmLine(item.title)}
+          question={deleteConfirmLine(ownTitle(item))}
           yes="import.cloud.list.delete_yes"
           busy={busy}
           onYes={() => actions.deleteSummary(item.id)}
@@ -798,7 +807,7 @@ function TeamItem({ team, busy, confirm, actions }: { team: CloudTeam; busy: boo
       {owner ? (
         <div className="space-y-2">
           <p className="text-sm">{tx("import.cloud.teams.remove_note")}</p>
-          <p className="text-sm">{tx("import.cloud.teams.rejoin_note")}</p>
+          <p className="text-sm">{tx("import.cloud.teams.leave_note")}</p>
           {team.code !== null && (
             <div className="space-y-1 rounded border border-gray-400 p-2">
               <p className="break-all font-mono text-sm">{ln(codeLine(team.code))}</p>
@@ -939,16 +948,16 @@ function MonthPicker({ periods, current, busy, onShow }: { periods: readonly str
 }
 
 function MonthResults({ period, data, actions }: { period: string; data: Loadable<OutcomeAggregate>; actions: CloudActions }) {
-  const { tx, ln } = useCloudText();
+  const { t, tx, ln } = useCloudText();
   const captionId = useId();
-  // 被压制的格子写「hidden: fewer than 10 students」，不给数字。
-  const cell = (v: MaybeSuppressed) => (isSuppressed(v) ? ln(hiddenLine()) : String(v));
+  // 被压制的格子写「hidden: fewer than 10 students」，其余写档位（0、10–19……），不给确切数字。
+  const cell = (v: BandedCount) => (isSuppressed(v) ? ln(hiddenLine()) : ln(bandLine(v)));
   return (
     <LoadState data={data} loading={ln(monthLoadingLine(period))} action="month" onRetry={() => actions.showMonth(period)}>
       {(aggregate) => (
         <div className="space-y-2">
           <p role="status" className="font-medium">
-            {ln(monthCountLine(period, aggregate))}
+            {ln(monthCountLine(t, period, aggregate))}
           </p>
           {!monthAllHidden(aggregate) && (
             <>
@@ -985,6 +994,7 @@ function MonthResults({ period, data, actions }: { period: string; data: Loadabl
                 </table>
               </div>
               <p className="text-sm">{ln(capNoteLine())}</p>
+              <p className="text-sm">{ln(bandNoteLine())}</p>
             </>
           )}
         </div>

@@ -415,7 +415,16 @@ function OrganizerArea({ accountId, demo, catalog }: { accountId: string; demo: 
   const teamList = teams.status === "ready" ? teams.value : [];
   const summaryList = summaries.status === "ready" ? summaries.value : [];
   const teamName = (id: string) => teamList.find((t) => t.id === id)?.name ?? "";
+  /** 自己的汇总的标题（分享、取消分享、删除只对自己的）；读不到时为空字符串。 */
   const summaryTitle = (id: string) => summaryList.find((s) => s.id === id)?.title ?? "";
+  /** 打开时的标题和标签（别人的汇总没有标题，用标签）。 */
+  const summaryName = (id: string): { title: string | null; label: OpenSummary["label"] } => {
+    const s = summaryList.find((x) => x.id === id);
+    return {
+      title: s?.mine ? s.title : null,
+      label: { date: s?.label.evaluation_date ?? null, students: s?.label.students ?? null },
+    };
+  };
   const dropCode = (teamId: string) =>
     setCodes((c) => {
       const next = { ...c };
@@ -462,7 +471,7 @@ function OrganizerArea({ accountId, demo, catalog }: { accountId: string; demo: 
       const sb = getSupabase();
       if (sb === null) return;
       const mine = ++seq.current.open;
-      setOpen({ id, title: summaryTitle(id), body: LOADING });
+      setOpen({ id, ...summaryName(id), body: LOADING });
       void fetchSummary(sb, id).then((r) => {
         if (!alive.current || mine !== seq.current.open) return;
         setOpen((o) => (o !== null && o.id === id ? { ...o, body: r.ok ? ready(r.summary) : failed(r.code) } : o));

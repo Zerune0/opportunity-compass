@@ -5,7 +5,7 @@
 --   不再是主办方的人（角色被拿掉，或年龄段改成别的）：accounts 上的触发器 organizer_accounts_lost_organizer 立即
 --   （organizer_drop_access）取消这个人所有汇总的分享、删除他的全部成员关系；他拥有的团队随之删除（走拥有者离开的同一条路：
 --   队友分享进去的汇总回到各自主人手里，不再分享；邀请码作废）。他自己的汇总仍然保存、不分享（角色可能恢复；恢复后也不会
---   自动再分享）。他是成员的团队和离开时一样不换邀请码：角色恢复后可以用原来的码再加入（拥有者要防止这一点，就换一个邀请码）。
+--   自动再分享）。他是成员的团队和离开时一样换一个邀请码：角色恢复后不能用原来的码再加入。
 --   之后他只读得到自己存的汇总（策略「owner reads own」不要求主办方角色），读不到团队、成员、别人的汇总；函数拒绝
 --   （not_organizer）——只有离开团队和删除自己的汇总两个函数不要求主办方角色（只要求登录、有账号），
 --   任何人都能把自己的东西拿出来：页面给他列出自己的汇总，只能删除。
@@ -14,7 +14,10 @@
 -- - 汇总（summary 列）只能是 OrganizerCloudSummary v1（organizer_summary_guard 逐项检查：键集合完全一致、格子键只能是
 --   固定清单里的、每个计数只能是三种分档形状之一、每个数字按文字比对写法、整份不超过 32768 字节），
 --   学生的行、姓名、备注、确切的小数目在汇总里都没有地方放。少于 10 名学生的名单不保存（list_too_small）。
--- - 但汇总的标题（title）和团队名（name）是主办方自己打的自由文字，队友读得到。数据库没法阻止有人在那里打学生的名字
+-- - 汇总的标题（title）只有主人自己读得到（2026-12-07 用户决定）：客户端对 organizer_summaries 只有不含 title 的
+--   列级读权限（id、owner_id、team_id、summary、created_at），主人通过 organizer_my_summary_titles() 取自己的标题；
+--   队友看到的是页面用固定字段（评估日期、名单学生数）生成的标签，不是标题。
+--   团队名（name）仍是主办方自己打的自由文字，队友读得到。数据库没法阻止有人在那里打学生的名字
 --   （页面提醒不要这样做）；数据库只拒绝看不见或显示成空白的字符、连着超过 3 个的组合符号，并要求至少有 2 个字母或数字
 --   （organizer_text_problem）。挡不住的：别的文字里长得一样的字母、文字区块里还没分配的码点、很宽的字形（详见那个函数）。
 -- - 汇总存下之后不能修改，只能分享 / 取消分享或删除：organizer_summaries 的触发器只在 insert 时跑检查；update 只能改
@@ -27,15 +30,14 @@
 --   not_member, not_owner, team_full, already_member, owner_cannot_leave, bad_period, period_not_closed。
 -- - 不泄露存在性：调用者看不到的团队 id、汇总 id 和不存在的一样处理（同一个代码）；错的邀请码只得到 not_found，
 --   不说明团队是否存在、是否满员。
--- - 队友之间能读到的只有：团队名、成员的账号 id、角色和加入时间，以及分享给这个团队的汇总。
+-- - 队友之间能读到的只有：团队名、成员的账号 id、角色和加入时间，以及分享给这个团队的汇总（不含标题）。
 --   读不到队友的账号行（accounts 只有本人能读），也读不到邀请码（只有拥有者通过函数拿到）。
 --   队友彼此看得到账号 id：装了 Connect 时，一个账号 id 可以对上一份已认证的发布者资料（那些资料本来就对所有登录用户公开）。
 --   团队是给拥有者邀请的人用的。
 -- - 上限只在 organizer_limit() 一处定义：每个账号最多 50 份汇总、最多属于 5 个团队（自己建的和加入的都算）、每个团队最多 20 人。
 --   上限是同时存在的数量（删掉一份汇总就能再存一份）；计数前先锁住调用者的账号行，同一账号的并发调用不会一起越过上限。
 -- - 离开或被移除时，这个人分享给该团队的汇总立即取消分享（team_id 置空），访问立即停止。
---   离开的成员可以用同一个邀请码再加入；拥有者要防止这一点，就换一个邀请码（organizer_reset_team_code）。
---   移除成员时自动换一个邀请码：被移除的人手里的旧码失效，不能马上用它重新加入（拥有者再把新码给要加入的人）。
+--   成员离开或被移除时都自动换一个邀请码：这个人手里的旧码失效，不能用它重新加入（拥有者再把新码给要加入的人）。
 -- - 拥有者不能离开团队（owner_cannot_leave），要么删除团队；拥有者的账号被删除、或拥有者不再是主办方时（成员行随之删除）
 --   团队一并删除，不留下没人能管理的团队。团队删除时成员和邀请码一起删除，分享给它的汇总留给各自的主人（team_id 置空）。
 -- - 加锁顺序（所有函数一致，避免死锁）：调用者的账号行 → 团队行 → 成员行 → 邀请码行 → 汇总行。
@@ -133,7 +135,7 @@ revoke all on function public.organizer_caller() from anon;
 revoke all on function public.organizer_caller() from authenticated;
 
 -- ───────── 名称和标题的文字 ─────────
--- 团队名和汇总标题是主办方自己打的自由文字（队友读得到）。规则与 lib/organizer-cloud/rules.ts 的 titleProblem /
+-- 团队名和汇总标题是主办方自己打的自由文字（团队名队友读得到；标题只有主人读得到）。规则与 lib/organizer-cloud/rules.ts 的 titleProblem /
 -- teamNameProblem 相同，不随 locale 变（码点范围都明确写出；migration.test.ts 比对两边的范围，*.db.test.ts 逐个边界比对结果）：
 -- 1. null → missing；去首尾空格（只去 U+0020，btrim 的默认）后的码点数 < p_min → too_short，> p_max → too_long；
 -- 2. 含有看不见、或者显示成空白的字符 → bad_characters：Unicode 17 的 Cc、Cf（零宽字符、双向控制符、BOM 等）、Zl、Zp，
@@ -599,13 +601,38 @@ create policy "organizer_summaries: team members read shared" on public.organize
     )
   );
 
+-- 列级读权限：没有 title（标题只有主人读得到，走下面的 organizer_my_summary_titles）。revoke all 也收回以前的列级权限，
+-- 重复运行结果相同。
 revoke all on public.organizer_summaries from anon, authenticated;
-grant select on public.organizer_summaries to authenticated;
+grant select (id, owner_id, team_id, summary, created_at) on public.organizer_summaries to authenticated;
+
+-- 调用者自己存的汇总的标题（id、title）。只要求登录、有账号（organizer_account_caller）：不再是主办方的人也能看到
+-- 自己旧汇总的标题再删除。只返回 owner_id = 调用者的行，别人的标题（包括分享给同一团队的）一概不返回。
+create or replace function public.organizer_my_summary_titles()
+returns table (id uuid, title text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := public.organizer_account_caller();
+begin
+  return query
+    select s.id, s.title from public.organizer_summaries s where s.owner_id = v_uid order by s.created_at desc, s.id;
+end;
+$$;
+
+revoke all on function public.organizer_my_summary_titles() from public;
+revoke all on function public.organizer_my_summary_titles() from anon;
+grant execute on function public.organizer_my_summary_titles() to authenticated;
 
 -- ───────── 不再是主办方 ─────────
 -- organizer_drop_access(账号 id)：先锁住账号行；账号不存在、或者现在仍是主办方（organizer 角色 + 18_plus）→ 什么都不做。
 -- 否则锁住他所在的团队行（按 id 排序），删除他的全部成员关系（他拥有的团队由 organizer_team_members_owner_gone 删除：
--- 成员、邀请码一起删除，队友分享进去的汇总回到各自主人手里），再取消他所有汇总的分享。他自己的汇总留着、不分享：
+-- 成员、邀请码一起删除，队友分享进去的汇总回到各自主人手里），他作为成员所在的团队各换一个邀请码（同离开），
+-- 再取消他所有汇总的分享。他自己的汇总留着、不分享：
 -- 自己总能读到、删除（见上面的策略），角色恢复后也不会自动再分享。重复执行不改变任何东西。
 -- 两处调用：accounts 上的触发器（角色或年龄段改了之后），以及本文件末尾的补做（触发器关着时的降级）。
 -- 只在内部用，客户端不能执行。
@@ -615,6 +642,8 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_member_of uuid[];
 begin
   perform 1 from public.accounts a where a.id = p_account for no key update;
   if not found or exists (
@@ -627,7 +656,12 @@ begin
     where t.id in (select m.team_id from public.organizer_team_members m where m.account_id = p_account)
     order by t.id
     for no key update;
+  select coalesce(array_agg(m.team_id order by m.team_id), array[]::uuid[]) into v_member_of
+    from public.organizer_team_members m where m.account_id = p_account and m.role = 'member';
   delete from public.organizer_team_members where account_id = p_account;
+  insert into public.organizer_team_codes (team_id)
+    select t.id from public.organizer_teams t where t.id = any (v_member_of) order by t.id
+    on conflict (team_id) do update set code = excluded.code;
   update public.organizer_summaries set team_id = null where owner_id = p_account and team_id is not null;
 end;
 $$;
@@ -811,7 +845,7 @@ grant execute on function public.organizer_join_team(uuid) to authenticated;
 -- ───────── 离开团队 ─────────
 -- 不要求主办方角色（只要求登录、有账号：organizer_account_caller），任何人都能离开自己所在的团队。
 -- 不是成员（或团队不存在）→ not_member；拥有者 → owner_cannot_leave（拥有者要删除团队）。
--- 离开的人分享给这个团队的汇总取消分享。离开的成员可以用同一个邀请码再加入；拥有者要防止这一点，就换一个邀请码。
+-- 离开的人分享给这个团队的汇总取消分享；邀请码自动换一个（离开的人手里的旧码失效，不能用它再加入）。
 create or replace function public.organizer_leave_team(p_team uuid)
 returns void
 language plpgsql
@@ -831,6 +865,8 @@ begin
     raise exception 'organizer:owner_cannot_leave';
   end if;
   delete from public.organizer_team_members where team_id = p_team and account_id = v_uid;
+  insert into public.organizer_team_codes (team_id) values (p_team)
+    on conflict (team_id) do update set code = excluded.code;
   update public.organizer_summaries set team_id = null where owner_id = v_uid and team_id = p_team;
 end;
 $$;

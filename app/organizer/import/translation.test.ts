@@ -48,7 +48,6 @@ const CLOUD_PENDING = [
   'import.cloud.save.what.stays',
   'import.cloud.save.title_label',
   'import.cloud.save.title_hint',
-  'import.cloud.save.title_warning',
   'import.cloud.save.team_label',
   'import.cloud.save.team_none',
   'import.cloud.save.button',
@@ -111,7 +110,6 @@ const CLOUD_PENDING = [
   'import.cloud.teams.code_hint',
   'import.cloud.teams.reset_code',
   'import.cloud.teams.code_reset',
-  'import.cloud.teams.rejoin_note',
   'import.cloud.teams.remove_note',
   'import.cloud.teams.remove',
   'import.cloud.teams.remove_label',
@@ -172,14 +170,27 @@ const CLOUD_PENDING = [
   'import.cloud.entry.link',
 ] as const;
 
+/**
+ * C6 privacy fixes (2026-12-07): cloud keys that were added already translated in all three dictionaries
+ * (the private title, the automatic label, the note on banded and frozen monthly results, and the join-code reset on leaving).
+ */
+const CLOUD_TRANSLATED = [
+  'import.cloud.save.title_private',
+  'import.cloud.list.auto_title',
+  'import.cloud.open.heading_auto',
+  'import.cloud.outcomes.band_note',
+  'import.cloud.teams.leave_note',
+] as const;
+
 describe('Organizer import translation contract', () => {
   it('every key (C1 + C2 + banding + C3 blind spots) is in the dictionaries with its current English; only the new C6 cloud keys fall back to English', () => {
-    expect(ALL_KEYS).toHaveLength(558 + 151);
-    expect(CLOUD_PENDING).toHaveLength(151);
+    expect(ALL_KEYS).toHaveLength(558 + 149 + 5);
+    expect(CLOUD_PENDING).toHaveLength(149);
     expect(PENDING).toEqual([...CLOUD_PENDING]);
-    expect(ALL_KEYS.filter(key => key.startsWith('import.cloud.'))).toEqual([...CLOUD_PENDING]);
-    expect(TRANSLATED).toEqual(ALL_KEYS.filter(key => !key.startsWith('import.cloud.')));
-    expect(TRANSLATED).toHaveLength(558);
+    const cloud = new Set<string>([...CLOUD_PENDING, ...CLOUD_TRANSLATED]);
+    expect(ALL_KEYS.filter(key => key.startsWith('import.cloud.'))).toEqual(ALL_KEYS.filter(key => cloud.has(key)));
+    expect(TRANSLATED).toEqual(ALL_KEYS.filter(key => !key.startsWith('import.cloud.') || (CLOUD_TRANSLATED as readonly string[]).includes(key)));
+    expect(TRANSLATED).toHaveLength(558 + 5);
   });
 
   for (const locale of LOCALES) {

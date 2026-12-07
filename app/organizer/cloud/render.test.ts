@@ -155,9 +155,10 @@ const TEAMS: OrganizerTeam[] = [
   },
 ];
 const LIST: OrganizerSummaryListItem[] = [
-  { id: S1, team_id: TEAM, title: 'Fall list', created_at: '2026-12-02T10:00:00Z', mine: true },
-  { id: S2, team_id: TEAM2, title: 'Coaches list', created_at: '2026-12-01T10:00:00Z', mine: false },
-  { id: S3, team_id: null, title: 'Draft', created_at: '2026-11-30T10:00:00Z', mine: true },
+  { id: S1, team_id: TEAM, title: 'Fall list', label: { evaluation_date: '2026-12-02', students: 50 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+  // Someone else's summary: the database gives no title, the page shows a label made of fixed fields.
+  { id: S2, team_id: TEAM2, title: null, label: { evaluation_date: '2026-11-28', students: 31 }, created_at: '2026-12-01T10:00:00Z', mine: false },
+  { id: S3, team_id: null, title: 'Draft', label: { evaluation_date: '2026-11-30', students: 12 }, created_at: '2026-11-30T10:00:00Z', mine: true },
 ];
 
 /**
@@ -254,7 +255,7 @@ describe('a. save a summary of the list on this device', () => {
     expect(text).toContain(`Evaluation date: ${EVAL_DATE}`);
     expect(text).toContain(`${CLOUD.cells.length} grouped counts from the barrier summary, each only as a band of 10`);
     expect(text).toContain('No rows and nothing written in the file are saved. The row-by-row list stays on this device.');
-    expect(text).toContain(t('import.cloud.save.title_warning'));
+    expect(text).toContain(t('import.cloud.save.title_private'));
     expect(save).toMatch(/<label[^>]*>Title<\/label>/);
     // The title field is described by the hint and the warning.
     const input = /<input[^>]*>/.exec(save)?.[0] ?? '';
@@ -302,7 +303,7 @@ describe('b. saved summaries', () => {
     const items = (list.match(/<li\b[\s\S]*?<\/li>/g) ?? []).map(textOf);
     expect(items).toHaveLength(3);
     expect(items[0]).toBe('Fall list Saved on 2026-12-02 Yours, shared with Spring mentors Open Stop sharing Delete');
-    expect(items[1]).toBe('Coaches list Saved on 2026-12-01 Saved by another member of Coaches Open');
+    expect(items[1]).toBe('Shared summary · 2026-11-28 · 31 students Saved on 2026-12-01 Saved by another member of Coaches Open');
     expect(items[2]).toMatch(/^Draft Saved on 2026-11-30 Yours, not shared Open Delete Team to share with Spring mentors Coaches Share$/);
   });
 
@@ -331,7 +332,7 @@ describe('b. saved summaries', () => {
 
 describe('simulated results and what students reported are kept apart', () => {
   const opened = (body: NonNullable<OrganizerView['summaries']['open']>['body']) =>
-    organizer({ summaries: { list: ready(summaryItems(LIST, TEAMS)), open: { id: S1, title: 'Fall list', body }, confirmDelete: null, notice: null } });
+    organizer({ summaries: { list: ready(summaryItems(LIST, TEAMS)), open: { id: S1, title: 'Fall list', label: { date: '2026-12-02', students: 50 }, body }, confirmDelete: null, notice: null } });
 
   it('two separate regions with their own headings; the self-reported disclaimer is only in its own region, above the numbers', () => {
     const html = render(opened(ready(CLOUD)));
@@ -379,7 +380,8 @@ describe('simulated results and what students reported are kept apart', () => {
 describe('d. what students reported', () => {
   it('stage table: self-reported and simulated in separate columns; a cell from fewer than 10 students says so and gives no number', () => {
     const reported = section(render(organizer()), OUTCOMES);
-    expect(textOf(reported)).toContain('Students who shared results for 2026-11: 12');
+    // Counts are bands of 10, never exact numbers.
+    expect(textOf(reported)).toContain('Students who shared results for 2026-11: 10–19');
     // A neutral caption (the table has a self-reported and a simulated column); the self-reported label stays above the table.
     const caption = /<caption id="([^"]+)"[^>]*>Stages reached in 2026-11, by source<\/caption>/.exec(reported);
     expect(caption).not.toBeNull();
@@ -389,15 +391,16 @@ describe('d. what students reported', () => {
     const rows = tableRows(reported);
     const HIDDEN = 'hidden: fewer than 10 students';
     expect(rows).toEqual([
-      { header: t('import.cloud.outcomes.stage.discovered_new'), cells: ['24', '0'] },
-      { header: t('import.cloud.outcomes.stage.understood_eligibility'), cells: ['12', '0'] },
-      { header: t('import.cloud.outcomes.stage.prepared_materials'), cells: ['12', '0'] },
+      { header: t('import.cloud.outcomes.stage.discovered_new'), cells: ['20–29', '0'] },
+      { header: t('import.cloud.outcomes.stage.understood_eligibility'), cells: ['10–19', '0'] },
+      { header: t('import.cloud.outcomes.stage.prepared_materials'), cells: ['10–19', '0'] },
       { header: t('import.cloud.outcomes.stage.applied'), cells: [HIDDEN, '0'] },
-      { header: t('import.cloud.outcomes.stage.participated'), cells: ['12', '0'] },
+      { header: t('import.cloud.outcomes.stage.participated'), cells: ['10–19', '0'] },
     ]);
     // The hidden cell has no number of its own (3 students reached it).
     expect(rows[3].cells[0]).not.toMatch(/\b3\b/);
     expect(textOf(reported)).toContain('Each number counts opportunities, not students, and one student counts at most 5 in any row.');
+    expect(textOf(reported)).toContain(t('import.cloud.outcomes.band_note', { width: 10, max: 9 }));
     // Month picker with a label.
     expect([...reported.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1])).toEqual(['2026-11', '2026-10']);
     expect(reported).toMatch(/<label[^>]*>Month<\/label>/);
@@ -434,7 +437,7 @@ describe('c. teams, and no account id anywhere on the page', () => {
     expect(text).toContain('Spring mentors You are the owner. Members: 3 Member 1, joined 2026-11-02 (owner, you) Member 2, joined 2026-11-05 Remove');
     expect(text).toContain('Member 3, joined 2026-11-20 Remove');
     expect(text).toContain(t('import.cloud.teams.remove_note'));
-    expect(text).toContain(t('import.cloud.teams.rejoin_note'));
+    expect(text).toContain(t('import.cloud.teams.leave_note'));
     expect(text).toContain('Show join code Reset join code Delete team');
     expect(text).toContain('Coaches You are a member. Members: 2 Member 1, joined 2026-11-03 (owner) Member 2, joined 2026-11-04 (you) Leave team');
     // Remove buttons name the member by number only.
@@ -481,8 +484,8 @@ describe('c. teams, and no account id anywhere on the page', () => {
 
 describe('signed in without organizer access: summaries saved earlier can only be deleted', () => {
   const OWN: OrganizerSummaryListItem[] = [
-    { id: S3, team_id: null, title: 'Draft', created_at: '2026-11-30T10:00:00Z', mine: true },
-    { id: S1, team_id: null, title: 'Fall list', created_at: '2026-11-20T10:00:00Z', mine: true },
+    { id: S3, team_id: null, title: 'Draft', label: { evaluation_date: '2026-11-30', students: 12 }, created_at: '2026-11-30T10:00:00Z', mine: true },
+    { id: S1, team_id: null, title: 'Fall list', label: { evaluation_date: '2026-11-20', students: 50 }, created_at: '2026-11-20T10:00:00Z', mine: true },
   ];
   const HEADING = t('import.cloud.leftover.heading');
   const leftover = (over: Partial<LeftoverView> = {}): CloudViewState => ({
@@ -531,8 +534,9 @@ describe('right-to-left titles and team names', () => {
   it('a Hebrew name with digits is isolated inside sentences and attributes, and stands alone in <bdi> or an option with dir="auto"', () => {
     const teams: OrganizerTeam[] = [{ ...TEAMS[0], name: HEB }];
     const list: OrganizerSummaryListItem[] = [
-      { id: S2, team_id: TEAM, title: TITLE, created_at: '2026-12-01T10:00:00Z', mine: false },
-      { id: S3, team_id: null, title: 'Draft', created_at: '2026-11-30T10:00:00Z', mine: true },
+      { id: S2, team_id: TEAM, title: null, label: { evaluation_date: '2026-12-01', students: 20 }, created_at: '2026-12-01T10:00:00Z', mine: false },
+      { id: S1, team_id: TEAM, title: TITLE, label: { evaluation_date: '2026-12-01', students: 20 }, created_at: '2026-12-01T10:00:00Z', mine: true },
+      { id: S3, team_id: null, title: 'Draft', label: { evaluation_date: '2026-11-30', students: 12 }, created_at: '2026-11-30T10:00:00Z', mine: true },
     ];
     const html = decode(
       render(
