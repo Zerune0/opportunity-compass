@@ -808,8 +808,8 @@ export const IMPORT_MESSAGES = {
     'No rows and nothing written in the file are saved. The row-by-row list stays on this device.',
   'import.cloud.save.title_label': 'Title',
   'import.cloud.save.title_hint': 'Up to {max} characters.',
-  'import.cloud.save.title_warning':
-    'Do not type student names or anything about a single student in the title: teammates you share the summary with can read it.',
+  'import.cloud.save.title_private':
+    'Only you can see the title. Teammates you share the summary with see an automatic label instead (the evaluation date and the number of students). Do not type student names in it.',
   'import.cloud.save.team_label': 'Share with a team (optional)',
   'import.cloud.save.team_none': 'No team: only you can see it',
   'import.cloud.save.button': 'Save summary',
@@ -832,6 +832,7 @@ export const IMPORT_MESSAGES = {
   'import.cloud.list.loading': 'Loading saved summaries…',
   'import.cloud.list.empty': 'No summaries are saved yet.',
   'import.cloud.list.saved_on': 'Saved on {date}',
+  'import.cloud.list.auto_title': 'Shared summary · {date} · {students} students',
   'import.cloud.list.mine': 'Yours, not shared',
   'import.cloud.list.mine_shared': 'Yours, shared with {team}',
   'import.cloud.list.team': 'Saved by another member of {team}',
@@ -848,6 +849,7 @@ export const IMPORT_MESSAGES = {
   'import.cloud.list.shared': 'Shared "{title}" with {team}.',
   'import.cloud.list.unshared': 'Stopped sharing "{title}".',
   'import.cloud.open.heading': 'Simulated results: {title}',
+  'import.cloud.open.heading_auto': 'Simulated results: shared summary · {date} · {students} students',
   'import.cloud.open.note':
     'These are simulated results worked out from an imported list. They are upper bounds, not outcomes: they do not show what happened to any student.',
   'import.cloud.open.loading': 'Loading the summary…',
@@ -880,8 +882,8 @@ export const IMPORT_MESSAGES = {
     'Anyone with this code can join until you reset it. Give it only to people who should see the summaries shared with this team.',
   'import.cloud.teams.reset_code': 'Reset join code',
   'import.cloud.teams.code_reset': 'Made a new join code for "{team}". The old code no longer works.',
-  'import.cloud.teams.rejoin_note':
-    'A member who leaves can join again with the same code. To prevent that, reset the code.',
+  'import.cloud.teams.leave_note':
+    'A member who leaves also resets the join code, so the old code stops working for them too.',
   'import.cloud.teams.remove_note': 'Removing a member also resets the join code, so the old code stops working.',
   'import.cloud.teams.remove': 'Remove',
   'import.cloud.teams.remove_label': 'Remove: Member {n}, joined {date}',
@@ -930,6 +932,8 @@ export const IMPORT_MESSAGES = {
   'import.cloud.outcomes.hidden': 'hidden: fewer than {min} students',
   'import.cloud.outcomes.cap_note':
     'Each number counts opportunities, not students, and one student counts at most {cap} in any row.',
+  'import.cloud.outcomes.band_note':
+    'Numbers are shown in ranges of {width} (0, 10–19 and so on). A number is also hidden when 1 to {max} of the students who shared did not report it. A month is worked out once, the first time someone looks after it ends, and does not change later. Only accounts created, and sharing turned on, before the month began are counted.',
   'import.cloud.error.not_signed_in': 'You are signed out. Sign in again on the account page, then try again.',
   'import.cloud.error.no_account':
     'This sign-in has no account on this site yet. Finish creating it on the account page.',

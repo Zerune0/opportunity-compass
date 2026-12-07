@@ -1,7 +1,7 @@
 # Multilingual interface (English, 中文, Español)
 
 Status on `release/video` (2026-12-01): every student, organizer and Connect page is translated into Chinese and
-Spanish. `en.json`, `zh.json` and `es.json` have the same 2,853 keys (parity and placeholders are tested), and every
+Spanish. `en.json`, `zh.json` and `es.json` have the same 3,009 keys (parity and placeholders are tested), and every
 zh/es value is a real translation except proper names and codes. B1 manual acceptance (VoiceOver, 200% zoom, real
 phones) is still open; see "Required browser acceptance" below.
 
@@ -15,7 +15,7 @@ phones) is still open; see "Required browser acceptance" below.
 | Adventure Map (routes, steps, timeline, replay, blocked-route reasons) | `map.` | `app/map/`, `messages/site-engine.ts` |
 | Skill Passport (sample students, profile labels, evidence) | `passport.`, `site.` | `app/passport/`, `components/rpg/profile-labels.ts` |
 | Organizer What-if, barrier summary (sample and imported list), student bridge | `organizer.` (lib/joint sentences: `organizer.lib.*`) | `app/organizer/`, `app/organizer/sample-text.ts` |
-| Organizer import page, imported-list reports, opportunity blind spots | `import.` | `app/organizer/import/`, `app/organizer/imported/`, `app/organizer/blind-spots/` |
+| Organizer import page, imported-list reports, opportunity blind spots, cloud summaries | `import.` | `app/organizer/import/`, `app/organizer/imported/`, `app/organizer/blind-spots/`, `app/organizer/cloud/` |
 | Connect (home, Quest Creator, Talent Board, the production "not available yet" notice) | `connect.` | `app/connect/`, `app/connect/text.ts` |
 
 ## Conventions

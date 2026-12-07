@@ -93,6 +93,7 @@ const OTHER = '00000000-0000-4000-8000-0000000000b2';
 const TEAM = '11111111-1111-4111-8111-111111111111';
 const S1 = '33333333-3333-4333-8333-333333333331';
 const S2 = '33333333-3333-4333-8333-333333333332';
+const S3 = '33333333-3333-4333-8333-333333333333';
 
 function cloud() {
   const record = recordOf(50);
@@ -116,8 +117,9 @@ const TEAMS: OrganizerTeam[] = [
   },
 ];
 const LIST: OrganizerSummaryListItem[] = [
-  { id: S1, team_id: TEAM, title: 'Fall', created_at: '2026-12-02T10:00:00Z', mine: true },
-  { id: S2, team_id: null, title: 'Draft', created_at: '2026-11-30T10:00:00Z', mine: true },
+  { id: S1, team_id: TEAM, title: 'Fall', label: { evaluation_date: '2026-12-02', students: 25 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+  { id: S2, team_id: null, title: 'Draft', label: { evaluation_date: '2026-11-30', students: 12 }, created_at: '2026-11-30T10:00:00Z', mine: true },
+  { id: S3, team_id: TEAM, title: null, label: { evaluation_date: '2026-11-28', students: 40 }, created_at: '2026-11-28T10:00:00Z', mine: false },
 ];
 const MONTH = aggregateOutcomeSummaries(
   Array.from({ length: 12 }, (_, i) => outcomeSummary('2026-11', (cell) => (cell >= 10 || cell % 2 === 1 ? 0 : cell === 6 ? (i < 3 ? 1 : 0) : 1))),
@@ -133,7 +135,7 @@ function fullPage(withOpen = true): string[] {
     save: { panel: { kind: 'ready', cloud: CLOUD }, notice: { tone: 'problem', line: P.errorLine('save', 'limit_reached') } },
     summaries: {
       list: P.ready(P.summaryItems(LIST, TEAMS)),
-      open: withOpen ? { id: S1, title: 'Fall', body: P.ready(CLOUD) } : null,
+      open: withOpen ? { id: S1, title: 'Fall', label: { date: '2026-12-02', students: 25 }, body: P.ready(CLOUD) } : null,
       confirmDelete: S2,
       notice: { tone: 'done', line: P.sharedLine('Fall', 'Mentors') },
     },

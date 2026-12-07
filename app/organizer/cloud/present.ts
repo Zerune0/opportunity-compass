@@ -8,6 +8,7 @@
  * - 成员不显示账号：按团队成员的顺序（所有者在前，其余按加入时间）叫「Member 1、2……」，加上加入日期、是不是自己、
  *   是不是所有者（teamView）；交给页面的团队对象里没有任何账号 id，移除成员时由容器按编号找回账号。
  * - 汇总清单只有元数据（lib/organizer-cloud/client 的 fetchSummaries），「谁的」写成「你的」或团队名，不写别人是谁。
+ *   标题只有主人看得到（数据库不给别人）：别人的汇总用固定字段生成的标签（autoTitleLine：评估日期、名单学生数）。
  * - 日期：时间戳取前 10 个字符（数据库给的 UTC 日期；client 只接受以 YYYY-MM-DD 开头的时间戳），不用 Date
  *   （不读时钟，结果与时区无关）。
  * - 用户打的字（汇总标题、团队名）嵌进句子时一律经 isolate 包上 U+2068 … U+2069（FSI … PDI），从右往左的文字不会把
@@ -19,10 +20,11 @@ import type { OrganizerClientCode, OrganizerSummaryListItem, OrganizerTeam } fro
 import { ORGANIZER_LIMITS, ORGANIZER_TEXT, titleProblem, type TeamRole, type TextProblem } from '@/lib/organizer-cloud/rules';
 import { ORGANIZER_SUMMARY_MIN_STUDENTS, type OrganizerCloudSummary } from '@/lib/organizer-cloud/summary';
 import type { ProtectedBarrierSummary } from '@/lib/joint/barrier-report-imported';
-import { isSuppressed, OUTCOME_CELL_CAP, OUTCOME_MIN_GROUP_SIZE, type MaybeSuppressed, type OutcomeAggregate } from '@/lib/outcomes';
+import { BAND_WIDTH } from '@/lib/joint/bands';
+import { isSuppressed, OUTCOME_CELL_CAP, OUTCOME_MIN_GROUP_SIZE, type BandedCount, type OutcomeAggregate } from '@/lib/outcomes';
 import type { OutcomeStage } from '@/lib/types';
 import type { Locale } from '@/messages/catalog';
-import { importLine, renderLine, type ImportLine } from '../import/present';
+import { bandLine, importLine, renderLine, type ImportLine } from '../import/present';
 import { IMPORT_MESSAGES, type ImportMessageKey } from '../import/messages.en';
 import { isImportKeyTranslated, type ImportText } from '../import/text';
 
@@ -76,10 +78,18 @@ export type SavePanel =
   /** cloud = buildCloudSummary 的结果，保存的就是它（没有别的）。 */
   | { kind: 'ready'; cloud: OrganizerCloudSummary };
 
+/** 别人的汇总（或读不到标题时）显示的标签用的固定字段；读不出的为 null（显示「?」）。 */
+export interface SummaryLabel {
+  date: string | null;
+  students: number | null;
+}
+
 /** 汇总清单的一项（只有元数据）。 */
 export interface CloudSummaryItem {
   id: string;
-  title: string;
+  /** 自己打的标题（只有自己的汇总有）；为 null 时显示 autoTitleLine(label)。 */
+  title: string | null;
+  label: SummaryLabel;
   savedOn: string;
   mine: boolean;
   /** 分享给的团队；没有分享时为 null。 */
@@ -91,7 +101,9 @@ export interface CloudSummaryItem {
 /** 打开的一份汇总：body 为 null = 存下来的形状不对（无法显示）。 */
 export interface OpenSummary {
   id: string;
-  title: string;
+  /** 自己的标题；别人的汇总为 null（标题行用 label）。 */
+  title: string | null;
+  label: SummaryLabel;
   body: Loadable<OrganizerCloudSummary | null>;
 }
 
@@ -390,7 +402,15 @@ export function summaryItems(list: readonly OrganizerSummaryListItem[], teams: r
     if (s.team_id === null) whose = importLine('import.cloud.list.mine');
     else if (team === undefined) whose = importLine('import.cloud.list.shared_unknown');
     else whose = importLine(s.mine ? 'import.cloud.list.mine_shared' : 'import.cloud.list.team', { team: isolate(team) });
-    return { id: s.id, title: s.title, savedOn: dateOf(s.created_at), mine: s.mine, teamId: s.team_id, whose };
+    return {
+      id: s.id,
+      title: s.mine ? s.title : null,
+      label: { date: s.label.evaluation_date, students: s.label.students },
+      savedOn: dateOf(s.created_at),
+      mine: s.mine,
+      teamId: s.team_id,
+      whose,
+    };
   });
 }
 
@@ -404,7 +424,19 @@ export function leftoverItems(list: readonly OrganizerSummaryListItem[]): CloudS
 
 export const savedOnLine = (date: string): ImportLine => importLine('import.cloud.list.saved_on', { date });
 export const deleteConfirmLine = (title: string): ImportLine => importLine('import.cloud.list.delete_confirm', { title: isolate(title) });
-export const openHeadingLine = (title: string): ImportLine => importLine('import.cloud.open.heading', { title: isolate(title) });
+/** 标签的两个值（读不出的写「?」）。 */
+const labelValues = (label: SummaryLabel) => ({ date: label.date ?? '?', students: label.students === null ? '?' : String(label.students) });
+
+/** 没有标题可显示时（别人的汇总）的标签：「Shared summary · 2026-11-30 · 25 students」，只用固定字段。 */
+export const autoTitleLine = (label: SummaryLabel): ImportLine =>
+  importLine('import.cloud.list.auto_title', labelValues(label));
+/** 自己的汇总的标题（确认、状态行里用）；万一读不到标题时为空字符串。 */
+export const ownTitle = (item: { title: string | null }): string => item.title ?? '';
+/** 打开的汇总的标题行：自己的用标题，别人的用标签。 */
+export const openHeadingLine = (open: { title: string | null; label: SummaryLabel }): ImportLine =>
+  open.title !== null
+    ? importLine('import.cloud.open.heading', { title: isolate(open.title) })
+    : importLine('import.cloud.open.heading_auto', labelValues(open.label));
 export const memberCountLine = (count: number): ImportLine => importLine('import.cloud.teams.member_count', { count });
 export const codeLine = (code: string): ImportLine => importLine('import.cloud.teams.code', { code });
 
@@ -493,21 +525,23 @@ export const monthCaptionLine = (month: string): ImportLine => importLine('impor
 /** 被压制的格子的句子（与其他地方一样写「fewer than 10」，不给数字）。 */
 export const hiddenLine = (): ImportLine => importLine('import.cloud.outcomes.hidden', { min: OUTCOME_MIN_GROUP_SIZE });
 
-/** 一个格子的文字：数字照写；被压制的写「hidden: fewer than 10 students」。 */
-export function outcomeCellText(t: ImportText, v: MaybeSuppressed): string {
-  return isSuppressed(v) ? renderLine(t, hiddenLine()) : String(v);
+/** 一个格子的文字：档位照导入名单的写法（0、10–19……，bandLine）；被压制的写「hidden: fewer than 10 students」。 */
+export function outcomeCellText(t: ImportText, v: BandedCount): string {
+  return isSuppressed(v) ? renderLine(t, hiddenLine()) : renderLine(t, bandLine(v));
 }
 
 export const capNoteLine = (): ImportLine => importLine('import.cloud.outcomes.cap_note', { cap: OUTCOME_CELL_CAP });
+/** 分档、互补规则、只算一次、只计入月初之前的账号和同意的说明（阶段表下）。 */
+export const bandNoteLine = (): ImportLine => importLine('import.cloud.outcomes.band_note', { width: BAND_WIDTH, max: OUTCOME_MIN_GROUP_SIZE - 1 });
 
 /** 整个月被压制（分享的学生少于 10 名）：不给任何数字，也不画表。 */
 export const monthAllHidden = (aggregate: OutcomeAggregate): boolean => aggregate.suppressed || isSuppressed(aggregate.record_count);
 
-/** 一个月的人数行；整个月被压制时是另一句。 */
-export function monthCountLine(period: string, aggregate: OutcomeAggregate): ImportLine {
+/** 一个月的人数行（人数是档位，如 10–19，t 把它写成文字）；整个月被压制时是另一句。 */
+export function monthCountLine(t: ImportText, period: string, aggregate: OutcomeAggregate): ImportLine {
   const count = aggregate.record_count;
   if (aggregate.suppressed || isSuppressed(count)) {
     return importLine('import.cloud.outcomes.all_hidden', { min: OUTCOME_MIN_GROUP_SIZE, month: period });
   }
-  return importLine('import.cloud.outcomes.records', { month: period, count });
+  return importLine('import.cloud.outcomes.records', { month: period, count: renderLine(t, bandLine(count)) });
 }

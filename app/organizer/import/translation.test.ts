@@ -16,11 +16,11 @@ const LANGUAGE_NEUTRAL = new Set(['import.band.zero', 'import.band.range', 'impo
 
 describe('Organizer import translation contract', () => {
   it('every key (C1 + C2 + banding + C3 blind spots + C6 cloud) is in the dictionaries with its current English', () => {
-    expect(ALL_KEYS).toHaveLength(558 + 151);
-    expect(ALL_KEYS.filter(key => key.startsWith('import.cloud.'))).toHaveLength(151);
+    expect(ALL_KEYS).toHaveLength(558 + 154);
+    expect(ALL_KEYS.filter(key => key.startsWith('import.cloud.'))).toHaveLength(154);
     expect(PENDING).toEqual([]);
     expect(TRANSLATED).toEqual(ALL_KEYS);
-    expect(TRANSLATED).toHaveLength(709);
+    expect(TRANSLATED).toHaveLength(712);
   });
 
   for (const locale of LOCALES) {

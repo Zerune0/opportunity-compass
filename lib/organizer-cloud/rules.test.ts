@@ -487,8 +487,18 @@ describe('isOutcomeMonthAggregate accepts what aggregateOutcomeSummaries returns
     ['a count as a string', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = '3'; return v; }],
     ['suppressed: false', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { suppressed: false }; return v; }],
     ['suppressed with a count', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { suppressed: true, n: 3 }; return v; }],
-    ['a cell above record_count × 5', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = 30 * 5 + 1; return v; }],
-    ['record_count below 10 while not suppressed', () => ({ ...unsuppressed(), record_count: 9 })],
+    ['a cell above the record count band × 5', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { kind: 'range', low: 200, high: 209 }; return v; }],
+    ['record_count below 10 while not suppressed', () => ({ ...unsuppressed(), record_count: { kind: 'fewer_than', limit: 10 } })],
+    ['an exact record_count', () => ({ ...unsuppressed(), record_count: 30 })],
+    ['an exact rejected count', () => ({ ...unsuppressed(), rejected: 0 })],
+    ['rejected suppressed while not suppressed', () => ({ ...unsuppressed(), rejected: SUPPRESSED })],
+    ['an exact shown cell', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = 37; return v; }],
+    ['an exact 0 instead of the zero band', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = 0; return v; }],
+    ['a band that does not start at a multiple of 10', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { kind: 'range', low: 15, high: 24 }; return v; }],
+    ['a band wider than 10', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { kind: 'range', low: 10, high: 29 }; return v; }],
+    ['a band with an extra key', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { kind: 'range', low: 10, high: 19, n: 12 }; return v; }],
+    ['a shown cell "fewer than 10"', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { kind: 'fewer_than', limit: 10 }; return v; }],
+    ['a zero band with an extra key', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = { kind: 'zero', n: 0 }; return v; }],
     ['record_count suppressed while not suppressed', () => ({ ...unsuppressed(), record_count: SUPPRESSED })],
     ['min_group_size 5', () => ({ ...unsuppressed(), min_group_size: 5 })],
     ['min_group_size 12 (a real result with a larger group size: the database always uses 10)', () =>
@@ -497,8 +507,8 @@ describe('isOutcomeMonthAggregate accepts what aggregateOutcomeSummaries returns
     ['a shown stage cell of 3', () => { const v = unsuppressed(); (v.stages.applied as Record<string, unknown>).self_reported = 3; return v; }],
     ['a shown category cell of 9', () => { const v = unsuppressed(); (v.categories.simulated as Record<string, unknown>)[OPPORTUNITY_CATEGORIES[0]] = 9; return v; }],
     ['a shown cell of 1', () => { const v = unsuppressed(); (v.categories.self_reported as Record<string, unknown>)[OPPORTUNITY_CATEGORIES[9]] = 1; return v; }],
-    ['suppressed but a number shows', () => { const v = suppressed(); (v.stages.applied as Record<string, unknown>).simulated = 0; return v; }],
-    ['suppressed but record_count shows', () => ({ ...suppressed(), record_count: 9 })],
+    ['suppressed but a number shows', () => { const v = suppressed(); (v.stages.applied as Record<string, unknown>).simulated = { kind: 'zero' }; return v; }],
+    ['suppressed but record_count shows', () => ({ ...suppressed(), record_count: { kind: 'fewer_than', limit: 10 } })],
     ['suppressed with a period range', () => ({ ...suppressed(), period_from: P, period_to: P })],
     ['suppressed not a boolean', () => ({ ...unsuppressed(), suppressed: 'false' })],
     ['only one end of the period range', () => ({ ...unsuppressed(), period_from: P, period_to: null })],
@@ -541,21 +551,21 @@ describe('isOutcomeMonthAggregate accepts what aggregateOutcomeSummaries returns
 
   it('property: every result of aggregateOutcomeSummaries on random inputs passes', () => {
     const results = randomResults();
-    // 随机输入真的覆盖到了三种格子：0、压制、给出的数。
-    const all = results.flatMap(({ a }) => cellsOf(a));
-    expect(all.some((c) => c === 0)).toBe(true);
-    expect(all.some((c) => typeof c === 'object')).toBe(true);
-    expect(all.some((c) => typeof c === 'number' && c >= 10)).toBe(true);
+    // 随机输入真的覆盖到了三种格子：0 档、压制、给出的档位。
+    const all = results.flatMap(({ a }) => cellsOf(a)) as Record<string, unknown>[];
+    expect(all.some((c) => c.kind === 'zero')).toBe(true);
+    expect(all.some((c) => c.suppressed === true)).toBe(true);
+    expect(all.some((c) => c.kind === 'range')).toBe(true);
     for (const { label, a } of results) expect(isOutcomeMonthAggregate(a, P), label).toBe(true);
   });
 
-  it('property: changing any cell of a real result to 1..9 fails', () => {
+  it('property: changing any cell of a real result to an exact number or to "fewer than 10" fails', () => {
     for (const { label, a } of randomResults()) {
       cellSetters(a).forEach((set, i) => {
         const before = cellsOf(a)[i];
-        for (let n = 1; n <= 9; n++) {
+        for (const n of [0, 1, 9, 10, 25, { kind: 'fewer_than', limit: 10 }]) {
           set(n);
-          expect(isOutcomeMonthAggregate(a, P), `${label}, cell ${i} = ${n}`).toBe(false);
+          expect(isOutcomeMonthAggregate(a, P), `${label}, cell ${i} = ${JSON.stringify(n)}`).toBe(false);
         }
         set(before);
       });
@@ -563,19 +573,23 @@ describe('isOutcomeMonthAggregate accepts what aggregateOutcomeSummaries returns
     }
   });
 
-  it('property: a shown cell may be anything from 10 to record_count × 5, and nothing above', () => {
+  it('property: a shown cell may be any band from 10–19 up to the one containing (record band top) × 5, and nothing above', () => {
+    let checked = 0;
     for (const { label, a } of randomResults()) {
-      const records = (a as unknown as { record_count: unknown }).record_count;
-      if (typeof records !== 'number') continue;
+      const records = (a as unknown as { record_count: { kind?: string; high?: number } }).record_count;
+      if (records.kind !== 'range') continue;
+      const top = Math.floor((records.high! * 5) / 10) * 10;
       cellSetters(a).forEach((set, i) => {
         const before = cellsOf(a)[i];
-        for (const [n, ok] of [[10, true], [records * 5, true], [records * 5 + 1, false]] as const) {
-          set(n);
-          expect(isOutcomeMonthAggregate(a, P), `${label}, cell ${i} = ${n}`).toBe(ok);
+        for (const [low, ok] of [[10, true], [top, true], [top + 10, false]] as const) {
+          set({ kind: 'range', low, high: low + 9 });
+          expect(isOutcomeMonthAggregate(a, P), `${label}, cell ${i} = ${low}`).toBe(ok);
         }
         set(before);
+        checked += 1;
       });
     }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('a single-month aggregate with its own period range, and simulated and self-reported kept apart', () => {
@@ -583,6 +597,10 @@ describe('isOutcomeMonthAggregate accepts what aggregateOutcomeSummaries returns
     const a = json(aggregateOutcomeSummaries(rows));
     expect(isOutcomeMonthAggregate(a, P)).toBe(true);
     expect(a.period_from).toBe(P);
-    expect(a.stages[OUTCOME_STAGES[0]]).toEqual({ self_reported: 24, simulated: 48, verified: null });
+    expect(a.stages[OUTCOME_STAGES[0]]).toEqual({
+      self_reported: { kind: 'range', low: 20, high: 29 },
+      simulated: { kind: 'range', low: 40, high: 49 },
+      verified: null,
+    });
   });
 });

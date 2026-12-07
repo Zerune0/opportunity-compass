@@ -31,6 +31,7 @@ import { formatImportMessage } from '../import/text';
 import { resolveSettings } from '../imported/settings';
 import { EVAL_DATE, fullSettings, recordOf } from '../imported/test-lines';
 import {
+  autoTitleLine,
   CLOUD_KEYS,
   codeResetLine,
   confirmLines,
@@ -318,10 +319,10 @@ describe('teams and summaries without account ids', () => {
 
   it('the summary list says whose it is by team name only (isolated)', () => {
     const list: OrganizerSummaryListItem[] = [
-      { id: 'a', team_id: null, title: 'Draft', created_at: '2026-12-02T10:00:00Z', mine: true },
-      { id: 'b', team_id: TEAM, title: 'Fall', created_at: '2026-12-01T10:00:00Z', mine: true },
-      { id: 'c', team_id: TEAM, title: 'Theirs', created_at: '2026-11-30T10:00:00Z', mine: false },
-      { id: 'd', team_id: TEAM2, title: 'Gone', created_at: '2026-11-29 08:00:00+00', mine: false },
+      { id: 'a', team_id: null, title: 'Draft', label: { evaluation_date: '2026-12-02', students: 25 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+      { id: 'b', team_id: TEAM, title: 'Fall', label: { evaluation_date: '2026-12-01', students: 40 }, created_at: '2026-12-01T10:00:00Z', mine: true },
+      { id: 'c', team_id: TEAM, title: null, label: { evaluation_date: '2026-11-30', students: 31 }, created_at: '2026-11-30T10:00:00Z', mine: false },
+      { id: 'd', team_id: TEAM2, title: null, label: { evaluation_date: null, students: null }, created_at: '2026-11-29 08:00:00+00', mine: false },
     ];
     const items = summaryItems(list, [{ id: TEAM, name: 'Spring mentors' }]);
     expect(items.map((i) => [i.savedOn, say(i.whose), i.mine, i.teamId])).toEqual([
@@ -330,6 +331,21 @@ describe('teams and summaries without account ids', () => {
       ['2026-11-30', 'Saved by another member of ⁨Spring mentors⁩', false, TEAM],
       ['2026-11-29', 'Shared with one of your teams', false, TEAM2],
     ]);
+  });
+
+  it('only your own summaries have a title; others show a label made of the evaluation date and the list size', () => {
+    const list: OrganizerSummaryListItem[] = [
+      { id: 'a', team_id: TEAM, title: 'Draft', label: { evaluation_date: '2026-12-02', students: 25 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+      // Even if a title somehow came with someone else's row, it is not shown.
+      { id: 'b', team_id: TEAM, title: 'Ana Lee list', label: { evaluation_date: '2026-11-30', students: 31 }, created_at: '2026-11-30T10:00:00Z', mine: false },
+      { id: 'c', team_id: TEAM, title: null, label: { evaluation_date: null, students: null }, created_at: '2026-11-29T10:00:00Z', mine: false },
+    ];
+    const items = summaryItems(list, [{ id: TEAM, name: 'Spring mentors' }]);
+    expect(items.map((i) => i.title)).toEqual(['Draft', null, null]);
+    expect(say(autoTitleLine(items[1].label))).toBe('Shared summary · 2026-11-30 · 31 students');
+    expect(say(autoTitleLine(items[2].label))).toBe('Shared summary · ? · ? students');
+    expect(say(openHeadingLine({ title: null, label: items[1].label }))).toBe('Simulated results: shared summary · 2026-11-30 · 31 students');
+    expect(JSON.stringify(items)).not.toContain('Ana Lee');
   });
 
   it('dateOf takes the date part (the client only hands on timestamps that start with one); no fallback text', () => {
@@ -360,8 +376,8 @@ describe('teams and summaries without account ids', () => {
 
   it('a former organizer sees only their own stored summaries, with the saved date', () => {
     const list: OrganizerSummaryListItem[] = [
-      { id: 'a', team_id: null, title: 'Draft', created_at: '2026-12-02T10:00:00Z', mine: true },
-      { id: 'b', team_id: TEAM, title: 'Theirs', created_at: '2026-12-01T10:00:00Z', mine: false },
+      { id: 'a', team_id: null, title: 'Draft', label: { evaluation_date: '2026-12-02', students: 25 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+      { id: 'b', team_id: TEAM, title: null, label: { evaluation_date: '2026-12-01', students: 30 }, created_at: '2026-12-01T10:00:00Z', mine: false },
     ];
     expect(leftoverItems(list).map((i) => [i.id, i.title, i.savedOn])).toEqual([['a', 'Draft', '2026-12-02']]);
   });
@@ -466,7 +482,7 @@ describe('bidirectional text: user-typed titles and team names are isolated wher
     const team: OrganizerTeam = { id: TEAM, name: HEBREW, created_at: '2026-11-02T10:00:00Z', my_role: 'owner', members: [] };
     const lines: ImportLine[] = [
       deleteConfirmLine(HEBREW),
-      openHeadingLine(HEBREW),
+      openHeadingLine({ title: HEBREW, label: { date: '2026-12-01', students: 25 } }),
       savedDoneLine(HEBREW),
       sharedLine(HEBREW, HEBREW),
       unsharedLine(HEBREW),
@@ -479,7 +495,7 @@ describe('bidirectional text: user-typed titles and team names are isolated wher
       confirmLines({ kind: 'remove_member', teamId: TEAM, n: 12 }, HEBREW).question,
       confirmLines({ kind: 'leave_team', teamId: TEAM }, HEBREW).question,
       confirmLines({ kind: 'delete_team', teamId: TEAM }, HEBREW).question,
-      ...summaryItems([{ id: 'a', team_id: TEAM, title: 'x', created_at: '2026-12-01T00:00:00Z', mine: false }], [team]).map((i) => i.whose),
+      ...summaryItems([{ id: 'a', team_id: TEAM, title: null, label: { evaluation_date: '2026-12-01', students: 20 }, created_at: '2026-12-01T00:00:00Z', mine: false }], [team]).map((i) => i.whose),
     ];
     for (const line of lines) {
       const values = Object.entries(line.values).filter(([name]) => name === 'title' || name === 'team');
@@ -531,7 +547,7 @@ describe('language marking', () => {
     // Part of the keys merged: still English at the root (the merged ones are marked one by one in the view).
     const half = new Set(CLOUD_KEYS.slice(0, 40));
     expect(pageLang('zh', (k) => half.has(k))).toBe('en');
-    expect(CLOUD_KEYS).toHaveLength(151);
+    expect(CLOUD_KEYS).toHaveLength(154);
   });
 });
 
@@ -597,11 +613,13 @@ describe('what students reported', () => {
 
   it('a hidden cell says "fewer than 10" and never gives a number', () => {
     expect(outcomeCellText(formatImportMessage, SUPPRESSED)).toBe('hidden: fewer than 10 students');
-    expect(outcomeCellText(formatImportMessage, 0)).toBe('0');
-    expect(outcomeCellText(formatImportMessage, 37)).toBe('37');
+    expect(outcomeCellText(formatImportMessage, { kind: 'zero' })).toBe('0');
+    expect(outcomeCellText(formatImportMessage, { kind: 'range', low: 30, high: 39 })).toBe('30–39');
     const empty = aggregateOutcomeSummaries([]);
     expect(monthAllHidden(empty)).toBe(true);
-    expect(say(monthCountLine('2026-11', empty))).toBe('Fewer than 10 students shared results for 2026-11, so no numbers are shown.');
+    expect(say(monthCountLine(formatImportMessage, '2026-11', empty))).toBe('Fewer than 10 students shared results for 2026-11, so no numbers are shown.');
+    const shown = { ...empty, suppressed: false, record_count: { kind: 'range' as const, low: 20, high: 29 } };
+    expect(say(monthCountLine(formatImportMessage, '2026-11', shown))).toBe('Students who shared results for 2026-11: 20–29');
   });
 
   it('every stage has a label', () => {
@@ -645,7 +663,7 @@ describe('the catalog keys of this page', () => {
   it('every import.cloud.* key is produced by the presentation functions or named in the page sources', () => {
     const sources = CLOUD_FILES.map(source).join('\n');
     const produced = new Set<string>(corpus().map((l) => l.key));
-    expect(CLOUD_KEYS.length).toBe(151);
+    expect(CLOUD_KEYS.length).toBe(154);
     expect(CLOUD_KEYS).toEqual((Object.keys(IMPORT_MESSAGES) as ImportMessageKey[]).filter((k) => k.startsWith('import.cloud.')));
     const unused = CLOUD_KEYS.filter((k) => !produced.has(k) && !sources.includes(`"${k}"`) && !sources.includes(`'${k}'`));
     expect(unused).toEqual([]);

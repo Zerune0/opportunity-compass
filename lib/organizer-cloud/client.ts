@@ -9,6 +9,8 @@
  * - 本机能判断的问题不发请求：汇总不合法（saveSummary 先用 summaryProblem 检查，只上传合法的汇总对象本身，不加字段）、
  *   标题或团队名不合法、月份写法不对、邀请码不是 uuid。
  * - 汇总的清单只取元数据（fetchSummaries，不含汇总本身，也不把别人的账号 id 交给页面）；打开时才读一份（fetchSummary）。
+ *   标题只有主人读得到（数据库对 title 列没有给客户端读权限，主人用 organizer_my_summary_titles 取）：别人的汇总
+ *   title 为 null，页面用评估日期和名单学生数（label）生成一个标签。
  * - 读回来的东西先检查：汇总不合法时 summary 为 null（页面不显示数字，但主人仍可删除）；
  *   结果统计不是 aggregateOutcomeSummaries 的形状时返回 bad_response；时间戳不以 YYYY-MM-DD 开头的行算形状不对。
  * - 不再是主办方的账号（数据库只给自己的、没有分享的汇总）也可以读汇总清单、删除自己的汇总（fetchSummaries、deleteSummary）。
@@ -26,7 +28,7 @@ import {
   type OrganizerErrorCode,
   type TeamRole,
 } from './rules';
-import { isOrganizerCloudSummary, summaryProblem, type OrganizerCloudSummary } from './summary';
+import { isCalendarDate, isOrganizerCloudSummary, summaryProblem, type OrganizerCloudSummary } from './summary';
 
 export type OrganizerClientCode = OrganizerErrorCode | 'error' | 'bad_response';
 export type OrganizerFailure = { ok: false; code: OrganizerClientCode };
@@ -56,7 +58,13 @@ export interface OrganizerSummaryListItem {
   id: string;
   /** 分享给的团队；没有分享时为 null。 */
   team_id: string | null;
-  title: string;
+  /** 主人自己打的标题：只有自己的汇总有（数据库不把别人的标题给出来），别人的为 null。 */
+  title: string | null;
+  /**
+   * 页面生成标签用的固定字段（汇总里的评估日期、名单学生数）。存下来的汇总都通过了数据库的检查，所以平常都有；
+   * 万一读不出（只可能是服务端密钥直接写入的不合法汇总）为 null。
+   */
+  label: { evaluation_date: string | null; students: number | null };
   created_at: string;
   /** 调用者自己的汇总（只有自己的能分享、删除）。 */
   mine: boolean;
@@ -206,26 +214,56 @@ export async function saveSummary(sb: SupabaseClient, input: SaveSummaryInput): 
 }
 
 /**
- * 调用者看得到的汇总的清单（自己的，和分享给自己所在团队的），新的在前。只取元数据，不取汇总本身。
+ * 调用者看得到的汇总的清单（自己的，和分享给自己所在团队的），新的在前。只取元数据，不取汇总本身
+ * （标签用的评估日期和学生数用 JSON 路径只取这两个值）。自己的标题另外用 organizer_my_summary_titles 取。
  * accountId = 调用者自己（用来标出 mine；别人的账号 id 不交给页面）。任何一行形状不对 → bad_response。
  */
 export async function fetchSummaries(sb: SupabaseClient, accountId: string): Promise<OrganizerResult<{ summaries: OrganizerSummaryListItem[] }>> {
   let data: unknown;
   try {
-    const r = await sb.from('organizer_summaries').select('id, owner_id, team_id, title, created_at').order('created_at', { ascending: false });
+    const r = await sb
+      .from('organizer_summaries')
+      .select('id, owner_id, team_id, created_at, evaluation_date:summary->>evaluation_date, students:summary->list->students')
+      .order('created_at', { ascending: false });
     if (r.error) return fail(codeOf(r.error));
     data = r.data ?? [];
   } catch {
     return fail('error');
   }
   if (!Array.isArray(data)) return fail('bad_response');
-  const out: OrganizerSummaryListItem[] = [];
+  const rows: Record<string, unknown>[] = [];
   for (const r of data) {
-    if (!isRecord(r) || !isUuid(r.id) || !isUuid(r.owner_id) || !(r.team_id === null || isUuid(r.team_id)) || !isText(r.title) || !isTimestamp(r.created_at)) {
+    if (!isRecord(r) || !isUuid(r.id) || !isUuid(r.owner_id) || !(r.team_id === null || isUuid(r.team_id)) || !isTimestamp(r.created_at)) {
       return fail('bad_response');
     }
-    out.push({ id: r.id, team_id: r.team_id as string | null, title: r.title, created_at: r.created_at, mine: r.owner_id === accountId });
+    rows.push(r);
   }
+  const titles = new Map<string, string>();
+  if (rows.some((r) => r.owner_id === accountId)) {
+    const t = await call(sb, 'organizer_my_summary_titles');
+    if (!t.ok) return t;
+    const list = t.data ?? [];
+    if (!Array.isArray(list)) return fail('bad_response');
+    for (const row of list) {
+      if (!isRecord(row) || !isUuid(row.id) || !isText(row.title)) return fail('bad_response');
+      titles.set(row.id, row.title);
+    }
+  }
+  const out: OrganizerSummaryListItem[] = rows.map((r) => {
+    const mine = r.owner_id === accountId;
+    const students = r.students;
+    return {
+      id: r.id as string,
+      team_id: r.team_id as string | null,
+      title: mine ? (titles.get(r.id as string) ?? null) : null,
+      label: {
+        evaluation_date: isCalendarDate(r.evaluation_date) ? r.evaluation_date : null,
+        students: typeof students === 'number' && Number.isSafeInteger(students) && students >= 0 ? students : null,
+      },
+      created_at: r.created_at as string,
+      mine,
+    };
+  });
   return { ok: true, summaries: out };
 }
 

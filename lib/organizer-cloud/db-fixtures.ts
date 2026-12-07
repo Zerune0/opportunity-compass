@@ -175,13 +175,45 @@ export interface OutcomeRow {
   summary: unknown;
 }
 
+/** 测试账号「早就建立、早就同意分享」的日期（早于测试用的所有月份）。 */
+export const LONG_AGO = '2000-01-01';
+
+/**
+ * 让这些账号在 organizer_0002 里计入（organizer_outcome_counted）：账号的建立时间改成 LONG_AGO，再加一份 LONG_AGO
+ * 给出的 share_outcomes 同意（已有这样一份时不加）。以表所有者的身份、在触发器不运行时写入（同意日期平常由数据库填今天）。
+ */
+export async function makeCounted(db: TestDb, accounts: readonly string[]): Promise<void> {
+  if (accounts.length === 0) return;
+  await db.exec('set session_replication_role = replica');
+  try {
+    await db.admin(`update public.accounts set created_at = $2::timestamptz where id = any ($1::uuid[]) and created_at > $2::timestamptz`, [
+      [...new Set(accounts)],
+      `${LONG_AGO}T00:00:00Z`,
+    ]);
+    await db.admin(
+      `insert into public.consents (account_id, document, version, accepted_on)
+       select a.id, 'share_outcomes', 'test', $2::date from unnest($1::uuid[]) as a(id)
+       where not exists (
+         select 1 from public.consents c
+         where c.account_id = a.id and c.document = 'share_outcomes' and c.withdrawn_on is null and c.accepted_on <= $2::date
+       )`,
+      [[...new Set(accounts)], LONG_AGO],
+    );
+  } finally {
+    await db.exec('set session_replication_role = origin');
+  }
+}
+
 /**
  * 以表所有者的身份写入结果提交，写入时触发器不运行（session_replication_role = replica），写完立刻恢复 origin。
  * 用来把行放进已经结束的月份，或放进 0003 不收的不合法汇总（只可能来自服务端密钥的直接写入）。
  * 表的约束（主键、period 的写法）仍然有效。
+ * 默认先 makeCounted（账号和同意都早于月初，计入统计）；options.counted = false 时不改账号（今天建立、没有同意：
+ * 不计入已经结束的月份）。
  */
-export async function insertOutcomeRows(db: TestDb, rows: readonly OutcomeRow[]): Promise<void> {
+export async function insertOutcomeRows(db: TestDb, rows: readonly OutcomeRow[], options: { counted?: boolean } = {}): Promise<void> {
   if (rows.length === 0) return;
+  if (options.counted !== false) await makeCounted(db, rows.map((r) => r.account));
   const payload = JSON.stringify(rows.map((r) => ({ account_id: r.account, period: r.period, summary: r.summary })));
   await db.exec('set session_replication_role = replica');
   try {
@@ -265,7 +297,7 @@ export async function organizerSchema(db: TestDb): Promise<Record<string, Row[]>
   };
 }
 
-/** organizer_* 四张表和 outcome_submissions 的全部行（按主键排好）。 */
+/** organizer_* 五张表和 outcome_submissions 的全部行（按主键排好）。 */
 export async function organizerData(db: TestDb): Promise<Record<string, Row[]>> {
   const q = (sql: string) => db.admin(sql);
   return {
@@ -273,6 +305,7 @@ export async function organizerData(db: TestDb): Promise<Record<string, Row[]>> 
     members: await q('select * from public.organizer_team_members order by team_id, account_id'),
     codes: await q('select * from public.organizer_team_codes order by team_id'),
     summaries: await q('select * from public.organizer_summaries order by id'),
+    snapshots: await q('select * from public.organizer_outcome_month_snapshots order by period'),
     outcomes: await q('select * from public.outcome_submissions order by account_id, period'),
   };
 }

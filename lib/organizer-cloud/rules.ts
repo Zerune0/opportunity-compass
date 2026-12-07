@@ -10,7 +10,8 @@
  *   去掉的只是空格，与 Postgres 的 btrim 相同）；不能有控制字符和看不见的字符，组合附加符号不能连着超过 3 个，
  *   至少 2 个字母或数字（与 SQL 的 organizer_text_problem 相同，码点范围 TEXT_FORBIDDEN_RANGES、TEXT_COMBINING_RANGES、
  *   TEXT_LETTER_RANGES 两边一字不差）。挡不住的见 TEXT_LETTER_RANGES 的说明（别的文字里长得一样的字母等）。
- *   标题和团队名是主办方自己打的自由文字，队友读得到；这些规则挡不住有人在那里打学生的名字，页面要提醒。
+ *   标题和团队名是主办方自己打的自由文字（团队名队友读得到；标题只有主人读得到，数据库不给别人这一列）；这些规则挡不住
+ *   有人在那里打学生的名字，页面要提醒。
  * - 离开团队、删除自己的汇总只要求登录、有账号（accountRefusal），不要求主办方角色；其余都要求主办方（callerRefusal）。
  * - 结果统计只按已经结束的自然月给（closedOutcomePeriod）：月份必须早于「UTC 现在减 14 小时」所在的月份，
  *   也就是这个月在所有时区都结束了、学生不能再提交。没有自定义时间段、没有筛选（合同：防止两次查询相减）。
@@ -18,14 +19,15 @@
  *   removeMemberRefusal、ownerActionRefusal、deleteSummaryRefusal）按 SQL 的检查顺序给出第一个拒绝代码；事实不确定时按拒绝处理
  *   （布尔事实只有显式的 true / false 才算数）。
  * - isOutcomeMonthAggregate：检查 organizer_outcome_month 返回的 JSON 是不是 aggregateOutcomeSummaries 真的能给出的结果
- *   （形状对、而且没有不可能的数字，例如给出的格子是 1–9），不是就不交给页面。
+ *   （形状对、每个数字都是档位或压制、没有不可能的档位，例如给出的格子是「fewer than 10」），不是就不交给页面。
  *
  * 纯函数：不读时钟（现在的时间由调用方传入）、不修改输入；返回代码，不返回句子（页面自己写文字）。
  */
+import { BAND_WIDTH } from '../joint/bands';
 import {
   OUTCOME_CELL_CAP,
   OUTCOME_MIN_GROUP_SIZE,
-  type MaybeSuppressed,
+  type BandedCount,
   type OutcomeAggregate,
 } from '../outcomes';
 import { OUTCOME_STAGES } from '../types';
@@ -542,25 +544,38 @@ const keysOf = (v: Record<string, unknown>) => Object.keys(v).sort().join(',');
 const sameKeys = (v: Record<string, unknown>, keys: readonly string[]) => keysOf(v) === [...keys].sort().join(',');
 
 const isSuppressedValue = (v: unknown) => isRecord(v) && keysOf(v) === 'suppressed' && v.suppressed === true;
-const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
-const isMaybe = (v: unknown): v is MaybeSuppressed => isCount(v) || isSuppressedValue(v);
+const isZeroBand = (v: unknown) => isRecord(v) && keysOf(v) === 'kind' && v.kind === 'zero';
+const isFewerBand = (v: unknown) => isRecord(v) && keysOf(v) === 'kind,limit' && v.kind === 'fewer_than' && v.limit === BAND_WIDTH;
+/** 宽度 10 的一档：low 是 10 的正整数倍，high = low + 9。 */
+const isRangeBand = (v: unknown): v is { kind: 'range'; low: number; high: number } =>
+  isRecord(v) &&
+  keysOf(v) === 'high,kind,low' &&
+  v.kind === 'range' &&
+  typeof v.low === 'number' &&
+  Number.isSafeInteger(v.low) &&
+  v.low >= BAND_WIDTH &&
+  v.low % BAND_WIDTH === 0 &&
+  v.high === v.low + BAND_WIDTH - 1;
+const isBanded = (v: unknown): v is BandedCount => isSuppressedValue(v) || isZeroBand(v) || isFewerBand(v) || isRangeBand(v);
 
 /**
  * organizer_outcome_month 的返回值是不是 aggregateOutcomeSummaries 真的能给出的结果（OutcomeAggregate）。
- * 不可能出现的数字一律不交给页面（fetchOutcomeMonth 返回 bad_response）：
+ * 不可能出现的值一律不交给页面（fetchOutcomeMonth 返回 bad_response）：
  * - 每一层的键正好是这些（阶段 = OUTCOME_STAGES，类别 = OPPORTUNITY_CATEGORIES，来源 self_reported / simulated 分开）；
- * - 每个数字是非负整数或正好是 { suppressed: true }；verified 一律为 null；min_group_size 正好是 OUTCOME_MIN_GROUP_SIZE（10，
- *   数据库和页面都用这个值）；
- * - suppressed 为 true 时所有数字（含记录数、rejected）都被压制、没有月份范围；为 false 时记录数不少于 min_group_size；
- * - 没有被压制的格子：0（没有人报）或者在 [min_group_size, 记录数 × OUTCOME_CELL_CAP] 之内——给出的格子至少有
- *   min_group_size 名贡献者、每人计 1 到 OUTCOME_CELL_CAP（5），所以 1–9 不可能出现；这个区间里的每个值都可能出现；
+ * - 每个数字正好是 { suppressed: true } 或一个档位（{ kind: 'zero' }、{ kind: 'fewer_than', limit: 10 }、
+ *   { kind: 'range', low: 10 的倍数, high: low + 9 }），没有确切值；verified 一律为 null；
+ *   min_group_size 正好是 OUTCOME_MIN_GROUP_SIZE（10，数据库和页面都用这个值）；
+ * - suppressed 为 true 时所有数字（含记录数、rejected）都被压制、没有月份范围；为 false 时记录数是一档（不少于 10），
+ *   rejected 是档位；
+ * - 没有被压制的格子：0 档（没有人报）或者 low 在 [min_group_size, 记录数档的上界 × OUTCOME_CELL_CAP] 之内的一档——给出的
+ *   格子至少有 min_group_size 名贡献者、每人计 1 到 OUTCOME_CELL_CAP（5），所以「fewer than 10」不可能出现；
  * - 月份范围两端同时为 null 或同时是 `YYYY-MM`；给了 period 时两端只能是这个月份。
  */
 export function isOutcomeMonthAggregate(v: unknown, period?: string): v is OutcomeAggregate {
   if (!isRecord(v) || keysOf(v) !== AGGREGATE_KEYS) return false;
   if (typeof v.suppressed !== 'boolean') return false;
   if (v.min_group_size !== OUTCOME_MIN_GROUP_SIZE) return false;
-  if (!isMaybe(v.record_count) || !isMaybe(v.rejected)) return false;
+  if (!isBanded(v.record_count) || !isBanded(v.rejected)) return false;
 
   const cells: unknown[] = [];
   const stages = v.stages;
@@ -577,7 +592,7 @@ export function isOutcomeMonthAggregate(v: unknown, period?: string): v is Outco
     if (!isRecord(c) || !sameKeys(c, OPPORTUNITY_CATEGORIES)) return false;
     for (const cat of OPPORTUNITY_CATEGORIES) cells.push(c[cat]);
   }
-  if (!cells.every(isMaybe)) return false;
+  if (!cells.every(isBanded)) return false;
 
   const from = v.period_from;
   const to = v.period_to;
@@ -588,7 +603,8 @@ export function isOutcomeMonthAggregate(v: unknown, period?: string): v is Outco
   if (v.suppressed) {
     return from === null && isSuppressedValue(v.record_count) && isSuppressedValue(v.rejected) && cells.every(isSuppressedValue);
   }
-  if (!isCount(v.record_count) || v.record_count < OUTCOME_MIN_GROUP_SIZE || !isCount(v.rejected)) return false;
-  const max = v.record_count * OUTCOME_CELL_CAP;
-  return cells.every((c) => !isCount(c) || c === 0 || (c >= OUTCOME_MIN_GROUP_SIZE && c <= max));
+  const count = v.record_count;
+  if (!isRangeBand(count) || count.low < OUTCOME_MIN_GROUP_SIZE || isSuppressedValue(v.rejected)) return false;
+  const max = count.high * OUTCOME_CELL_CAP;
+  return cells.every((c) => isSuppressedValue(c) || isZeroBand(c) || (isRangeBand(c) && c.low >= OUTCOME_MIN_GROUP_SIZE && c.low <= max));
 }

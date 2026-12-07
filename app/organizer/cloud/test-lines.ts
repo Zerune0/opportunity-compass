@@ -11,6 +11,8 @@ import { aggregateOutcomeSummaries, SUPPRESSED } from '@/lib/outcomes';
 import type { ImportLine } from '../import/present';
 import type { ImportText } from '../import/text';
 import {
+  autoTitleLine,
+  bandNoteLine,
   capNoteLine,
   codeLine,
   codeResetLine,
@@ -96,10 +98,11 @@ const TEAMS: OrganizerTeam[] = [
   },
 ];
 const LIST: OrganizerSummaryListItem[] = [
-  { id: 'a', team_id: null, title: 'Draft', created_at: '2026-12-02T10:00:00Z', mine: true },
-  { id: 'b', team_id: TEAM, title: 'Fall list', created_at: '2026-12-01T10:00:00Z', mine: true },
-  { id: 'c', team_id: TEAM, title: 'Their list', created_at: '2026-11-30T10:00:00Z', mine: false },
-  { id: 'd', team_id: 'gone', title: 'Old list', created_at: '2026-11-29T10:00:00Z', mine: false },
+  { id: 'a', team_id: null, title: 'Draft', label: { evaluation_date: '2026-12-02', students: 25 }, created_at: '2026-12-02T10:00:00Z', mine: true },
+  { id: 'b', team_id: TEAM, title: 'Fall list', label: { evaluation_date: '2026-12-01', students: 40 }, created_at: '2026-12-01T10:00:00Z', mine: true },
+  // 别人的汇总：数据库不给标题（title 为 null），页面显示标签。
+  { id: 'c', team_id: TEAM, title: null, label: { evaluation_date: '2026-11-30', students: 31 }, created_at: '2026-11-30T10:00:00Z', mine: false },
+  { id: 'd', team_id: 'gone', title: null, label: { evaluation_date: null, students: null }, created_at: '2026-11-29T10:00:00Z', mine: false },
 ];
 
 /** 成员的四种写法：所有者且是自己 / 所有者 / 自己 / 都不是。 */
@@ -113,7 +116,8 @@ const MEMBERS: CloudMember[] = [
 export function cloudPageLines(t: ImportText): ImportLine[] {
   const team = teamView(TEAMS[0], ME, '3f2b8c1e-7d4a-4c55-9e0b-2a6f1d8c9b47');
   outcomeCellText(t, SUPPRESSED);
-  outcomeCellText(t, 12);
+  outcomeCellText(t, { kind: 'range', low: 10, high: 19 });
+  outcomeCellText(t, { kind: 'zero' });
   return [
     tooSmallLine(),
     titleHintLine(),
@@ -121,10 +125,11 @@ export function cloudPageLines(t: ImportText): ImportLine[] {
     ...PROBLEMS.flatMap((p) => [titleProblemLine(p), teamNameProblemLine(p)]),
     ...ACTIONS.flatMap((a) => CODES.map((c) => errorLine(a, c))),
     listChangedLine(),
-    ...summaryItems(LIST, TEAMS).flatMap((item) => [item.whose, savedOnLine(item.savedOn)]),
+    ...summaryItems(LIST, TEAMS).flatMap((item) => [item.whose, savedOnLine(item.savedOn), autoTitleLine(item.label)]),
     ...leftoverItems(LIST).map((item) => savedOnLine(item.savedOn)),
     deleteConfirmLine('Fall list'),
-    openHeadingLine('Fall list'),
+    openHeadingLine({ title: 'Fall list', label: { date: '2026-12-01', students: 40 } }),
+    openHeadingLine({ title: null, label: { date: '2026-11-30', students: 31 } }),
     memberCountLine(team.members.length),
     ...team.members.map(memberLine),
     ...MEMBERS.flatMap((m) => [memberLine(m), removeLabelLine(m)]),
@@ -144,9 +149,10 @@ export function cloudPageLines(t: ImportText): ImportLine[] {
     noMonthsLine(),
     monthLoadingLine('2026-11'),
     monthCaptionLine('2026-11'),
-    monthCountLine('2026-11', { ...aggregateOutcomeSummaries([]), suppressed: false, record_count: 24 }),
-    monthCountLine('2026-11', aggregateOutcomeSummaries([])),
+    monthCountLine(t, '2026-11', { ...aggregateOutcomeSummaries([]), suppressed: false, record_count: { kind: 'range', low: 20, high: 29 } }),
+    monthCountLine(t, '2026-11', aggregateOutcomeSummaries([])),
     hiddenLine(),
     capNoteLine(),
+    bandNoteLine(),
   ];
 }

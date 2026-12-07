@@ -20,6 +20,7 @@ import { aggregateOutcomeSummaries, isAnonymizedOutcomeSummary, type AnonymizedO
 import { OUTCOME_STAGES } from '../types';
 import { OPPORTUNITY_CATEGORIES } from '../validation';
 import { closedOutcomePeriod, isOutcomeMonthAggregate, latestClosedOutcomePeriod, organizerErrorCode, outcomePeriodRefusal } from './rules';
+import { makeCounted } from './db-fixtures';
 import { OUTCOME_CELLS, outcomeSummary, randomOutcomeSummaries } from './test-fixtures';
 
 const ORGANIZER_MIGRATIONS = ['organizer_0001_teams_and_summaries.sql', 'organizer_0002_outcome_stats.sql'];
@@ -41,10 +42,12 @@ function addMonths(period: string, k: number): string {
 /** 经过 JSON（数据库存的就是这个）。 */
 const wire = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** 以表所有者的身份、触发器不运行时写入一个月的行（summaries[i] 给 accounts[i]）。 */
+/** 以表所有者的身份、触发器不运行时写入一个月的行（summaries[i] 给 accounts[i]），账号先 makeCounted。 */
 async function insertMonth(db: TestDb, accounts: readonly string[], period: string, summaries: readonly unknown[]): Promise<void> {
   if (summaries.length === 0) return;
   if (summaries.length > accounts.length) throw new Error(`need ${summaries.length} accounts`);
+  // 账号和 share_outcomes 同意都早于这个月（organizer_0002 只计入这样的提交）。
+  await makeCounted(db, accounts.slice(0, summaries.length));
   const payload = JSON.stringify(summaries.map((summary, i) => ({ account_id: accounts[i], period, summary })));
   await db.exec('set session_replication_role = replica');
   try {
@@ -233,10 +236,13 @@ describe.each(SETUPS)('organizer outcome statistics, %s', (_, migrations) => {
       expect(results.some((r) => !r.suppressed)).toBe(true);
       expect(results.some((r) => r.period_from !== null)).toBe(true);
       expect(results.some((r) => !r.suppressed && r.period_from === null)).toBe(true);
-      expect(results.some((r) => typeof r.rejected === 'number' && r.rejected > 0)).toBe(true);
-      expect(numbers.some((n) => n === 0)).toBe(true);
-      expect(numbers.some((n) => typeof n === 'object')).toBe(true);
-      expect(numbers.some((n) => typeof n === 'number' && n > 0)).toBe(true);
+      const kind = (n: unknown) => (n as { kind?: string }).kind;
+      expect(results.some((r) => kind(r.rejected) === 'fewer_than' || kind(r.rejected) === 'range')).toBe(true);
+      expect(numbers.some((n) => kind(n) === 'zero')).toBe(true);
+      expect(numbers.some((n) => (n as { suppressed?: boolean }).suppressed === true)).toBe(true);
+      expect(numbers.some((n) => kind(n) === 'range')).toBe(true);
+      // 没有一个确切的数字。
+      expect([...numbers, ...results.flatMap((r) => [r.record_count, r.rejected])].some((n) => typeof n === 'number')).toBe(false);
       expect(results.filter((r) => !r.suppressed).length).toBeGreaterThan(10);
       expect(numbers).toHaveLength(results.length * OUTCOME_CELLS);
     });
@@ -246,24 +252,24 @@ describe.each(SETUPS)('organizer outcome statistics, %s', (_, migrations) => {
       const got = await aggregateOf(db, organizer, c.period);
       const [first, second] = OUTCOME_STAGES;
       expect(got.stages[first].self_reported).toEqual({ suppressed: true }); // 格子 0
-      expect(got.stages[first].simulated).toBe(20); // 格子 1：10 × 2
-      expect(got.stages[second].self_reported).toBe(100); // 格子 2：20 × min(9999, 5)
-      expect(got.stages[second].simulated).toBe(50); // 格子 3：10 × min(6, 5)
+      expect(got.stages[first].simulated).toEqual({ kind: 'range', low: 20, high: 29 }); // 格子 1：10 × 2（另外 10 条没贡献：不是 1–9）
+      expect(got.stages[second].self_reported).toEqual({ kind: 'range', low: 100, high: 109 }); // 格子 2：20 × min(9999, 5)
+      expect(got.stages[second].simulated).toEqual({ kind: 'range', low: 50, high: 59 }); // 格子 3：10 × min(6, 5)
     });
 
     it('simulated and self-reported stay apart', async () => {
       const sim = await aggregateOf(db, organizer, CASES.find((x) => x.label === 'only simulated counts')!.period);
       const self = await aggregateOf(db, organizer, CASES.find((x) => x.label === 'only self-reported counts')!.period);
       for (const s of OUTCOME_STAGES) {
-        expect(sim.stages[s].self_reported).toBe(0);
-        expect(sim.stages[s].simulated).not.toBe(0);
-        expect(self.stages[s].simulated).toBe(0);
-        expect(self.stages[s].self_reported).not.toBe(0);
+        expect(sim.stages[s].self_reported).toEqual({ kind: 'zero' });
+        expect(sim.stages[s].simulated).not.toEqual({ kind: 'zero' });
+        expect(self.stages[s].simulated).toEqual({ kind: 'zero' });
+        expect(self.stages[s].self_reported).not.toEqual({ kind: 'zero' });
         expect(sim.stages[s].verified).toBeNull();
       }
       for (const cat of OPPORTUNITY_CATEGORIES) {
-        expect(sim.categories.self_reported[cat]).toBe(0);
-        expect(self.categories.simulated[cat]).toBe(0);
+        expect(sim.categories.self_reported[cat]).toEqual({ kind: 'zero' });
+        expect(self.categories.simulated[cat]).toEqual({ kind: 'zero' });
       }
     });
 

@@ -178,11 +178,12 @@ const CLIENT_FUNCTIONS = [
   'organizer_save_summary',
   'organizer_share_summary',
   'organizer_delete_summary',
+  'organizer_my_summary_titles',
   'organizer_outcome_month',
   'organizer_outcome_months',
 ];
-/** 不要求主办方角色的客户端函数（只检查登录和账号）：任何人都能把自己的东西拿出来。 */
-const ACCOUNT_ONLY = ['organizer_leave_team', 'organizer_delete_summary'];
+/** 不要求主办方角色的客户端函数（只检查登录和账号）：任何人都能把自己的东西拿出来（自己的标题也能读）。 */
+const ACCOUNT_ONLY = ['organizer_leave_team', 'organizer_delete_summary', 'organizer_my_summary_titles'];
 /** 策略里用、所以登录用户可以执行的辅助函数（只能查到调用者自己），以及上限。 */
 const POLICY_HELPERS = ['organizer_is_organizer', 'organizer_is_member', 'organizer_limit'];
 /** 只在函数内部用的函数：客户端不能执行。 */
@@ -194,11 +195,17 @@ const INTERNAL = [
   'organizer_summary_guard',
   'organizer_outcome_keys',
   'organizer_outcome_summary_ok',
+  'organizer_outcome_band',
+  'organizer_outcome_cell',
+  'organizer_outcome_counted',
+  'organizer_outcome_aggregate',
+  'organizer_outcome_frozen',
 ];
 /** 触发器函数。 */
-const TRIGGERS = ['organizer_team_members_owner_gone', 'organizer_summaries_guard', 'organizer_accounts_lost_organizer'];
+const TRIGGERS = ['organizer_team_members_owner_gone', 'organizer_summaries_guard', 'organizer_accounts_lost_organizer', 'organizer_outcome_snapshots_guard'];
 
-const TABLES = ['organizer_teams', 'organizer_team_members', 'organizer_team_codes', 'organizer_summaries'];
+const TABLES_1 = ['organizer_teams', 'organizer_team_members', 'organizer_team_codes', 'organizer_summaries'];
+const TABLES = [...TABLES_1, 'organizer_outcome_month_snapshots'];
 
 /** 一份合法的云端汇总（全部是 0 档，学生 10 名）。 */
 const VALID_SUMMARY: OrganizerCloudSummary = {
@@ -219,9 +226,10 @@ describe('organizer migrations: the text parses as expected', () => {
     expect(byteOrder(names)).toEqual(byteOrder([...CLIENT_FUNCTIONS, ...POLICY_HELPERS, ...INTERNAL, ...TRIGGERS]));
   });
 
-  it('finds the four tables, all in the first file; the second file creates no table', () => {
-    expect(byteOrder([...SQL_1.matchAll(/create table if not exists public\.(\w+)/g)].map((m) => m[1]))).toEqual(byteOrder(TABLES));
-    expect(SQL_2).not.toMatch(/create\s+table/);
+  it('finds the four tables of the first file, and the one snapshot table of the second', () => {
+    expect(byteOrder([...SQL_1.matchAll(/create table if not exists public\.(\w+)/g)].map((m) => m[1]))).toEqual(byteOrder(TABLES_1));
+    expect([...SQL_2.matchAll(/create\s+table if not exists public\.(\w+)/g)].map((m) => m[1])).toEqual(['organizer_outcome_month_snapshots']);
+    expect((SQL.match(/create\s+table/g) ?? []).length).toBe(TABLES.length);
   });
 });
 
@@ -461,6 +469,11 @@ describe('outcome statistics use the same lists and numbers as lib/outcomes', ()
   const month = fn('organizer_outcome_month');
   const months = fn('organizer_outcome_months');
   const ok = fn('organizer_outcome_summary_ok');
+  const aggregate = fn('organizer_outcome_aggregate');
+  const cell = fn('organizer_outcome_cell');
+  const band = fn('organizer_outcome_band');
+  const counted = fn('organizer_outcome_counted');
+  const frozen = fn('organizer_outcome_frozen');
 
   it('stage keys equal OUTCOME_STAGES and category keys equal OPPORTUNITY_CATEGORIES, in byte order, as in 0003', () => {
     expect(constantArray(keys.body, 'stage_keys')).toEqual(byteOrder(OUTCOME_STAGES));
@@ -471,7 +484,7 @@ describe('outcome statistics use the same lists and numbers as lib/outcomes', ()
 
   it('the two sources, written once in each function that needs them', () => {
     expect(constantArray(ok.body, 'source_keys')).toEqual(['self_reported', 'simulated']);
-    expect(constantArray(month.body, 'source_keys')).toEqual(['self_reported', 'simulated']);
+    expect(constantArray(aggregate.body, 'source_keys')).toEqual(['self_reported', 'simulated']);
   });
 
   it('the summary check has the top-level keys and schema version of AnonymizedOutcomeSummary', () => {
@@ -481,18 +494,58 @@ describe('outcome statistics use the same lists and numbers as lib/outcomes', ()
   });
 
   it('minimum group size, cell cap and the suppressed value', () => {
-    expect(numbersOf(month.body, 'min_group constant integer := #;')).toEqual([[OUTCOME_MIN_GROUP_SIZE]]);
-    expect(numbersOf(month.body, 'cell_cap constant integer := #;')).toEqual([[OUTCOME_CELL_CAP]]);
-    const m = month.body.match(/suppressed constant jsonb := '([^']*)'::jsonb;/);
+    expect(numbersOf(aggregate.body, 'min_group constant integer := #;')).toEqual([[OUTCOME_MIN_GROUP_SIZE]]);
+    expect(numbersOf(cell.body, 'min_group constant integer := #;')).toEqual([[OUTCOME_MIN_GROUP_SIZE]]);
+    expect(numbersOf(aggregate.body, 'cell_cap constant integer := #;')).toEqual([[OUTCOME_CELL_CAP]]);
+    const m = aggregate.body.match(/suppressed constant jsonb := '([^']*)'::jsonb;/);
     expect(JSON.parse(m![1])).toEqual(SUPPRESSED);
-    expect(numbersOf(months.body, 'having count(*) >= #')).toEqual([[OUTCOME_MIN_GROUP_SIZE]]);
+    for (const s of cell.body.matchAll(/return '([^']*)'::jsonb;/g)) expect(JSON.parse(s[1])).toEqual(SUPPRESSED);
+    // 列出的月份 = 快照没有整份压制的月份（快照里的结果就是 organizer_outcome_month 返回的）。
+    expect(months.body).toContain(`s.result -> 'suppressed' = 'false'::jsonb`);
+    expect(months.body).not.toMatch(/having count/);
+  });
+
+  it('the cell rule is the one of aggregateOutcomeSummaries: zero band, fewer than 10 contributors hidden, 1 to 9 non-contributors hidden, else the band', () => {
+    const at = (s: string) => cell.body.indexOf(s);
+    expect(at('if p_too_few then')).toBeGreaterThan(0);
+    expect(at('if v_contributors = 0 then\n    return public.organizer_outcome_band(0);')).toBeGreaterThan(at('if p_too_few then'));
+    expect(at('if v_contributors < min_group then')).toBeGreaterThan(at('if v_contributors = 0 then'));
+    expect(at('if p_count - v_contributors between 1 and min_group - 1 then')).toBeGreaterThan(at('if v_contributors < min_group then'));
+    expect(at('return public.organizer_outcome_band((p_stat ->> 1)::numeric::bigint);')).toBeGreaterThan(at('between 1 and min_group - 1'));
+    // 档位与 lib/joint/bands 的 bandCount 相同（宽度 10）。
+    expect(band.body).toContain(`when p_n = 0 then jsonb_build_object('kind', 'zero')`);
+    expect(band.body).toContain(`when p_n < 10 then jsonb_build_object('kind', 'fewer_than', 'limit', 10)`);
+    expect(band.body).toContain(`else jsonb_build_object('kind', 'range', 'low', (p_n / 10) * 10, 'high', (p_n / 10) * 10 + 9)`);
+  });
+
+  it('only submissions from accounts created, and with a share_outcomes consent given, before the month began are counted', () => {
+    expect(counted.body).toContain(`v_start_date := (p_period || '-01')::date;`);
+    expect(counted.body).toContain(`v_start := v_start_date::timestamp at time zone 'utc';`);
+    expect(counted.body).toContain('and a.created_at < v_start');
+    expect(counted.body).toContain(`c.document = 'share_outcomes'`);
+    expect(counted.body).toContain('c.withdrawn_on is null');
+    expect(counted.body).toContain('c.accepted_on < v_start_date');
+    expect(aggregate.body).toContain('from public.organizer_outcome_counted(p_period) as c(summary)');
+    expect(aggregate.body).not.toContain('public.outcome_submissions');
+  });
+
+  it('a closed month is computed once and served from the snapshot from then on; the snapshot table is insert-only and not granted', () => {
+    expect(month.body).toMatch(/return public\.organizer_outcome_frozen\(p_period\);\nend;\n$/);
+    expect(frozen.body.indexOf('from public.organizer_outcome_month_snapshots s where s.period = p_period')).toBeLessThan(frozen.body.indexOf('organizer_outcome_aggregate'));
+    expect(frozen.body).toContain('on conflict (period) do nothing');
+    expect(months.body).toContain('perform public.organizer_outcome_frozen(v_period);');
+    const guard = fn('organizer_outcome_snapshots_guard');
+    expect(SQL_2).toMatch(/create trigger organizer_outcome_snapshots_guard before insert or update or delete on public\.organizer_outcome_month_snapshots/);
+    expect(guard.body).toMatch(/if tg_op = 'INSERT' then[\s\S]*return new;\s+end if;\s+raise exception 'organizer:invalid_input';/);
+    expect(SQL).not.toMatch(/create policy [^;]* on public\.organizer_outcome_month_snapshots/);
+    expect(SQL).not.toMatch(/grant [^;]* on public\.organizer_outcome_month_snapshots/);
   });
 
   it('the returned JSON has exactly the keys of OutcomeAggregate; each stage has verified: null', () => {
-    const block = month.body.slice(month.body.indexOf('return jsonb_build_object('));
+    const block = aggregate.body.slice(aggregate.body.indexOf('return jsonb_build_object('));
     const returned = [...block.slice(0, block.indexOf('\n  );')).matchAll(/\n\s*'(\w+)',/g)].map((m) => m[1]);
     expect(byteOrder(returned)).toEqual(byteOrder(Object.keys(aggregateOutcomeSummaries([]))));
-    expect(month.body).toContain(`jsonb_build_object('verified', null)`);
+    expect(aggregate.body).toContain(`jsonb_build_object('verified', null)`);
   });
 
   it('the period pattern is the one isOutcomePeriod and isAnonymizedOutcomeSummary use', () => {
@@ -513,12 +566,14 @@ describe('outcome statistics use the same lists and numbers as lib/outcomes', ()
   it('the month list covers the last 24 closed months', () => {
     expect(numbersOf(months.body, `date_trunc('month', v_utc) - interval '# months'`)).toEqual([[24]]);
     expect(months.body).toMatch(/o\.period collate "C" < v_open\s+and o\.period collate "C" >= v_oldest/);
-    expect(months.body).toMatch(/order by o\.period collate "C" desc/);
+    expect(months.body).toMatch(/s\.period collate "C" < v_open\s+and s\.period collate "C" >= v_oldest/);
+    expect(months.body).toMatch(/order by s\.period collate "C" desc/);
   });
 
-  it('outcome_submissions is only read inside the two security definer functions, and never granted', () => {
+  it('outcome_submissions is only read inside internal functions and the month list, and never granted', () => {
     const readers = FUNCTIONS.filter((f) => f.body.includes('public.outcome_submissions')).map((f) => f.name);
-    expect(byteOrder(readers)).toEqual(['organizer_outcome_month', 'organizer_outcome_months']);
+    expect(byteOrder(readers)).toEqual(['organizer_outcome_counted', 'organizer_outcome_frozen', 'organizer_outcome_months']);
+    for (const r of readers) expect(INTERNAL.includes(r) || fn(r).header.includes('security definer'), r).toBe(true);
     expect(SQL).not.toMatch(/grant [^;]* on public\.outcome_submissions/);
     expect(SQL).not.toMatch(/alter table public\.outcome_submissions/);
     expect(SQL).not.toMatch(/policy [^;]* on public\.outcome_submissions/);
@@ -557,10 +612,23 @@ describe('row level security and grants', () => {
   it('tables are read-only for clients (select only), and the invitation codes are not granted at all', () => {
     const granted: string[] = [];
     for (const m of SQL.matchAll(/\bgrant ([^;]*?) on ((?:public\.\w+(?:,\s*)?)+) to authenticated;/g)) {
-      expect(m[1], m[0]).toBe('select');
+      // 汇总表只给不含 title 的列（标题只有主人读得到，走 organizer_my_summary_titles）。
+      if (m[2] === 'public.organizer_summaries') expect(m[1], m[0]).toBe('select (id, owner_id, team_id, summary, created_at)');
+      else expect(m[1], m[0]).toBe('select');
       granted.push(...m[2].split(/,\s*/).map((t) => t.replace('public.', '')));
     }
     expect(byteOrder(granted)).toEqual(byteOrder(['organizer_teams', 'organizer_team_members', 'organizer_summaries']));
+    expect(byteOrder(columnsOf('organizer_summaries').filter((c) => c !== 'title'))).toEqual(byteOrder(['id', 'owner_id', 'team_id', 'summary', 'created_at']));
+  });
+
+  it('only the owner reads a title: the function returns the caller’s own rows only', () => {
+    const f = fn('organizer_my_summary_titles');
+    expect(f.header).toMatch(/\bsecurity definer\b/);
+    expect(f.body).toContain('v_uid uuid := public.organizer_account_caller();');
+    expect(f.body).toMatch(/select s\.id, s\.title from public\.organizer_summaries s where s\.owner_id = v_uid/);
+    // 别的函数只在触发器里比较新旧标题（不改）、保存时写入，从不把标题读出去。
+    const readers = FUNCTIONS.filter((x) => /select[^;]*\btitle\b[^;]*from/.test(x.body)).map((x) => x.name);
+    expect(readers).toEqual(['organizer_my_summary_titles']);
   });
 
   const POLICIES = [...SQL.matchAll(/create policy "([^"]+)" on public\.(\w+)\s+for (\w+) to (\w+) using \(([\s\S]*?)\);\n/g)].map((m) => ({
@@ -661,10 +729,12 @@ describe('functions', () => {
     expect(at('perform 1 from public.accounts a where a.id = p_account for no key update;')).toBeGreaterThan(0);
     expect(f.body).toMatch(/if not found or exists \(\s*select 1 from public\.accounts a\s+where a\.id = p_account and 'organizer' = any \(a\.roles\) and a\.age_band = '18_plus'\s*\) then\s+return;\s+end if;/);
     expect(at('order by t.id')).toBeGreaterThan(at('return;'));
-    expect(at('for no key update;\n  delete')).toBeGreaterThan(at('order by t.id'));
+    expect(at('for no key update;\n  select coalesce(array_agg(m.team_id order by m.team_id)')).toBeGreaterThan(at('order by t.id'));
     expect(at('delete from public.organizer_team_members where account_id = p_account;')).toBeGreaterThan(at('order by t.id'));
+    // 他作为成员所在的团队换邀请码（同离开），在删除成员行之后、取消分享之前。
+    expect(at('insert into public.organizer_team_codes (team_id)')).toBeGreaterThan(at('delete from public.organizer_team_members'));
     expect(at('update public.organizer_summaries set team_id = null where owner_id = p_account and team_id is not null;')).toBeGreaterThan(
-      at('delete from public.organizer_team_members'),
+      at('insert into public.organizer_team_codes (team_id)'),
     );
     expect(f.body).not.toMatch(/delete from public\.organizer_summaries/);
   });
@@ -755,7 +825,8 @@ describe('./client calls exist in the SQL with the same parameter and column nam
     | { kind: 'rpc'; name: string; args: string[] }
     | { kind: 'select'; table: string; columns: string[]; orderBy: string | null; filters: string[] };
 
-  /** 只记下调用，不连数据库（rpc 一律返回错误，select 返回空表 / 没有这一行）。 */
+  const OWN_ID = '00000000-0000-4000-8000-000000000001';
+  /** 只记下调用，不连数据库（rpc 一律返回错误，select 返回空表 / 没有这一行；汇总清单返回一行自己的）。 */
   function recorder() {
     const calls: Call[] = [];
     const sb = {
@@ -771,7 +842,9 @@ describe('./client calls exist in the SQL with the same parameter and column nam
             const query = {
               order(orderBy: string) {
                 call.orderBy = orderBy;
-                return Promise.resolve({ data: [], error: null });
+                // 汇总清单给一行自己的汇总，fetchSummaries 才会去取自己的标题。
+                const rows = table === 'organizer_summaries' ? [{ id: OWN_ID, owner_id: OWN_ID, team_id: null, created_at: '2026-01-01T00:00:00Z' }] : [];
+                return Promise.resolve({ data: rows, error: null });
               },
               eq(column: string) {
                 call.filters.push(column);
@@ -823,16 +896,22 @@ describe('./client calls exist in the SQL with the same parameter and column nam
     const calls = await everyCall();
     const selects = calls.filter((c): c is Extract<Call, { kind: 'select' }> => c.kind === 'select');
     expect(selects.map((c) => c.table)).toEqual(['organizer_teams', 'organizer_team_members', 'organizer_summaries', 'organizer_summaries']);
+    /** `alias:column->path` → column（PostgREST 的 JSON 路径只读那一列）。 */
+    const columnOf = (c: string) => c.replace(/^\w+:/, '').replace(/->.*$/, '');
     for (const c of selects) {
       const cols = columnsOf(c.table);
-      for (const col of [...c.columns, ...(c.orderBy === null ? [] : [c.orderBy]), ...c.filters]) expect(cols, `${c.table}.${col}`).toContain(col);
+      for (const col of [...c.columns.map(columnOf), ...(c.orderBy === null ? [] : [c.orderBy]), ...c.filters]) expect(cols, `${c.table}.${col}`).toContain(col);
       expect(c.orderBy !== null || c.filters.length > 0, c.table).toBe(true);
+      // 没有一次读 title（客户端没有这一列的权限）。
+      expect(c.columns.map(columnOf), c.table).not.toContain('title');
     }
-    // 汇总：清单只取元数据（不取 summary），打开一份时按 id 取 summary；两次合起来是表的全部列。
+    // 汇总：清单只取元数据和汇总里的两个固定字段（评估日期、学生数），打开一份时按 id 取 summary；
+    // 两次合起来是表里除了 title 的全部列。
     const [list, one] = selects.filter((c) => c.table === 'organizer_summaries');
     expect(list.columns).not.toContain('summary');
+    expect(list.columns.filter((c) => c.includes('->'))).toEqual(['evaluation_date:summary->>evaluation_date', 'students:summary->list->students']);
     expect(one.columns).toContain('summary');
     expect(one.filters).toEqual(['id']);
-    expect(byteOrder([...new Set([...list.columns, ...one.columns])])).toEqual(byteOrder(columnsOf('organizer_summaries')));
+    expect(byteOrder([...new Set([...list.columns, ...one.columns].map(columnOf))])).toEqual(byteOrder(columnsOf('organizer_summaries').filter((c) => c !== 'title')));
   });
 });
