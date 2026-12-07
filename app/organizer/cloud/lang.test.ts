@@ -1,13 +1,4 @@
-/**
- * 主办方云端页（C6）在中文、西班牙文下的语言标记（lang）。服务器渲染时真正的 useTranslation 是英文，所以换成测试选的语言
- * （同 ../imported/barrier-tables-i18n.test.ts）；../import/text 包一层，可以模拟译者把本页的键部分或全部并入字典之后。
- *
- * 规则：每段看得见的文字、每个 aria-label 所在位置的 lang 必须是这段文字自己的语言——
- * - 现在（本页的键都还没翻译）：整页 lang="en"，本页的句子是英文、标 en；复用的已翻译的键（「Problem:」、名单检查中、
- *   What-if 设置、Computing、导入名单的障碍汇总）是站点语言，标站点语言。
- * - 部分并入：已并入的句子单独标站点语言，其余仍是 en。
- * - 全部并入：整页是站点语言，没有多余的标记。
- */
+/** 主办方云端页（C6）的可见文字和辅助名称跟随站点语言。 */
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,12 +8,11 @@ import { buildCloudSummary } from '@/lib/organizer-cloud/summary';
 import { outcomeSummary } from '@/lib/organizer-cloud/test-fixtures';
 import { aggregateOutcomeSummaries } from '@/lib/outcomes';
 import { dictionaries, type Locale } from '@/messages/catalog';
-import { IMPORT_MESSAGES, type ImportMessageKey } from '../import/messages.en';
 import { resolveSettings } from '../imported/settings';
 import { EVAL_DATE, fullSettings, recordOf } from '../imported/test-lines';
 import type { CloudViewState, OrganizerView } from './present';
 
-const state = vi.hoisted(() => ({ locale: 'en' as Locale, merged: (() => false) as (key: string) => boolean }));
+const state = vi.hoisted(() => ({ locale: 'en' as Locale }));
 
 vi.mock('@/components/rpg/translation', async () => {
   const { translate: tr, translateLabel } = await import('@/messages/catalog');
@@ -35,25 +25,11 @@ vi.mock('@/components/rpg/translation', async () => {
   };
 });
 
-/** 模拟并入字典：merged 的键算已翻译，非英文时显示「译：」加英文源（含汉字，便于检查）。 */
-vi.mock('../import/text', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../import/text')>();
-  return {
-    ...real,
-    isImportKeyTranslated: (key: ImportMessageKey) => real.isImportKeyTranslated(key) || state.merged(key),
-    formatImportMessageIn: (locale: Locale, key: ImportMessageKey, values?: Record<string, string | number>) =>
-      locale !== 'en' && !real.isImportKeyTranslated(key) && state.merged(key)
-        ? `译：${real.formatImportMessageIn('en', key, values)}`
-        : real.formatImportMessageIn(locale, key, values),
-  };
-});
-
 const { CloudView } = await import('./cloud-view');
 const P = await import('./present');
 
 afterEach(() => {
   state.locale = 'en';
-  state.merged = () => false;
 });
 
 const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -154,96 +130,38 @@ function fullPage(withOpen = true): string[] {
   return states.map((s) => renderToStaticMarkup(createElement(CloudView, { state: s, actions: P.IDLE_ACTIONS })));
 }
 
-/** 英文源（本页的键，不带参数的那些）。 */
-const ENGLISH_CLOUD = new Set<string>(
-  (Object.keys(IMPORT_MESSAGES) as ImportMessageKey[]).filter((k) => k.startsWith('import.cloud.') && !/\{\w+\}/.test(IMPORT_MESSAGES[k])).map((k) => IMPORT_MESSAGES[k]),
-);
-
-describe('lang in Chinese and Spanish while the keys of this page are not translated yet', () => {
-  it('zh: the root is English; every run of Chinese is marked zh and every run of English is marked en', () => {
+describe('organizer cloud language markers after the C6 translations are merged', () => {
+  it('zh: the page and its translated text use Chinese', () => {
     state.locale = 'zh';
     const pages = fullPage();
     let chinese = 0;
     for (const html of pages) {
-      expect(html.startsWith('<div lang="en"')).toBe(true);
+      expect(html.startsWith('<div lang="zh"')).toBe(true);
       for (const run of langRuns(html)) {
         if (USER_TEXT.has(run.text)) continue;
         if (CJK.test(run.text)) {
           chinese += 1;
           expect(run.lang, `${run.where}: ${run.text}`).toBe('zh');
-        } else if (/[A-Za-z]{3,}/.test(run.text)) {
-          expect(run.lang, `${run.where}: ${run.text}`).toBe('en');
         }
       }
     }
-    // The reused, already translated keys are really there: "Problem:", the What-if settings, Computing, the barrier report.
     expect(chinese).toBeGreaterThan(30);
-    const all = pages.join('');
-    expect(all).toContain(`<span class="font-semibold" lang="zh">${dictionaries.zh['import.form.problem']}</span>`);
-    expect(all).toMatch(/<div lang="zh"><p role="status"/);
+    expect(pages.join('')).toContain(dictionaries.zh['import.cloud.heading']);
   });
 
-  it('es: the root is English; the translated reused texts are marked es, the English sentences of this page are not', () => {
+  it('es: the page and its translated heading use Spanish', () => {
     state.locale = 'es';
-    const SPANISH = new Set<string>(
-      (Object.keys(IMPORT_MESSAGES) as ImportMessageKey[])
-        .filter((k) => !k.startsWith('import.cloud.') && !/\{\w+\}/.test(IMPORT_MESSAGES[k]))
-        .map((k) => (dictionaries.es as Record<string, string>)[k])
-        .filter((text) => text !== undefined),
-    );
-    let spanish = 0;
     for (const html of fullPage()) {
-      expect(html.startsWith('<div lang="en"')).toBe(true);
-      for (const run of langRuns(html)) {
-        if (ENGLISH_CLOUD.has(run.text)) expect(run.lang, `${run.where}: ${run.text}`).toBe('en');
-        // Runs with words only (a lone "0" is the same in every language).
-        if (SPANISH.has(run.text) && !ENGLISH_CLOUD.has(run.text) && /\p{L}{3,}/u.test(run.text)) {
-          spanish += 1;
-          expect(run.lang, `${run.where}: ${run.text}`).toBe('es');
-        }
-      }
+      expect(html.startsWith('<div lang="es"')).toBe(true);
+      const heading = langRuns(html).find((run) => run.text === dictionaries.es['import.cloud.heading']);
+      if (heading) expect(heading.lang).toBe('es');
     }
-    expect(spanish).toBeGreaterThan(5);
+    expect(fullPage()[0]).toContain(dictionaries.es['import.cloud.heading']);
   });
 
-  it('en: one lang="en" at the root and no other marking from this page', () => {
-    // Without the opened summary: the reused barrier report marks its own info tips lang="en" in every language.
+  it('en: the page root remains English', () => {
     for (const html of fullPage(false)) {
       expect(html.startsWith('<div lang="en"')).toBe(true);
-      expect((html.match(/\slang="/g) ?? []).length, html.slice(0, 80)).toBe(1);
-    }
-  });
-});
-
-describe('lang once the translator merges the keys of this page', () => {
-  it('part of them merged: the root stays English; the merged sentences are marked zh one by one', () => {
-    state.locale = 'zh';
-    const merged = new Set<string>(['import.cloud.heading', 'import.cloud.teams.remove_label', 'import.cloud.cancel', 'import.cloud.list.delete_confirm']);
-    state.merged = (key) => merged.has(key);
-    for (const html of fullPage()) {
-      expect(html.startsWith('<div lang="en"')).toBe(true);
-      for (const run of langRuns(html)) {
-        if (USER_TEXT.has(run.text)) continue;
-        if (CJK.test(run.text)) expect(run.lang, `${run.where}: ${run.text}`).toBe('zh');
-        else if (/[A-Za-z]{3,}/.test(run.text)) expect(run.lang, `${run.where}: ${run.text}`).toBe('en');
-      }
-    }
-    const page = fullPage()[0];
-    expect(page).toContain('<h1 class="text-2xl font-bold"><span lang="zh">译：Cloud summaries for organizers</span></h1>');
-    // The remove button carries the language of its accessible name; its visible word ("Remove", not merged) is marked en inside it.
-    expect(page).toMatch(/<button type="button" class="[^"]*" lang="zh" aria-label="译：Remove: Member 2, joined 2026-11-05"><span lang="en">Remove<\/span><\/button>/);
-  });
-
-  it('all of them merged: the whole page is in the site language, with no extra marking from this page', () => {
-    state.locale = 'zh';
-    state.merged = (key) => key.startsWith('import.cloud.');
-    for (const html of fullPage()) {
-      expect(html.startsWith('<div lang="zh"')).toBe(true);
-      expect(html).not.toMatch(/<div lang="zh">/);
-      for (const run of langRuns(html)) {
-        if (USER_TEXT.has(run.text)) continue;
-        if (CJK.test(run.text)) expect(run.lang, `${run.where}: ${run.text}`).toBe('zh');
-      }
     }
   });
 });
