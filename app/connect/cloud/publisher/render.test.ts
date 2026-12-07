@@ -32,7 +32,7 @@ import {
   STUDENT_18_PLUS,
 } from '../fixtures';
 import type { CloudMessageKey } from '../messages';
-import { cloudLine, formatCloudMessage } from '../text';
+import { cloudLine, formatCloudMessage, formatCloudMessageIn } from '../text';
 import type { IdentityState } from '../use-identity';
 import { questRow } from './fixtures';
 import {
@@ -73,6 +73,9 @@ afterEach(() => {
 const t = (key: CloudMessageKey, values?: Record<string, string | number>) => formatCloudMessage(key, values);
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** 与 React 渲染文字时的转义一致，用来在 HTML 里找从字典取出的句子。 */
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 const textOf = (html: string) =>
   decode(html.replace(/<[^>]*>/g, ' '))
     .replace(/[⁨⁩]/g, '')
@@ -525,10 +528,13 @@ describe('the quest form', () => {
 });
 
 describe('other languages', () => {
-  it('zh: this package is not translated yet (English, marked en); reused dictionary labels are Chinese', () => {
+  it('zh: this package is translated (Chinese, marked zh); reused dictionary labels are Chinese', () => {
     state.locale = 'zh';
     const html = page(ready(PUBLISHER_VERIFIED), { ...quests(), editor: { questId: null, form: emptyQuestForm(), problems: [], heading: null } });
-    expect(html).toContain('<span lang="en">Your publisher profile</span>');
+    const heading = formatCloudMessageIn('zh', 'connect.cloud.publisher.profile.heading');
+    expect(heading).not.toBe(t('connect.cloud.publisher.profile.heading'));
+    expect(html).toContain(`<span lang="zh">${escapeHtml(heading)}</span>`);
+    expect(html).not.toContain('<span lang="en">Your publisher profile</span>');
     expect(html).toMatch(/<legend[^>]*><span lang="zh">[^<]+<\/span><\/legend>/);
     expect(html).toMatch(/<option value="" lang="zh"/);
   });

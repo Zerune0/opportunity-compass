@@ -10,7 +10,7 @@
  *   像联系方式时说为什么；没有档案时说没有并链接到做档案的页面。
  * - 收到的邀请（决定 4、6）、屏蔽（决定 4）、「Your reports」。
  * - 页面上没有账号 id、显示名、学校、出生日期、证据链接或说明；一个 h1，标题按顺序，控件都有标签，id 不重复。
- * - 中文：本包的键显示英文并标 lang="en"；复用的已翻译的键标 zh。
+ * - 中文：本包的键已并入字典，显示字典里的中文并标 lang="zh"（期望值从字典取，且不等于英文源）；复用的已翻译的键标 zh。
  */
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -21,6 +21,8 @@ import { OTHER_PUBLISHER, ownReport } from '../quests/fixtures';
 import type { ReportActions } from '../quests/present';
 import { expectAbsent, expectAccessible, links, textOf } from '../quests/render-helpers';
 import type { IdentityState } from '../use-identity';
+import type { CloudMessageKey } from '../messages';
+import { formatCloudMessage, formatCloudMessageIn } from '../text';
 import { blockRow, cardRow, INVITATION_ID, invitationRow, PRIVATE, profile, settingsRow, SHARE_HANDLE, unlistedInvitation } from './fixtures';
 import { BUNDLED_VOCABULARY, EMPTY_DRAFT, initialDraft, invitationAnchor, unblockQuestion, vocabularyOf, type ShareDraft } from './present';
 
@@ -620,12 +622,23 @@ describe('your reports', () => {
   });
 });
 
-describe('Chinese: pending keys show English marked lang="en"; reused translated keys are zh', () => {
+/** 与 React 渲染文字时的转义一致，用来在 HTML 里找从字典取出的句子。 */
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+/** 中文模式下这个键：字典里的中文（不等于英文源，证明真的翻译了），在标 lang="zh" 的 span 里。 */
+const zhSpan = (key: CloudMessageKey): string => {
+  const zh = formatCloudMessageIn('zh', key);
+  expect(zh, key).not.toBe(formatCloudMessage(key));
+  return `<span lang="zh">${escapeHtml(zh)}</span>`;
+};
+
+describe('Chinese: this package\'s keys are translated (Chinese, marked lang="zh"); reused translated keys are zh', () => {
   it('sharing page', () => {
     state.locale = 'zh';
     const html = render(ready(STUDENT_13_17), data({ invitations: { kind: 'ready', value: [invitationRow()] } }));
-    expect(html).toContain('<span lang="en">What publishers see now</span>');
-    expect(html).toContain('<span lang="en">This publisher is marked verified: a reviewer checked its organization&#x27;s identity, nothing more.</span>');
+    expect(html).toContain(zhSpan('connect.cloud.sharing.now.heading'));
+    expect(html).toContain(zhSpan('connect.cloud.quests.publisher_verified'));
+    expect(html).not.toContain('<span lang="en">This publisher is marked verified: a reviewer checked its organization&#x27;s identity, nothing more.</span>');
     expect(html).toMatch(/<span lang="zh">[^<]*家长[^<]*<\/span>/);
     expect(html).toContain('<span lang="zh">用户发布</span>');
   });
