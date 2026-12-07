@@ -711,7 +711,7 @@ type RejectedRecord = { id: string | null; index: number; errors: string[] }  //
 | 队友 A | `data/opportunities.json`、`app/quests/` |
 | 队友 B | `app/map/`、`app/passport/`、`app/journal/`（新增）、`components/rpg/`、`app/globals.css`、`app/tokens.css`、`app/base.css` |
 
-**上线版新增目录**（2026-11-30，任务书 `private-docs/launch/`）：主导 `lib/sync/`、`lib/auth/`、`lib/outcomes/`、`app/account/`、`app/legal/`、`supabase/`（除 `connect_` / `organizer_` 开头的迁移）、`e2e/`、`.github/workflows/`；Charles（主办方端与 Connect 负责人）`lib/organizer-import/`、`lib/blind-spots/`、`supabase/migrations/connect_*`、`supabase/migrations/organizer_*`；队友 A `data/archive/`、`lib/intake/`、`app/admin/intake/`、`app/about/`、`app/guide/`、`scripts/opportunities/`；队友 B `messages/`（多语言文本）、`public/manifest.webmanifest`、`public/icons/`、Service Worker 文件。
+**上线版新增目录**（2026-11-30，任务书 `private-docs/launch/`）：主导 `lib/sync/`、`lib/auth/`、`lib/outcomes/`、`app/account/`、`app/legal/`、`supabase/`（除 `connect_` / `organizer_` 开头的迁移）、`e2e/`、`.github/workflows/`；Charles（主办方端与 Connect 负责人）`lib/organizer-import/`、`lib/blind-spots/`、`lib/organizer-cloud/`（C6，2026-12-07 补记）、`supabase/migrations/connect_*`、`supabase/migrations/organizer_*`；队友 A `data/archive/`、`lib/intake/`、`app/admin/intake/`、`app/about/`、`app/guide/`、`scripts/opportunities/`；队友 B `messages/`（多语言文本）、`public/manifest.webmanifest`、`public/icons/`、Service Worker 文件。
 
 需要改别人目录里的东西：找对方，或在群里说明后由对方改。
 
@@ -820,6 +820,7 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 - **导入名单页面上的数字一律分档**（C2 评审后用户决定；逐格隐藏挡不住重叠分组的加减）：/organizer/import 的每列留空数、障碍汇总的每个格子与总数、What-if 的 R0 / R1 / G / L、「仍未覆盖」、每项措施服务的人数、名额占用、基线对比各行、公平底线的人数——任何学生数或对数都只显示档位：0 写「0」，1–9 写「fewer than 10」，10 及以上写宽度 10 的一档（10–19、20–29……）。由计数算出来的金额（每项措施的小计、总成本、余额）写成档位推出的范围（如 $250–$475）；不涉及计数的金额（固定成本、预算）照实。净值 N 不给数字，只在 G、L 两个档位不重叠时说哪边多。名单本身的大小（学生数、机会数、对数）照实。底层计算照旧确切，分档只在 `lib/joint/bands.ts` 做一次（导入名单的 lib 输出里没有确切计数）；带计数的英文说明句子不给页面。示例场景（虚构数据）的页面照旧显示确切数字。已知局限：在边缘处（例如某个档位碰到名单大小时）有时仍能推出一个小数目，页面如实说明；名单只在主办方自己的浏览器里。主办方自己项目的年级范围只留下不到 10 名学生（且排除了一些人）时，这次不给任何结果。**每次改第 1 步的设置都是一次新的查询：数字在每次查询里分档，但两次查询相比仍可能缩小到小组——这份名单只在主办方自己的浏览器里，不含姓名。**
 - **搜索上限**：导入名单的 What-if 在求解器达到搜索上限时，如果一个简单的贪心方案通过独立复核、而且更好，就显示贪心方案（状态仍是 `SEARCH_LIMIT_REACHED`）；页面写明「搜索提前停止，这是找到的最好方案，没有证明最优」；求解器那句「不启用任何措施的占位方案」换成说明贪心方案的一句。示例场景不走这条路，输出不变。
 - **机会盲点报告**（C3，`/organizer/blind-spots`，`lib/blind-spots/`）：只列「值得进一步查看的地区」这类线索，从不下结论；对导入名单只列出地区、不给任何地区的人数：只列学生不少于 10 名的地区，并在读者能用名单总人数和导入页两列留空数的档位推出的上界 s = n − 10·|L| − c 落在 0–9 时（s = 0 会公开「每处恰好 10 人」），从固定顺序的最后一个起去掉列出的地区，直到 s ≥ 10 或一个都不列。已知局限：这份地区列表与导入名单障碍汇总里地区资格那一行（Region (country or state)）的档位放在一起时，没有做联合分析，仍可能推出一个小数目。
+- **云端保存与团队分享**（C6，`/organizer/cloud`，`lib/organizer-cloud/`，迁移 `organizer_0001` / `organizer_0002`）：存到云端的只有 `buildCloudSummary` 的结果（每个格子一个档位 + 名单的三个大小 + 评估日期），没有任何行；少于 10 名学生的名单不保存。**分享给队友改变了上面「名单只在主办方自己的浏览器里」的理由**：队友能读到分享的汇总——里面只有分档的格子和名单大小，但队友比较两份几乎相同名单的汇总（例如同一份名单加减一两个人之后各存一份），仍可能在档位边缘缩小到小组。这是已知局限，没有用技术手段挡住。汇总的**标题只有主人读得到**（2026-12-07 用户决定）：数据库对 `organizer_summaries.title` 不给客户端列权限，主人用 `organizer_my_summary_titles()` 取自己的标题；队友看到的是页面用固定字段生成的标签「Shared summary · 评估日期 · 学生数 students」（已翻译）。团队名仍是自由文字，队友读得到，页面提醒不要写学生姓名。成员离开、被移除或失去主办方身份时邀请码自动更换。
 
 ### 后端（L2，2026-11-30 用户确认用 Supabase）
 
@@ -832,7 +833,8 @@ findCatalogOpportunity(id, options?: { demo?: boolean }): Opportunity | null
 | `student_store` | 每行 = 一个同步键的整份数据（`account_id`、`key`、`data` jsonb、`revision`、`updated_at`）；`revision` 由数据库每次写入从全局序列取号，`updated_at` 也由数据库填；`key` 只能是 `SYNC_KEYS` | 本人 |
 | 函数 `create_my_account(age_band, terms_version, privacy_version)` | 一次事务里建账号并写入条款与隐私政策的同意 | 本人 |
 | 函数 `delete_my_account()` | 删除登录用户，上面三张表级联删除；未满 13 岁时用它删除刚建的登录记录 | 本人 |
-| 以后：`outcomes`（L6）、`connect_*`（C5）、`organizer_*`（C6） | 见各任务 | 按各自规则；组内少于 10 人的汇总不返回 |
+| `organizer_*`（C6：团队、成员、邀请码、云端汇总、每月结果快照） | 见「主办方导入的名单」的云端一条和「自愿结果汇总」 | 只读、只给登录用户；汇总标题只有主人读得到；邀请码和每月快照客户端没有任何权限；组内少于 10 人的数字不返回 |
+| 以后：`outcomes`（L6）、`connect_*`（C5） | 见各任务 | 按各自规则；组内少于 10 人的汇总不返回 |
 
 - **同步单位是存储键**（`lib/sync/plan.ts` 的 `SYNC_KEYS`：`profile`、`saved_opportunity_ids`、`journal`、`materials`、`plan_snapshots`、`view_preference`）。模拟的主办方支持（`grants`）和 Connect 本地示例不上传。
 - **同步规则**（纯函数、有测试）：`lib/store.ts` 的 `writeJSON` / `removeKey` 写同步键时记下本机修改时间（存在 `sync_meta`，不进备份文件；同步程序写回本机时传 `{ track: false }`）。判断改过没有时**不比较不同设备的时钟**：本机 = 本机修改时间晚于本机上次同步时间；云端 = 当前 `revision` 与本机上次见到的不同（包括被删掉）。只有一边改过就用那一边（**删除也会同步**）；两边都改过且内容不同 = 冲突，由学生选保留哪一份，不自动覆盖；修改时间未知按「改过」处理。**上传是有条件的写**：只有云端仍是本机刚读到（或冲突显示时）的 `revision` 才写入，否则当作冲突，两台设备同时上传不会互相覆盖。
@@ -873,8 +875,13 @@ entryReachedStage(entry, stage): boolean
 - **来源分开**：示例档案（`is_sample` 不是确切的 `false` 也按示例）、`is_sample` 机会、主办方演示副本、Connect 本地任务 → `simulated`；其余 → `self_reported`。`verified` 一律为 `null`：数据模型里还没有核实过的真实结果，不是 0 个。传入的机会列表里找不到的条目不计入（`excluded.opportunity_not_found`），因为判断不了是不是示例——B5 应传目录 + 往届 + 本机记录的全部机会。
 - **匿名汇总**只有四个键：`schema_version`（`OUTCOME_SUMMARY_SCHEMA_VERSION` = 1）、`period`（`YYYY-MM`）、`stages`（每阶段 `self_reported` / `simulated` 计数）、`categories`（达到任一阶段的机会按类别、按来源计数）。**不含**姓名、学校、出生日、任何地点（州 / 国家也不放）、备注、证据、档案 / 条目 / 机会 id、精确日期。B5 的预览必须直接显示这个对象，提交的也是同一个对象。
 - **主办方汇总**：合法记录少于 10 条 → `suppressed: true`，所有数字（含记录数）都是 `{ suppressed: true }`；记录够了，单个数字由少于 10 条记录贡献时也压制。`minGroupSize` 只能调大，传更小的值按 10 处理。每条记录在每个格子最多贡献 `OUTCOME_CELL_CAP`（5），防止一条记录主导一个格子，所以汇总数字是截断后的总和。年月范围 `period_from` / `period_to` 只在每个出现的月份都有至少 10 条记录时给出，否则为 `null`。`simulated` 与 `self_reported` 永远分开。
+  **不给确切数字**（2026-12-07 用户决定，`OutcomeAggregate` 的数字类型由 `number | SuppressedCount` 改为 `BandedCount = CountBand | SuppressedCount`）：`record_count`、`rejected` 和每个给出的格子都是 `lib/joint/bands` 的 `bandCount` 档位（0 写 `{ kind: 'zero' }`，10 及以上是宽度 10 的一档 `{ kind: 'range', low, high }`；给出的格子不会是「fewer than 10」）。**互补规则**：没有贡献的记录（记录数 − 贡献者）有 1–9 条时这一格也压制，否则「有几个人报了 0」能从记录数和贡献者推出来；只有贡献者为 0 时才给出 0（这时记录数 ≥ 10，没有贡献的记录不少于 10）。
 - **说明文字**：个人页用 `OUTCOME_PERSONAL_DISCLAIMER`（分开说自述和模拟的来源），主办方 / 汇总页用 `OUTCOME_AGGREGATE_DISCLAIMER`（不用「你」）。
-- **云端汇总（C6 / L2 接入时必须遵守）**：只按固定周期（例如自然月）汇总和返回，**不允许**任意子集筛选、自定义时间段或滚动窗口——否则两次查询相减就能还原出少于 10 人的组（差分攻击）。同一账号的重复提交由服务端去重，只保留最新一份；撤回同意后删除该账号的提交，不再计入。
+- **云端汇总（C6 / L2 接入时必须遵守）**：只按固定周期（例如自然月）汇总和返回，**不允许**任意子集筛选、自定义时间段或滚动窗口——否则两次查询相减就能还原出少于 10 人的组（差分攻击）。同一账号的重复提交由服务端去重，只保留最新一份；撤回同意后删除该账号的提交，不再计入。C6 的实现（`organizer_0002`，2026-12-07 用户决定）：
+  - **只给已经结束的自然月**（`organizer_outcome_month(期间)`，期间早于「UTC 现在 − 14 小时」所在的月份），结果就是 `aggregateOutcomeSummaries(这个月计入的全部提交)`（parity 测试逐键比对）。
+  - **每个月只算一次**：月份结束（UTC 月底 + 14 小时）之后第一次被查（查这个月，或列出月份）时算好，存进只能插入的 `organizer_outcome_month_snapshots(period 主键, result, computed_at)`（客户端没有任何权限，触发器拒绝改和删），以后一直返回这份快照。撤回同意、删除提交、删除账号照样删除原始的行，这些行不计入还没发布的月份；**已经发布的月份不重算**，所以前后两次查询相减得不出撤回者的贡献。
+  - **只计入月初之前就有的账号和同意**：提交的账号必须在这个月开始（UTC 1 日 0 点）之前建立，而且有一份在月初之前给出、没有撤回的 `share_outcomes` 同意。挡住「这个月临时注册 9 个账号 + 1 个真实学生」。
+  - **仍然存在的风险（如实说明）**：提前一个月（或更早）准备好多个账号并开启分享的人，仍然可以凑数，再从结果里减掉自己那几行；账号不验证真实身份，数据库这一层挡不住。分档和互补规则让减出来的只是范围、不是确切值，但不能保证推不出任何关于个别学生的信息。同一个学生用多个账号提交也无法识别。月份结束到第一次被查之间的删除会改变这个月的结果（那时还没有人见过数字）；已经发布的快照里含着撤回者当时的贡献（档位），收不回来。
 - 与 `OutcomeRecord` 的关系：`OutcomeRecord` 是「一个机会 × 一个阶段 × 精确日期」的一行，带 `opportunity_id`，不适合做匿名分享的形状，所以匿名汇总用 `lib/outcomes/` 自己的 `AnonymizedOutcomeSummary`；`OutcomeRecord` 暂时没有函数产出，等 L2 云端表结构确定时再定是否保留。
 
 #### 云端提交（L6 云端部分）
@@ -894,8 +901,8 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 - **形状由数据库再查一遍**（只查形状，不查计数真假）：顶层键必须正好是四个、`schema_version` = 1、`summary.period` = 行的 `period`；`stages` 的键正好是 `OUTCOME_STAGES`，每项正好是 `self_reported` / `simulated`；`categories` 正好是 `self_reported` / `simulated`，各自的键正好是 `OPPORTUNITY_CATEGORIES`；计数是 0–9999 的整数。**只收当前月份**（按 UTC 前后放宽 14 小时），过去和未来的月份都拒绝。SQL 里写死了阶段和类别清单，`lib/outcomes/migration.test.ts` 比对两边；改 `OUTCOME_STAGES` 或 `OPPORTUNITY_CATEGORIES` 时必须另写迁移更新 `outcome_submissions_guard`。`submitOutcomeSummary` 在本机先用 `isAnonymizedOutcomeSummary` 检查（`period` 为 `null` 也算不合法），不合法不发请求。上传的 `summary` 就是传入的对象，不加字段。
 - **每个账号每月一份**：同月重新提交覆盖成最新一份。
 - **撤回即删除**：`share_outcomes` 的撤回日期一填，数据库删除该账号全部提交（`withdrawShareOutcomesConsent` 再删一次作保险）。删除账号时一并删除。
-- **只有本人能读写**；主办方汇总是 C6 的事，以后只通过按固定自然月返回的服务端函数提供（见上一条），现在没有任何汇总接口。
-- **隐私政策**已写明这项分享（`app/legal/privacy`，`PRIVACY_VERSION` 改为 `2026-11-30-draft-3`）；政策里开关名写作「愿意匿名分享结果」/ "Share my results anonymously"，B5 的界面文字请保持一致。
+- **只有本人能读写**；主办方只通过按固定自然月返回的服务端函数 `organizer_outcome_month` / `organizer_outcome_months`（C6，`organizer_0002`）拿到合并后的统计，读不到任何一行提交（规则见上面「云端汇总」一条）。
+- **隐私政策**已写明这项分享（`app/legal/privacy`，`PRIVACY_VERSION` 改为 `2026-11-30-draft-3`；2026-12-07 写明主办方只看到分档的整月总数、只计入月初之前的账号，以及「撤回会删除你的提交，它们不计入还没发布的月份；已经发布的月份统计不会重新计算」，改为 `2026-11-30-draft-4`）；政策里开关名写作「愿意匿名分享结果」/ "Share my results anonymously"，B5 的界面文字请保持一致。
 - **B5 接入流程**：已登录 → `fetchShareOutcomesConsent` 决定开关状态（`null` 显示「暂时无法读取」）→ 打开开关：用 `anonymizeOutcomeSummary(summary, { consent: true, today })` 生成对象并原样显示为预览 → 学生确认 → `giveShareOutcomesConsent`，成功后 `submitOutcomeSummary(同一个对象)`；`fetchMySubmissions` 显示「已分享 2026-11」→ 关闭开关：`withdrawShareOutcomesConsent`。未登录：开关不可用，旁边注明「登录后才能分享」；本机的「我的结果」照常可用。
 
 ## 变更记录
@@ -1042,3 +1049,4 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 - 2026-11-30（上线版 L6，自愿结果汇总数据层）：新增 `lib/outcomes/`（`summarizeOutcomes`、`anonymizeOutcomeSummary`、`aggregateOutcomeSummaries`、`hasShareOutcomesConsent`、`isAnonymizedOutcomeSummary`、`entryReachedStage` 及常量），规则见「⑧ 自愿结果汇总」。`lib/types.ts` 不变；匿名汇总用本目录的 `AnonymizedOutcomeSummary`，不用 `OutcomeRecord`（原因见该节）。
 - 2026-11-30（上线版 L6 评审修正）：`aggregateOutcomeSummaries` 的最小组规模不能调到 10 以下；新增 `OUTCOME_CELL_CAP`（每条记录每格最多计 5）；年月范围只在每个月份都够 10 条时给出；`OUTCOME_DISCLAIMER` 拆成 `OUTCOME_PERSONAL_DISCLAIMER` 和 `OUTCOME_AGGREGATE_DISCLAIMER`；不存在的日期（如 2027-02-31）不给年月；写明云端汇总只能按固定周期、重复提交由服务端去重。
 - 2026-12-01（上线版 C1 / C2 契约，Charles 提出、用户批准）：**`Scenario.is_sample` 从字面量 `true` 放宽为 `boolean`**（依赖字面量类型的代码——如把 `scenario.is_sample` 赋给 `true` 类型的字段——可能需要加判断）；新增可选字段 `Scenario.origin?: 'sample' | 'imported'`（缺省 = `'sample'`）和 `scenarioOrigin()`；新增类型 `OrganizerImportRecord`；`lib/store.ts` 新增存储键 `organizer_import` 及 `loadOrganizerImport` / `saveOrganizerImport` / `clearOrganizerImport`（不同步、不进备份、`clearAll` 会清掉）；`OrganizerImportRow.row` 的注释写明是电子表格行号（表头 = 第 1 行）。首页 /organizer 链接在正式模式下改为「Organizer: import a student list」。规则见「⑧ 主办方导入的名单」。
+- 2026-12-07（C6 隐私修正，用户批准，PR #140）：`OutcomeAggregate` 的数字改为档位（新增类型 `BandedCount`，`MaybeSuppressed` 保留）：`aggregateOutcomeSummaries` 的记录数、`rejected`、每个给出的格子都是 `bandCount` 档位，并加互补规则（1–9 条记录没有贡献的格子压制）；`organizer_0002` 同样改，并新增每月只算一次的快照表 `organizer_outcome_month_snapshots`、只计入月初之前建立且月初之前同意分享的账号。云端汇总的标题只有主人读得到（`organizer_summaries.title` 不给客户端列权限，新增 `organizer_my_summary_titles()`），队友看到固定字段生成的标签；成员离开或失去主办方身份时自动换邀请码。目录归属补记 `lib/organizer-cloud/` 归 Charles。`PRIVACY_VERSION` 改为 `2026-11-30-draft-4`。规则见「⑧ 主办方导入的名单」「⑧ 自愿结果汇总」。

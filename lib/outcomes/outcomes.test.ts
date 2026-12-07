@@ -367,14 +367,14 @@ describe('aggregateOutcomeSummaries', () => {
   it('10 records → numbers shown', () => {
     const agg = aggregateOutcomeSummaries(Array.from({ length: 10 }, (_, i) => anon(i === 0 ? 3 : 1, 0, i < 5 ? '2026-10' : '2026-11')));
     expect(agg.suppressed).toBe(false);
-    expect(agg.record_count).toBe(10);
-    expect(agg.stages.applied.self_reported).toBe(12);
-    expect(agg.stages.participated.self_reported).toBe(0);
-    expect(agg.categories.self_reported.research).toBe(12);
+    expect(agg.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
+    expect(agg.stages.applied.self_reported).toEqual({ kind: 'range', low: 10, high: 19 });
+    expect(agg.stages.participated.self_reported).toEqual({ kind: 'zero' });
+    expect(agg.categories.self_reported.research).toEqual({ kind: 'range', low: 10, high: 19 });
     // 两个月各只有 5 条：月份范围不给
     expect(agg.period_from).toBeNull();
     expect(agg.period_to).toBeNull();
-    expect(agg.rejected).toBe(0);
+    expect(agg.rejected).toEqual({ kind: 'zero' });
   });
 
   it('period range only when every month present has at least 10 records', () => {
@@ -387,7 +387,7 @@ describe('aggregateOutcomeSummaries', () => {
     expect([twoFull.period_from, twoFull.period_to]).toEqual(['2026-10', '2026-12']);
     // 一条离群月份的记录：不暴露它的月份，整个范围都不给
     const outlier = aggregateOutcomeSummaries([...Array.from({ length: 10 }, () => anon(1, 0, '2026-11')), anon(1, 0, '2025-01')]);
-    expect(outlier.record_count).toBe(11);
+    expect(outlier.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
     expect(outlier.period_from).toBeNull();
     expect(outlier.period_to).toBeNull();
     expect(JSON.stringify(outlier)).not.toContain('2025-01');
@@ -408,10 +408,11 @@ describe('aggregateOutcomeSummaries', () => {
 
   it('one heavy record cannot dominate a cell: each record contributes at most OUTCOME_CELL_CAP', () => {
     expect(OUTCOME_CELL_CAP).toBe(5);
-    const recs = [anon(100), ...Array.from({ length: 9 }, () => anon(1))];
+    // 19 条记录：一条报 100，其余报 1 → 截断后 5 + 18 = 23（20–29）；不截断会是 118。
+    const recs = [anon(100), ...Array.from({ length: 18 }, () => anon(1))];
     const agg = aggregateOutcomeSummaries(recs);
-    expect(agg.stages.applied.self_reported).toBe(OUTCOME_CELL_CAP + 9);
-    expect(agg.categories.self_reported.research).toBe(OUTCOME_CELL_CAP + 9);
+    expect(agg.stages.applied.self_reported).toEqual({ kind: 'range', low: 20, high: 29 });
+    expect(agg.categories.self_reported.research).toEqual({ kind: 'range', low: 20, high: 29 });
   });
 
   it('aggregate disclaimer does not address the reader as the student; personal one separates simulated', () => {
@@ -423,7 +424,7 @@ describe('aggregateOutcomeSummaries', () => {
   it('a cell contributed by fewer than 10 records is suppressed even when the total is large enough; sources stay separate', () => {
     const recs = Array.from({ length: 12 }, (_, i) => anon(1, i < 3 ? 2 : 0));
     const agg = aggregateOutcomeSummaries(recs);
-    expect(agg.stages.applied.self_reported).toBe(12);
+    expect(agg.stages.applied.self_reported).toEqual({ kind: 'range', low: 10, high: 19 });
     expect(agg.stages.applied.simulated).toEqual(SUPPRESSED);
   });
 
@@ -432,7 +433,39 @@ describe('aggregateOutcomeSummaries', () => {
     const agg = aggregateOutcomeSummaries(recs);
     expect(agg.suppressed).toBe(true);
     const ok = aggregateOutcomeSummaries([...recs, anon(1)]);
-    expect(ok.record_count).toBe(10);
-    expect(ok.rejected).toBe(3);
+    expect(ok.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
+    expect(ok.rejected).toEqual({ kind: 'fewer_than', limit: 10 });
+  });
+
+  it('no exact number leaves: record count, every shown cell and rejected are bands of 10', () => {
+    for (const n of [10, 11, 19, 20, 37]) {
+      const agg = aggregateOutcomeSummaries(Array.from({ length: n }, () => anon(3, 1)));
+      const low = Math.floor(n / 10) * 10;
+      expect(agg.record_count).toEqual({ kind: 'range', low, high: low + 9 });
+      const total = 3 * n;
+      const tl = Math.floor(total / 10) * 10;
+      expect(agg.stages.applied.self_reported).toEqual({ kind: 'range', low: tl, high: tl + 9 });
+      expect(agg.stages.applied.simulated).toEqual({ kind: 'range', low, high: low + 9 });
+      const rest: Partial<typeof agg> = { ...agg };
+      delete rest.min_group_size;
+      // 除了档位的 low / high / limit，没有任何键直接是数字。
+      expect(JSON.stringify(rest)).not.toMatch(/"(?!low"|high"|limit")\w+":\d/);
+    }
+  });
+
+  it('complement rule: a cell is hidden when 1 to 9 records did not contribute to it', () => {
+    // 11 条记录：10 条每格报 1、1 条报 0 → 不能推出「正好一个人报了 0」。
+    const eleven = aggregateOutcomeSummaries(Array.from({ length: 11 }, (_, i) => anon(i === 10 ? 0 : 1)));
+    expect(eleven.record_count).toEqual({ kind: 'range', low: 10, high: 19 });
+    expect(eleven.stages.applied.self_reported).toEqual(SUPPRESSED);
+    expect(eleven.stages.participated.self_reported).toEqual({ kind: 'zero' });
+    // 19 条记录、10 条贡献：9 条没贡献 → 隐藏；20 条记录、10 条贡献：10 条没贡献 → 给出档位。
+    const nineOut = aggregateOutcomeSummaries(Array.from({ length: 19 }, (_, i) => anon(i < 10 ? 1 : 0)));
+    expect(nineOut.stages.applied.self_reported).toEqual(SUPPRESSED);
+    const tenOut = aggregateOutcomeSummaries(Array.from({ length: 20 }, (_, i) => anon(i < 10 ? 1 : 0)));
+    expect(tenOut.stages.applied.self_reported).toEqual({ kind: 'range', low: 10, high: 19 });
+    // 所有记录都贡献：给出档位。
+    const all = aggregateOutcomeSummaries(Array.from({ length: 12 }, () => anon(1)));
+    expect(all.stages.applied.self_reported).toEqual({ kind: 'range', low: 10, high: 19 });
   });
 });

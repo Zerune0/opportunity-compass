@@ -3,7 +3,7 @@
  * 现在是草稿：上线前必须请律师或学校法务审阅，审阅后去掉 "-draft"。
  */
 export const TERMS_VERSION = '2026-11-30-draft-2';
-export const PRIVACY_VERSION = '2026-11-30-draft-3';
+export const PRIVACY_VERSION = '2026-11-30-draft-4';
 /**
  * 改成 false 之前全部完成（docs/operations.md「开放账号前的检查清单」）：
  * - 律师或学校法务审阅两份文本；补上联系方式；

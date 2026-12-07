@@ -41,8 +41,8 @@ const en = (
         <li><strong>What is shared:</strong> a summary with four parts only: a format version, the month (year and month), how many opportunities reached each stage (found a new one, understood eligibility, prepared materials, applied, took part), counted separately for things you reported yourself and for examples or simulations, and the same counts by type of opportunity. You see this summary before it is sent, and what is sent is exactly what you saw.</li>
         <li><strong>What is not shared:</strong> your name, school, birth date, any location, notes, evidence, profile or opportunity ids, exact dates, or admission decisions.</li>
         <li><strong>One copy per month:</strong> sharing again in the same month replaces that month&apos;s copy. It is stored with your account, so only you and the people who run the service can reach it.</li>
-        <li><strong>Turning it off:</strong> turn the same switch off at any time. That withdraws your agreement and deletes every copy you shared. Deleting your account deletes them too.</li>
-        <li><strong>Organizers:</strong> they will only ever see totals combining at least 10 people, never one student&apos;s summary. This organizer view is not built yet.</li>
+        <li><strong>Turning it off:</strong> turn the same switch off at any time. That withdraws your agreement and deletes every copy you shared. Deleting your account deletes them too. Withdrawing deletes your submissions, so they are not counted in any month whose statistics have not been published yet; a month&apos;s statistics that were already published are not recomputed.</li>
+        <li><strong>Organizers:</strong> they only see totals for a whole month that has ended, and only when at least 10 people shared that month. Every number is shown as a range of 10 (such as 10–19), never one student&apos;s summary. A month only counts accounts that were created, and had sharing turned on, before that month began.</li>
       </ul>
     </section>
     <section className="rpg-stack">
@@ -94,8 +94,8 @@ const zh = (
         <li><strong>分享什么：</strong>一份只有四部分的汇总：格式版本；月份（年和月）；每个阶段（发现新机会、看懂资格、准备好材料、已申请、已参加）达到的机会数，自己记录的和示例 / 模拟的分开计数；以及按机会类型的同样计数。发送前你会先看到这份汇总，发送的就是你看到的那一份。</li>
         <li><strong>不分享什么：</strong>你的姓名、学校、出生日期、任何地点、备注、证据、档案或机会的编号、精确日期，以及录取结果。</li>
         <li><strong>每月一份：</strong>同一个月再次分享会替换这个月的那一份。它和你的账号存在一起，只有你和运营这个服务的人能访问。</li>
-        <li><strong>关闭：</strong>随时可以用同一个开关关闭。关闭即撤回同意，并删除你分享过的全部汇总。删除账号也会一并删除。</li>
-        <li><strong>主办方：</strong>只会看到至少 10 人合在一起的总数，永远看不到单个学生的汇总。这个主办方页面还没有做。</li>
+        <li><strong>关闭：</strong>随时可以用同一个开关关闭。关闭即撤回同意，并删除你分享过的全部汇总。删除账号也会一并删除。撤回会删除你提交过的汇总，所以它们不会计入还没有发布统计的月份；已经发布的月份统计不会重新计算。</li>
+        <li><strong>主办方：</strong>只能看到已经结束的整月的总数，而且只有那个月至少 10 人分享时才会显示。每个数字都只显示为 10 个一档的范围（例如 10–19），永远看不到单个学生的汇总。每个月只计入在这个月开始之前建立、并且已经开启分享的账号。</li>
       </ul>
     </section>
     <section className="rpg-stack">

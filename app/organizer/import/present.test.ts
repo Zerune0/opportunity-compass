@@ -44,6 +44,7 @@ import {
 import type { OrganizerImportRecord } from '@/lib/types';
 import { dictionaries } from '@/messages/catalog';
 import { blindSpotReportLines } from '../blind-spots/test-lines';
+import { cloudPageLines } from '../cloud/test-lines';
 import { importedReportLines } from '../imported/test-lines';
 import ImportPage, { ImportResultArea, type ImportOutcome, type SavedList } from './import-page';
 import { IMPORT_MESSAGES, type ImportMessageKey } from './messages.en';
@@ -231,6 +232,8 @@ function corpus(): ImportLine[] {
     ...importedReportLines(t),
     // C3：机会盲点报告。
     ...blindSpotReportLines(t),
+    // C6：主办方云端页。
+    ...cloudPageLines(t),
   ];
   return [...lines, ...nested];
 }
@@ -328,6 +331,12 @@ describe('参数正好填满占位符，类型与示例一致', () => {
       '../blind-spots/report-view.tsx',
       '../blind-spots/present.ts',
       '../blind-spots/entry-link.tsx',
+      // C6：主办方云端页与导入页上的入口链接。
+      '../cloud/present.ts',
+      '../cloud/cloud-view.tsx',
+      '../cloud/cloud-page.tsx',
+      '../cloud/entry-link.tsx',
+      '../cloud/page.tsx',
     ].map((p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8'));
     const unused = (Object.keys(IMPORT_MESSAGES) as ImportMessageKey[]).filter(
       (k) => !produced.has(k) && !sources.some((src) => src.includes(`"${k}"`) || src.includes(`'${k}'`)),

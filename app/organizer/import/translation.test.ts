@@ -15,10 +15,12 @@ const PENDING = ALL_KEYS.filter(key => !isImportKeyTranslated(key));
 const LANGUAGE_NEUTRAL = new Set(['import.band.zero', 'import.band.range', 'import.band.usd_exact', 'import.band.usd_range', 'import.whatif.uncovered_cause', 'import.program.travel.no']);
 
 describe('Organizer import translation contract', () => {
-  it('every key (C1 + C2 + banding + C3 blind spots) is in the dictionaries with its current English: nothing falls back to English today', () => {
-    expect(ALL_KEYS).toHaveLength(558);
+  it('every key (C1 + C2 + banding + C3 blind spots + C6 cloud) is in the dictionaries with its current English', () => {
+    expect(ALL_KEYS).toHaveLength(558 + 154);
+    expect(ALL_KEYS.filter(key => key.startsWith('import.cloud.'))).toHaveLength(154);
     expect(PENDING).toEqual([]);
-    expect(TRANSLATED).toHaveLength(ALL_KEYS.length);
+    expect(TRANSLATED).toEqual(ALL_KEYS);
+    expect(TRANSLATED).toHaveLength(712);
   });
 
   for (const locale of LOCALES) {

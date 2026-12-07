@@ -17,6 +17,7 @@
  * - 「正式申请」只表示学生记了提交，不代表录取，也不代表产品带来了影响；录取结果（decision）不进任何阶段。
  */
 import { parseISODate } from '../eligibility/dates';
+import { bandCount, type CountBand } from '../joint/bands';
 import { sampleOrigin } from '../sample-origin';
 import { OPPORTUNITY_CATEGORIES } from '../validation';
 import {
@@ -148,6 +149,13 @@ export const SUPPRESSED: SuppressedCount = Object.freeze({ suppressed: true as c
 
 export type MaybeSuppressed = number | SuppressedCount;
 
+/**
+ * 主办方汇总里的一个数字：分档（lib/joint/bands 的 CountBand：0、fewer than 10、宽度 10 的一档）或被压制。
+ * 不给确切值（2026-12-07 用户决定：确切的合计和记录数放在一起能推出个别学生报了什么）。
+ */
+export type BandedCount = CountBand | SuppressedCount;
+export type { CountBand } from '../joint/bands';
+
 export function isSuppressed(v: unknown): v is SuppressedCount {
   return typeof v === 'object' && v !== null && (v as { suppressed?: unknown }).suppressed === true;
 }
@@ -164,8 +172,8 @@ export const OUTCOME_CELL_CAP = 5;
 
 /** 主办方看到的汇总。 */
 export interface OutcomeAggregate {
-  /** 合法的匿名汇总条数；少于最小组规模时被压制。 */
-  record_count: MaybeSuppressed;
+  /** 合法的匿名汇总条数，分档（宽度 10 的一档）；少于最小组规模时被压制。 */
+  record_count: BandedCount;
   /** true = 记录太少，整份汇总不给数字。 */
   suppressed: boolean;
   min_group_size: number;
@@ -176,14 +184,14 @@ export interface OutcomeAggregate {
   period_from: string | null;
   period_to: string | null;
   /**
-   * 各阶段按来源分开。每个数字：0 = 没有记录达到；数字 = 总和（每条记录在每个格子最多计 OUTCOME_CELL_CAP）；
-   * SUPPRESSED = 贡献这个数字的记录（非 0 的记录）少于最小组规模，或总记录太少。
-   * verified 一律为 null（没有核实数据）。
+   * 各阶段按来源分开。每个数字：{ kind: 'zero' } = 没有记录达到；宽度 10 的一档 = 总和所在的档
+   * （每条记录在每个格子最多计 OUTCOME_CELL_CAP）；SUPPRESSED = 贡献这个数字的记录（非 0 的记录）少于最小组规模、
+   * 没有贡献的记录有 1 至 最小组规模 − 1 条（互补规则），或总记录太少。verified 一律为 null（没有核实数据）。
    */
-  stages: Record<OutcomeStage, { self_reported: MaybeSuppressed; simulated: MaybeSuppressed; verified: null }>;
-  categories: Record<'self_reported' | 'simulated', Record<OpportunityCategory, MaybeSuppressed>>;
-  /** 格式不对、被跳过的输入条数；总记录太少时也被压制。 */
-  rejected: MaybeSuppressed;
+  stages: Record<OutcomeStage, { self_reported: BandedCount; simulated: BandedCount; verified: null }>;
+  categories: Record<'self_reported' | 'simulated', Record<OpportunityCategory, BandedCount>>;
+  /** 格式不对、被跳过的输入条数，分档；总记录太少时也被压制。 */
+  rejected: BandedCount;
 }
 
 // ───────────────────────────── 1. 个人汇总 ─────────────────────────────
@@ -366,8 +374,10 @@ export function isAnonymizedOutcomeSummary(v: unknown): v is AnonymizedOutcomeSu
  * 合并许多匿名汇总。规则：
  * - 合法记录少于 minGroupSize（默认 10）条：suppressed = true，所有数字（包括 record_count、rejected）都是 SUPPRESSED；
  * - minGroupSize 只能比 OUTCOME_MIN_GROUP_SIZE 大，传更小的值（包括 1、0、NaN）按 10 处理；
- * - 否则每个数字单独看：没有记录贡献 → 0；贡献（该数字非 0）的记录少于 minGroupSize → SUPPRESSED；
- *   否则给出每条记录截断到 OUTCOME_CELL_CAP 之后的总和；
+ * - 否则每个数字单独看：没有记录贡献 → { kind: 'zero' }；贡献（该数字非 0）的记录少于 minGroupSize → SUPPRESSED；
+ *   没有贡献的记录（记录数 − 贡献者）有 1 至 minGroupSize − 1 条 → SUPPRESSED（互补规则：否则「有几个人报了 0」
+ *   能从记录数和贡献者推出来）；否则给出每条记录截断到 OUTCOME_CELL_CAP 之后的总和所在的档（bandCount，宽度 10）；
+ * - record_count、rejected 也只给档位（bandCount），不给确切值；
  * - 年月范围只在每个出现的月份都有至少 minGroupSize 条记录时给出；
  * - simulated 与 self_reported 永远分开；verified 一律 null。
  * 同一学生多次提交无法在这里去重（匿名汇总没有 id），由云端按账号只保留最新一份（L2 之后）。
@@ -386,12 +396,14 @@ export function aggregateOutcomeSummaries(
   }
   const tooFew = valid.length < min;
 
-  const cell = (values: number[]): MaybeSuppressed => {
+  const cell = (values: number[]): BandedCount => {
     if (tooFew) return SUPPRESSED;
     const contributors = values.filter((n) => n > 0).length;
-    if (contributors === 0) return 0;
+    if (contributors === 0) return bandCount(0);
     if (contributors < min) return SUPPRESSED;
-    return values.reduce((a, b) => a + Math.min(b, OUTCOME_CELL_CAP), 0);
+    const nonContributors = values.length - contributors;
+    if (nonContributors >= 1 && nonContributors < min) return SUPPRESSED;
+    return bandCount(values.reduce((a, b) => a + Math.min(b, OUTCOME_CELL_CAP), 0));
   };
 
   const stages = {} as OutcomeAggregate['stages'];
@@ -412,13 +424,13 @@ export function aggregateOutcomeSummaries(
   const months = [...perMonth.keys()].sort();
   const showPeriod = !tooFew && months.length > 0 && months.every((m) => perMonth.get(m)! >= min);
   return {
-    record_count: tooFew ? SUPPRESSED : valid.length,
+    record_count: tooFew ? SUPPRESSED : bandCount(valid.length),
     suppressed: tooFew,
     min_group_size: min,
     period_from: showPeriod ? months[0] : null,
     period_to: showPeriod ? months[months.length - 1] : null,
     stages,
     categories,
-    rejected: tooFew ? SUPPRESSED : rejected,
+    rejected: tooFew ? SUPPRESSED : bandCount(rejected),
   };
 }
