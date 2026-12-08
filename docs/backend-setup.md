@@ -12,10 +12,11 @@ Accounts and cloud sync (launch task L2) are switched off until the two Supabase
    4. `connect_0001_publishers_and_quests.sql`
    5. `connect_0002_talent_and_invitations.sql`
    6. `connect_0003_reports.sql`
-   7. `organizer_0001_teams_and_summaries.sql`
-   8. `organizer_0002_outcome_stats.sql`
+   7. `connect_0004_reasons_and_guards.sql`
+   8. `organizer_0001_teams_and_summaries.sql`
+   9. `organizer_0002_outcome_stats.sql`
 
-   Each file can be run again without error. The `organizer_*` files also work without the `connect_*` files. After restoring a backup or running with triggers off, re-run `organizer_0001` (its end has a clean-up block). When creating the project, the "Grant API access to new tables automatically" box can stay unticked: the migrations grant exactly what the site needs either way.
+   Each file can be run again without error. The `organizer_*` files also work without the `connect_*` files. After restoring a backup or running with triggers off, re-run `organizer_0001` (its end has a clean-up block). **After re-running any of `connect_0001`–`connect_0003`, run `connect_0004` again**: the older files bring back the old review functions and the old `connect_limit`, and then every new draft is refused with `draft_limit`. To put `connect_0004` live, merge the code first, then run the file as one script, with the Connect gate still closed. When creating the project, the "Grant API access to new tables automatically" box can stay unticked: the migrations grant exactly what the site needs either way.
 3. Authentication → Providers: keep **Email** on (sign-in links, no passwords). Google sign-in is optional.
 4. Authentication → URL configuration: set the Site URL to the live address and add `https://<live address>/account` and `http://localhost:3000/account` to the redirect URLs.
 

@@ -28,13 +28,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * the verification); publisher_status.suspended and error.suspended point to the publisher page, which shows the reason.
  * error.reason_required and error.draft_limit are new.
  */
-const PENDING_F2 = [
-  'connect.cloud.common.publisher_status.unverified',
-  'connect.cloud.common.publisher_status.suspended',
-  'connect.cloud.error.suspended',
-  'connect.cloud.error.reason_required',
-  'connect.cloud.error.draft_limit',
-] as const;
+const PENDING_F2 = [] as const;
 
 /** The F2 source files that name its keys. */
 const F2_FILES = ['./access.ts', './errors.ts', './shell.tsx', './hub-view.tsx', './page.tsx'];

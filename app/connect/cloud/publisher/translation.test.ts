@@ -31,36 +31,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * connect_0004: profile.status_suspended, the reason keys, the suspended and draft-limit sentences are new;
  * profile.suspended, status.rejected and status.removed were reworded (they no longer say that the reason is not shown).
  */
-const PENDING_PUBLISHER = [
-  'connect.cloud.publisher.profile.status_suspended',
-  'connect.cloud.publisher.profile.suspended',
-  'connect.cloud.publisher.reason_label',
-  'connect.cloud.publisher.reason_before_label',
-  'connect.cloud.publisher.reason.identity_not_confirmed',
-  'connect.cloud.publisher.reason.website_mismatch',
-  'connect.cloud.publisher.reason.email_domain_mismatch',
-  'connect.cloud.publisher.reason.contact_person_unclear',
-  'connect.cloud.publisher.reason.rules_broken',
-  'connect.cloud.publisher.reason.profile_changed',
-  'connect.cloud.publisher.reason.upheld_reports',
-  'connect.cloud.publisher.reason.account_not_eligible',
-  'connect.cloud.publisher.reason.reinstated',
-  'connect.cloud.publisher.reason.unknown',
-  'connect.cloud.publisher.reason.none',
-  'connect.cloud.publisher.quests.suspended',
-  'connect.cloud.publisher.quests.draft_limit',
-  'connect.cloud.publisher.status.rejected',
-  'connect.cloud.publisher.status.removed',
-  'connect.cloud.publisher.quest_reason.missing_information',
-  'connect.cloud.publisher.quest_reason.fee_or_upfront_payment',
-  'connect.cloud.publisher.quest_reason.source_not_official',
-  'connect.cloud.publisher.quest_reason.eligibility_unclear',
-  'connect.cloud.publisher.quest_reason.not_an_opportunity',
-  'connect.cloud.publisher.quest_reason.unsafe_or_inappropriate',
-  'connect.cloud.publisher.quest_reason.duplicate',
-  'connect.cloud.publisher.quest_reason.upheld_report',
-  'connect.cloud.publisher.suspended_refused',
-] as const;
+const PENDING_PUBLISHER = [] as const;
 
 /** The source files of this package (both pages: the talent page reuses one publisher key). */
 const FILES = [
