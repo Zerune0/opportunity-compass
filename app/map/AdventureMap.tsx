@@ -15,7 +15,7 @@ import { alternativeQuestHref } from "./alternative-links";
 import { splitOfficial, stepFields } from "./step-details";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { fitText, textMeasurer } from "./fit-text";
+import { fitText, fontsReady, textMeasurers } from "./fit-text";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { Tabs } from "@/components/rpg/Tabs";
 import { catalogOpportunities } from "@/lib/data";
@@ -84,6 +84,14 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   const [pickedStep, setPickedStep] = useState<{ routeId: string; stepId: string }>();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const [mapZoom, setMapZoom] = useState(1);
+  // Map labels are cut to measured widths; once the web fonts have loaded, render again so they are measured with the
+  // real font (widths measured with a fallback font are not cached).
+  const [, setFontsLoaded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void fontsReady().then(() => { if (live) setFontsLoaded(true); });
+    return () => { live = false; };
+  }, []);
   const twoColumns = useSyncExternalStore(subscribeTwoColumns, () => window.matchMedia(twoColumnMedia).matches, () => true);
   const mapNodeRefs = useRef<(SVGGElement | null)[]>([]);
   const [view] = useViewPreference();
@@ -330,8 +338,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                     const yOf = (index: number) => twoColumns ? Math.floor(index / 2) * 106 + 12 : index * 92 + 12;
                     const xOf = (index: number) => !twoColumns ? 72 : index % 2 === 0 ? 30 : 450;
                     const portOf = (index: number) => !twoColumns ? 72 : index % 2 === 0 ? 350 : 450;
-                    const fitTitle = textMeasurer(MAP_TITLE_SIZE);
-                    const fitKind = textMeasurer(MAP_KIND_SIZE);
+                    const [fitTitle, fitKind] = textMeasurers([MAP_TITLE_SIZE, MAP_KIND_SIZE]);
                     return <>
                       <defs><marker id="route-map-arrow" viewBox="0 0 10 10" markerWidth={twoColumns ? 10 : 6} markerHeight={twoColumns ? 10 : 6} refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" className="rpg-map-arrowhead" /></marker></defs>
                       {mapLinks.map((link, edgeIndex) => {

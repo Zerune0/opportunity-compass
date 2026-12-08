@@ -22,6 +22,7 @@ import { CrossPlanSection, journalCalendarItems } from "./CrossPlanSection";
 import { MaterialsSection } from "./MaterialsSection";
 import { JournalTaskTitle } from "../quests/journal-task-title";
 import { Data } from "../quests/quest-i18n";
+import { journalOverview } from "./overview";
 import { QuestList } from "./QuestList";
 import { RecordSummary } from "./RecordSummary";
 import { OutcomesSection } from "./OutcomesSection";
@@ -73,16 +74,9 @@ export function JournalPage() {
     catalog.find((opp) => opp.id === id) ?? context?.userPosted.find((opp) => opp.id === id);
 
   const profile = context?.profile;
-  const active = (context?.entries ?? []).flatMap(entry => {
-    const opportunity = findOpportunity(entry.opportunity_id);
-    return opportunity && entry.application !== "withdrawn" && (!opportunity.deadline || opportunity.deadline >= (context?.today ?? ""))
-      ? [{ entry, opportunity }]
-      : [];
-  }).sort((left, right) => (left.opportunity.deadline ?? "9999").localeCompare(right.opportunity.deadline ?? "9999"));
-  // Open tasks, earliest deadline first. An application the organizer confirmed ineligible is not a next step.
-  const tasks = active.filter(({ entry }) => entry.eligibility_confirmation !== "rejected")
-    .flatMap(({ entry, opportunity }) => entry.tasks.filter(task => !task.done).map(task => ({ entry, task, opportunity })));
-  const next = tasks[0];
+  // Overview lists (next action, current tasks, upcoming deadlines, active applications) skip withdrawn, past-deadline
+  // and organizer-rejected applications; the Applications tab still shows every entry.
+  const { active, tasks, next } = journalOverview(context?.entries ?? [], findOpportunity, context?.today ?? "");
 
   return (
     <div lang={locale} className="journal-page rpg-stack rpg-stack--loose print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">

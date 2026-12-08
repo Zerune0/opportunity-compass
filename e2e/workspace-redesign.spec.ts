@@ -94,7 +94,11 @@ test("home page has one copy of the sample demo steps", async ({ page }) => {
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toBeVisible();
 });
 
-test("organizer: Advanced settings open on an error, stay open while it is fixed, and say how many are set", async ({ page }) => {
+// The auto-open on an error is a safety net that no UI path reaches today: every advanced field sits inside the
+// collapsed section, and step 1 always mounts with valid settings (steps 2 and 3 need them). So this checks what the
+// user can do: the section stays open while an error is fixed with the field focused (it used to fold away), the
+// summary counts what is set, and only switched-on floors count.
+test("organizer: Advanced settings stay open while an error is fixed with the field focused, and say how many are set", async ({ page }) => {
   await page.goto("/organizer");
   await settle(page);
   const advanced = page.locator("details.organizer-advanced");
@@ -112,6 +116,43 @@ test("organizer: Advanced settings open on an error, stay open while it is fixed
   await expect(minGain).toBeFocused();
   await expect(advanced).toHaveAttribute("open", "");
   await expect(summary).toContainText("1 set");
+
+  // A fairness floor switched on counts as set; a wrong ratio there is an error and keeps the section open too.
+  const floor = advanced.getByRole("checkbox", { name: /^Set fairness floor: / }).first();
+  await expect(floor).toBeVisible();
+  await floor.check();
+  await expect(summary).toContainText("2 set");
+  const ratio = advanced.getByRole("spinbutton", { name: /^Minimum coverage ratio \(%\): / }).first();
+  await ratio.fill("150");
+  await expect(ratio).toHaveAttribute("aria-invalid", "true");
+  await ratio.fill("50");
+  await expect(ratio).not.toHaveAttribute("aria-invalid", "true");
+  await expect(ratio).toBeFocused();
+  await expect(advanced).toHaveAttribute("open", "");
+  await floor.uncheck();
+  await expect(summary).toContainText("1 set");
+});
+
+test("passport: closing Add evidence clears a form problem, so reopening starts clean", async ({ page }) => {
+  await page.goto("/passport");
+  await settle(page);
+  await page.getByRole("tab", { name: /^Evidence/ }).click();
+  const open = page.getByRole("button", { name: "Add evidence", exact: true });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Add evidence" });
+  await dialog.getByLabel("Title").fill("Problem evidence");
+  // Passes the browser's URL check but is not HTTP(S), so the app rejects it.
+  await dialog.getByLabel("Link").fill("ftp://example.org/file");
+  await dialog.getByRole("button", { name: "Save evidence" }).click();
+  const problem = "Enter a title, select a type, and use an HTTP or HTTPS link.";
+  await expect(dialog.getByRole("status").filter({ hasText: problem })).toBeVisible();
+  // Shown once, in the dialog only.
+  await expect(page.getByText(problem)).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByText(problem)).toHaveCount(0);
 });
 
 test("map: Open Skill Passport opens the Evidence tab", async ({ page }) => {

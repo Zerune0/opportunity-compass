@@ -30,30 +30,37 @@ export function fitText(text: string, maxWidth: number, measure: (value: string)
 }
 
 let canvas: HTMLCanvasElement | null = null;
-const measurers = new Map<string, (value: string) => number>();
+const widthCache = new Map<string, Map<string, number>>();
 
 /**
- * A width measurer for this font (canvas in the browser; the estimate when canvas text measuring is unavailable).
- * Measurers and their results are cached per font, so re-rendering the map does not measure every label again.
+ * Width measurers for several font sizes of the map's body font (canvas in the browser; the estimate when canvas
+ * text measuring is unavailable). One getComputedStyle call per map render.
+ * Widths are cached per font only once the page's web fonts have loaded (document.fonts.status "loaded"): until then
+ * the canvas may measure a fallback font, so those widths are used for this render only and the map renders again
+ * when the fonts are ready (see AdventureMap).
  */
-export function textMeasurer(fontSize: number, weight = 700): (value: string) => number {
+export function textMeasurers(fontSizes: readonly number[], weight = 700): ((value: string) => number)[] {
   const context = typeof document === "undefined" ? null : (canvas ??= document.createElement("canvas")).getContext?.("2d");
-  if (!context || typeof context.measureText !== "function") return (value) => estimateTextWidth(value, fontSize);
+  if (!context || typeof context.measureText !== "function") return fontSizes.map((size) => (value: string) => estimateTextWidth(value, size));
   const family = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim() || "sans-serif";
-  const font = `${weight} ${fontSize}px ${family}`;
-  const cached = measurers.get(font);
-  if (cached) return cached;
-  const widths = new Map<string, number>();
-  const measure = (value: string) => {
-    let width = widths.get(value);
-    if (width === undefined) {
-      context.font = font;
-      // Never trust a measurement narrower than 90% of the estimate (a fallback font may still be loading).
-      width = Math.max(context.measureText(value).width, estimateTextWidth(value, fontSize) * 0.9);
-      widths.set(value, width);
-    }
-    return width;
-  };
-  measurers.set(font, measure);
-  return measure;
+  const cacheable = !document.fonts || document.fonts.status === "loaded";
+  return fontSizes.map((size) => {
+    const font = `${weight} ${size}px ${family}`;
+    const widths = cacheable ? (widthCache.get(font) ?? widthCache.set(font, new Map()).get(font)!) : new Map<string, number>();
+    return (value: string) => {
+      let width = widths.get(value);
+      if (width === undefined) {
+        context.font = font;
+        // Never trust a measurement narrower than 90% of the estimate (a fallback font may still be in use).
+        width = Math.max(context.measureText(value).width, estimateTextWidth(value, size) * 0.9);
+        widths.set(value, width);
+      }
+      return width;
+    };
+  });
+}
+
+/** Resolves once the page's web fonts have loaded (immediately where the Font Loading API is missing). */
+export function fontsReady(): Promise<unknown> {
+  return typeof document !== "undefined" && document.fonts ? document.fonts.ready : Promise.resolve();
 }

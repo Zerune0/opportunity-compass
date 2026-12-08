@@ -8,7 +8,7 @@ import { useId, useRef, type ReactNode } from "react";
  * (showModal), so focus moves into the card, Escape closes it and the page behind is inert. Clicking outside
  * the card also closes it.
  */
-export function DetailDialog({ label, title, subject, triggerClassName = "rpg-link-button", printCopy = true, children }: {
+export function DetailDialog({ label, title, subject, triggerClassName = "rpg-link-button", printCopy = true, onClose, children }: {
   label: string;
   /** Class for the trigger button: a text link by default, or a tag (e.g. "rpg-tag rpg-tag--button"). */
   triggerClassName?: string;
@@ -17,6 +17,8 @@ export function DetailDialog({ label, title, subject, triggerClassName = "rpg-li
   subject?: string;
   /** A closed dialog does not print: by default the full text is printed in place of the label. */
   printCopy?: boolean;
+  /** Called after the dialog closes (Close button, Escape, a click outside, or code calling close()). */
+  onClose?: () => void;
   children: ReactNode;
 }) {
   const { t, locale } = useTranslation();
@@ -32,6 +34,7 @@ export function DetailDialog({ label, title, subject, triggerClassName = "rpg-li
         ref={ref}
         className="rpg-dialog"
         aria-labelledby={titleId}
+        onClose={onClose}
         onClick={(event) => {
           if (event.target === ref.current) ref.current?.close();
         }}

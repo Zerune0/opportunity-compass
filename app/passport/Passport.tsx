@@ -171,7 +171,10 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           })}</ul> : profile && profile.skills == null ? <p>{t("Unknown")}</p> : <p>{t("passport.noSkills")}</p>}
         </QuestCard> },
         { id: "evidence", label: t("quests.profileField.evidence"), badge: profile ? String(profile.evidence.length) : undefined, content: <>
-      <DetailDialog label={t("Add evidence")} title={t("Add evidence")} triggerClassName="rpg-button rpg-button--primary" printCopy={false}>
+      <DetailDialog label={t("Add evidence")} title={t("Add evidence")} triggerClassName="rpg-button rpg-button--primary" printCopy={false}
+        // A form problem belongs to that attempt: closing the dialog clears it, so reopening starts clean. (Functional
+        // update: a successful save sets "Evidence saved." and closes the dialog in the same handler.)
+        onClose={() => setMessage((current) => current === formInvalidMessage || current === saveFailedMessage ? "" : current)}>
         <form className="rpg-stack rpg-evidence-form" onSubmit={submit}>
           <label>{t("Title")} <input name="title" required /></label>
           <label>{t("Type")} <select name="kind">{kinds.map((kind) => <option key={kind} value={kind}>{uiLabel(kind.replaceAll("_", " "))}</option>)}</select></label>

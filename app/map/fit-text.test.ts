@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateTextWidth, fitText, textMeasurer } from "./fit-text";
+import { estimateTextWidth, fitText, textMeasurers } from "./fit-text";
 
 describe("map node labels fit their box", () => {
   const measure = (value: string) => estimateTextWidth(value, 17);
@@ -27,6 +27,8 @@ describe("map node labels fit their box", () => {
   });
 
   it("falls back to the estimate without a DOM", () => {
-    expect(textMeasurer(17)("数据")).toBe(34);
+    const [title, kind] = textMeasurers([17, 16]);
+    expect(title("数据")).toBe(34);
+    expect(kind("数据")).toBe(32);
   });
 });
