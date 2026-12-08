@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Bungee, Chivo, Silkscreen } from "next/font/google";
 import Link from "next/link";
 import { SiteNav } from "@/components/rpg";
-import { DocumentLanguage, MainNavigation } from "@/components/rpg/site-language";
+import { DocumentLanguage, MainNavigation, SkipLink } from "@/components/rpg/site-language";
+import { MAIN_CONTENT_ID } from "@/components/rpg/main-content";
 import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
 import "./workspace-layout.css";
@@ -40,6 +41,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${bungee.variable} ${chivo.variable} ${silkscreen.variable}`}>
       <body className="min-h-screen antialiased">
+        <SkipLink />
         <PwaRegister />
         <DocumentLanguage />
         <header className="shell-bar crt print:hidden">
@@ -50,7 +52,7 @@ export default function RootLayout({
             <SiteNav items={navItems} />
           </MainNavigation>
         </header>
-        <main className="shell-main">{children}</main>
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="shell-main">{children}</main>
         <MonitoringStart />
       </body>
     </html>

@@ -45,6 +45,7 @@ import {
 } from '@/lib/joint/whatif';
 import { toClientScenarioEntry } from './client-entry';
 import { sampleNames, sampleText } from './sample-text';
+import { sampleCopyKey, sampleCopyText } from './sample-copy';
 
 const state: { locale: Locale; step: 1 | 2 | 3 } = { locale: 'en', step: 1 };
 
@@ -287,7 +288,33 @@ describe('/organizer (sample scenarios) in zh and es', () => {
     const view = runWhatIf(e.scenario, defaultWhatIfInput(e.scenario), e.floors);
     const html = render('en', createElement(SampleResultsView, { entry: e, view, step: 3 }));
     expect(html).not.toContain('<span lang="en"');
-    for (const a of view.assumptions) expect(decode(html)).toContain(a);
+    for (const a of view.assumptions) {
+      const sample = sampleCopyKey(a);
+      expect(decode(html)).toContain(sample ? dictionaries.en[sample] : a);
+    }
+  });
+
+  it('shows sample opportunities as samples, not as developer placeholders (every language)', () => {
+    for (const e of entries) {
+      const view = runWhatIf(e.scenario, defaultWhatIfInput(e.scenario), e.floors);
+      for (const locale of ['en', 'zh', 'es'] as const) {
+        const text = decode(render(locale, createElement(SampleResultsView, { entry: e, view, step: 3 })));
+        expect(text).not.toMatch(/Placeholder|placeholder|to be replaced|占位|marcador/);
+      }
+    }
+    expect(sampleCopyKey('Opportunities are placeholders for now, to be replaced with real opportunities verified by a person (official link + verification date).'))
+      .toBe('organizer.ui.assume.sample_opportunities');
+    expect(sampleCopyKey('Some other sentence.')).toBeNull();
+    // A scenario with both sample and real opportunities (lib/joint/whatif.ts): the mixed sentence, with its counts.
+    const t = (locale: Locale) => (key: MessageKey, values: Record<string, string | number> = {}) =>
+      dictionaries[locale][key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
+    const one = 'One opportunity is a placeholder; the other is a real listing, used here with sample students and a simulated support provider. Its real organizer is not involved and offers none of these support measures.';
+    const many = '2 opportunities are placeholders; the other 3 are real listings, used here with sample students and a simulated support provider. Their real organizers are not involved and offer none of these support measures.';
+    expect(sampleCopyText(one, 'en', t('en'))).toBe('One opportunity is a sample written for this demo, not a real listing; the other is a real listing, used here with sample students and a simulated support provider. Its real organizer is not involved and offers none of these support measures.');
+    expect(sampleCopyText(many, 'en', t('en'))).toMatch(/^2 opportunities are samples .*; the other 3 are real listings/);
+    expect(sampleCopyText(many, 'zh', t('zh'))).toContain('其中 2 个机会是为本演示编写的示例');
+    expect(sampleCopyText(many, 'zh', t('zh'))).not.toMatch(/placeholder|占位/);
+    expect(sampleCopyText('Some other sentence.', 'en', t('en'))).toBeNull();
   });
 });
 

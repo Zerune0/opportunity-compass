@@ -52,8 +52,10 @@ export function urlForTabLink(href: string, ids: readonly string[], id: string, 
  * Tabs that show one part of a long page at a time (WAI-ARIA tabs pattern, automatic activation).
  * - The chosen tab is kept in ?<param>= (replaceState, so Back still leaves the page) and read on load;
  *   also when an in-page link opens another tab.
- * - The badge follows the label after a screen-reader-only ", " so the tab is read as "My quests, 2", not "My quests2"
- *   (not an aria-label: the name must keep the visible text, axe label-content-name-mismatch).
+ * - With a badge, the name is one screen-reader-only text "My quests, 2" and the visible label and badge are
+ *   aria-hidden. Not an aria-label (the name must keep the visible text, axe label-content-name-mismatch), and not a
+ *   separate sr-only ", " between label and badge: that span is out of flow, so browsers put a space before it and
+ *   read "My quests , 2". One complete sr-only text does not depend on font size or on how the parts are laid out.
  * - ArrowLeft / ArrowRight / Home / End move between tabs.
  * - `keepAll` (default): every panel stays rendered; inactive ones are hidden on screen and printed.
  *   With keepAll false, only the active panel has content (for panels that must not exist twice, such as ids).
@@ -137,9 +139,11 @@ export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
             tabIndex={active === t.id ? 0 : -1}
             onClick={() => choose(t.id)}
           >
-            {t.label}
-            {t.badge && <span className="sr-only">, </span>}
-            {t.badge && <span className="quest-tabs__badge">{t.badge}</span>}
+            {t.badge ? <>
+              <span aria-hidden="true">{t.label}</span>
+              <span aria-hidden="true" className="quest-tabs__badge">{t.badge}</span>
+              <span className="sr-only">{`${t.label}, ${t.badge}`}</span>
+            </> : t.label}
           </button>
         ))}
       </div>
