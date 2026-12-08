@@ -2,7 +2,7 @@
 
 import { LanguagePicker, useTranslation } from "./translation";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { ViewPreference } from "@/lib/types";
 import { useViewPreference, viewToggleApplies, viewToggleHint } from "./view-preference";
@@ -14,25 +14,45 @@ type SiteNavProps = {
 const viewLabels: Record<ViewPreference, string> = { adventure: "Adventure View", classic: "Classic View" };
 
 export function SiteNav({ items }: SiteNavProps) {
-  const { label, locale } = useTranslation();
+  const { t, label, locale } = useTranslation();
   const pathname = usePathname() ?? "";
+  const more = useRef<HTMLDetailsElement>(null);
+  const showViewToggle = viewToggleApplies(pathname);
+  const quickPaths = ["/quests", "/map", "/passport", "/journal"];
+  const renderItem = (item: SiteNavProps["items"][number]) => {
+    const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+    return (
+      <li key={item.href}>
+        <Link href={item.href} className="shell-link" aria-current={current ? "page" : undefined}
+          onClick={() => { if (more.current) more.current.open = false; }}>
+          {label(item.label)}
+        </Link>
+      </li>
+    );
+  };
   return (
     <>
-    <ul className="shell-links" lang={locale}>
-      {items.map((item) => {
-        const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
-        return (
-          <li key={item.href}>
-            <Link href={item.href} className="shell-link" aria-current={current ? "page" : undefined}>
-              {label(item.label)}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-    <LanguagePicker />
-    {/* Not rendered at all on pages the preference does not change. */}
-    {viewToggleApplies(pathname) && <ViewToggle pathname={pathname} />}
+      <ul className="shell-links desktop-links" lang={locale}>{items.map(renderItem)}</ul>
+      <LanguagePicker />
+      <ul className="shell-links mobile-links" lang={locale}>
+        {items.filter(item => quickPaths.includes(item.href)).map(renderItem)}
+        <li>
+          <details ref={more} className="shell-more" onKeyDown={(event) => {
+            if (event.key !== "Escape" || !event.currentTarget.open) return;
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }}>
+            <summary>{t("shell.more")}</summary>
+            <div className="shell-more__menu">
+              <ul className="shell-links shell-more__links">
+                {items.filter(item => !quickPaths.includes(item.href)).map(renderItem)}
+              </ul>
+              {showViewToggle && <ViewToggle pathname={pathname} />}
+            </div>
+          </details>
+        </li>
+      </ul>
+      {showViewToggle && <div className="desktop-view-choice"><ViewToggle pathname={pathname} /></div>}
     </>
   );
 }

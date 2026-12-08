@@ -15,9 +15,9 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   const firstStep = map.getByRole("listitem", { name: /Step 2 of/ });
   await expect(firstStep).toBeFocused();
   await page.keyboard.press("Enter");
-  const stepDetails = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Finish an intro Python exercise set" }) }).locator("details.rpg-step-details");
-  await expect(stepDetails).toHaveAttribute("open", "");
-  await expect(stepDetails.locator("summary")).toBeFocused();
+  const stepDetails = page.locator(".map-next-step");
+  await expect(stepDetails.getByRole("heading", { name: "Finish an intro Python exercise set" })).toBeVisible();
+  await expect(stepDetails.getByRole("heading", { level: 2 })).toBeFocused();
 
   const details = page.getByRole("link", { name: "Details and Quest Journal" });
   await details.focus();
@@ -41,6 +41,8 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await openJournal.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/journal$/);
+  await page.getByRole("tab", { name: /^Applications/ }).focus();
+  await page.keyboard.press("Enter");
   // Each status line keeps its buttons behind a "Record" disclosure; open the application one with the keyboard first.
   const recordApplication = page.locator("summary").filter({ hasText: "Your application" }).first();
   await recordApplication.focus();
@@ -54,7 +56,11 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await passport.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/passport$/);
-  const evidence = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Add evidence" }) });
+  await page.getByRole("tab", { name: /^Evidence/ }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Add evidence", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const evidence = page.getByRole("dialog", { name: "Add evidence" });
   const title = evidence.getByLabel("Title");
   await title.focus();
   await page.keyboard.type("Keyboard route evidence");

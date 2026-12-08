@@ -102,6 +102,7 @@ test("local profile, Journal note and route snapshot stay out of cached pages an
   await page.goto(`/quests/${DEMO_OPPORTUNITY_ID}`);
   await page.getByRole("region", { name: "Quest Journal" }).getByRole("button", { name: "Add to my Quest Journal" }).click();
   await page.goto("/journal");
+  await page.getByRole("tab", { name: /^Applications/ }).click();
   await page.getByText("Optional: your own feedback").click();
   await page.getByLabel("What helped or did not help? (optional)").fill(noteMarker);
   await page.getByRole("button", { name: "Save feedback" }).click();

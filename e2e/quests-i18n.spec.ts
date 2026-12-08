@@ -135,7 +135,9 @@ test("adding a quest in Chinese stores the same Journal task titles as in Englis
   // Still Chinese: the Journal shows the catalog title as written with the translated marker.
   await page.goto("/journal");
   await settle(page);
+  await page.getByRole("tab", { name: new RegExp(`^${zh["journal.applications"]}`) }).click();
   const suggested = english.find((title) => title.endsWith(" (suggested)"))!.slice(0, -" (suggested)".length);
-  await expect(page.getByText(`${suggested}（建议）`, { exact: true })).toBeVisible();
-  await expect(page.getByText(" (suggested)", { exact: false })).toHaveCount(0);
+  const applications = page.getByRole("tabpanel", { name: new RegExp(`^${zh["journal.applications"]}`) });
+  await expect(applications.getByText(`${suggested}（建议）`, { exact: true })).toBeVisible();
+  await expect(applications.getByText(" (suggested)", { exact: false })).toHaveCount(0);
 });

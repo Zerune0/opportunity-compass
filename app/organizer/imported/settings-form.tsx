@@ -260,8 +260,8 @@ export function SettingsForm({ settings, intended, problems, reimport, catalog, 
         </div>
       )}
       <OpportunitiesSection settings={settings} catalog={catalog} at={at} id={id} />
-      <MeasuresSection settings={settings} intended={intended} at={at} id={id} />
-      <section className="space-y-3">
+      <div className="workbench-grid organizer-settings-grid">
+      <section className="rpg-card">
         <Field
           id={id("budget")}
           label={t("import.budget.label")}
@@ -274,6 +274,8 @@ export function SettingsForm({ settings, intended, problems, reimport, catalog, 
         <p className="text-sm text-gray-700">{t("import.whatif.mode_note")}</p>
         <p className="text-sm text-gray-700">{t("import.whatif.floors_note")}</p>
       </section>
+      <MeasuresSection settings={settings} intended={intended} at={at} id={id} />
+      </div>
     </div>
   );
 }

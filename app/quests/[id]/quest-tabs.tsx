@@ -15,7 +15,7 @@ export function tabFromSearch(search: string, ids: string[]): string {
  * Quest details split into tabs so only one part shows at a time. The tab is kept in ?tab= (replaced, not pushed,
  * so Back still leaves the page), arrow keys move between tabs, and every panel prints.
  */
-export function QuestTabs({ tabs }: { tabs: QuestTab[] }) {
+export function QuestTabs({ tabs, syncUrl = true }: { tabs: QuestTab[]; syncUrl?: boolean }) {
   const { t: translate } = useQuestT();
   const ids = tabs.map((t) => t.id);
   const [active, setActive] = useState(ids[0]);
@@ -24,16 +24,19 @@ export function QuestTabs({ tabs }: { tabs: QuestTab[] }) {
   const idsKey = ids.join(",");
 
   useEffect(() => {
+    if (!syncUrl) return;
     const timer = window.setTimeout(() => setActive(tabFromSearch(window.location.search, idsKey.split(","))));
     return () => window.clearTimeout(timer);
-  }, [idsKey]);
+  }, [idsKey, syncUrl]);
 
   const choose = (id: string, focus = false) => {
     setActive(id);
-    const url = new URL(window.location.href);
-    if (id === ids[0]) url.searchParams.delete("tab");
-    else url.searchParams.set("tab", id);
-    window.history.replaceState(window.history.state, "", url);
+    if (syncUrl) {
+      const url = new URL(window.location.href);
+      if (id === ids[0]) url.searchParams.delete("tab");
+      else url.searchParams.set("tab", id);
+      window.history.replaceState(window.history.state, "", url);
+    }
     if (focus) listRef.current?.querySelector<HTMLButtonElement>(`[data-tab="${id}"]`)?.focus();
   };
 

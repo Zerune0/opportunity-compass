@@ -11,7 +11,10 @@ const TEXT = /Unverified: not checked by anyone/;
 test("keyboard: Enter and Space toggle, Escape closes and returns focus to the button", async ({ page }) => {
   await page.goto("/passport");
   await settle(page);
-  const button = page.getByRole("button", { name: NAME }).first();
+  await page.getByRole("tab", { name: /^Evidence/ }).click();
+  await page.getByRole("button", { name: "Add evidence", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add evidence" });
+  const button = dialog.getByRole("button", { name: NAME });
   const panel = page.locator(`#${await button.getAttribute("aria-controls")}`);
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await expect(panel).toBeHidden();
@@ -34,7 +37,7 @@ test("keyboard: Enter and Space toggle, Escape closes and returns focus to the b
   // A click outside closes it.
   await button.click();
   await expect(panel).toBeVisible();
-  await page.getByRole("heading", { level: 1 }).click();
+  await dialog.getByRole("heading", { name: "Add evidence" }).click();
   await expect(panel).toBeHidden();
   await expect(button).toHaveAttribute("aria-expanded", "false");
 });
@@ -45,7 +48,10 @@ test.describe("touch on a phone", () => {
   test("a tap opens it inside the viewport; a tap elsewhere closes it", async ({ page }) => {
     await page.goto("/passport");
     await settle(page);
-    const button = page.getByRole("button", { name: NAME }).first();
+    await page.getByRole("tab", { name: /^Evidence/ }).click();
+  await page.getByRole("button", { name: "Add evidence", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add evidence" });
+  const button = dialog.getByRole("button", { name: NAME });
     const panel = page.locator(`#${await button.getAttribute("aria-controls")}`);
     const target = await button.boundingBox();
     expect(target!.width).toBeGreaterThanOrEqual(24);
@@ -58,7 +64,7 @@ test.describe("touch on a phone", () => {
     // Below the button, so it does not cover the field above it.
     const after = (await button.boundingBox())!; // the tap may have scrolled the page
     expect(box.y).toBeGreaterThanOrEqual(after.y + after.height - 1);
-    await page.getByRole("heading", { level: 1 }).tap();
+    await dialog.getByRole("heading", { name: "Add evidence" }).tap();
     await expect(panel).toBeHidden();
   });
 });
