@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { sampleProfiles } from "@/lib/data";
+import { catalogOpportunities, sampleProfiles } from "@/lib/data";
 import { planRoutes } from "@/lib/path";
-import type { Opportunity, StudentProfile } from "@/lib/types";
-import { evidenceLinkSnapshots } from "./evidence-link-snapshots";
-import { nextSnapshot } from "./plan-snapshots";
+import type { Opportunity, PlanSnapshot, StudentProfile } from "@/lib/types";
+import { LINK_NO_CHANGE_REASONS, evidenceLinkSnapshots, linkNoChangeReason } from "./evidence-link-snapshots";
+import { nextSnapshot, planChanged, safeDiff } from "./plan-snapshots";
 const today = "2026-11-19";
 // Snapshot of mlh-open-source-week-2026 as of 2026-11-19, kept in the test so data edits do not change it.
 const opp = {
@@ -83,5 +83,51 @@ describe("Explicit evidence link replay", () => {
     expect(evidenceLinkSnapshots(null, before, before, opp, "existing", prep.id, today)).toEqual([]);
     expect(evidenceLinkSnapshots(null, after, after, opp, "existing", prep.id, today)).toEqual([]);
     expect(evidenceLinkSnapshots(null, before, { ...after, id: "another" }, opp, "existing", prep.id, today)).toEqual([]);
+  });
+});
+
+// Reviewer report: a "Linked existing evidence" replay step said only "The routes did not change." right after a link.
+// The real cause must be named: the step was already covered, the step is in no route, or there are no routes at all.
+describe("Explicit evidence link replay explains an unchanged plan", () => {
+  const realCatalog = catalogOpportunities();
+  const club = realCatalog.find((o) => o.id === "sample-climate-code-club-2027")!;
+  const maya = sampleProfiles().find((p) => p.id === "sample-maya")!;
+  const linked = (profile: StudentProfile, evidenceId: string, prepId: string): StudentProfile => ({
+    ...profile,
+    evidence: profile.evidence.map((item) => item.id === evidenceId
+      ? { ...item, prep_item_ids: [...(item.prep_item_ids ?? []), `${club.id}:${prepId}`] } : item),
+  });
+  const why = (snapshots: PlanSnapshot[]) => {
+    const [before, after] = snapshots;
+    const diff = safeDiff(before.plan, after.plan)!;
+    return { changed: planChanged(before.plan, after.plan, diff), reason: linkNoChangeReason(after.trigger_detail) };
+  };
+
+  it("names the evidence that already covered the step (Maya's course already covers the Python step)", () => {
+    const after = linked(maya, "ev-maya-1", "prep-python-basics");
+    const snapshots = evidenceLinkSnapshots(null, maya, after, club, "ev-maya-1", "prep-python-basics", today, realCatalog);
+    expect(why(snapshots)).toEqual({ changed: false, reason: LINK_NO_CHANGE_REASONS.already_covered });
+  });
+
+  it("says when the step is in no current route", () => {
+    // A preparation id that clashes with the fixed "Submit the application" step is left out of every route.
+    const noStep = { ...club, preparation: club.preparation.map((p) => p.id === "prep-statement" ? { ...p, id: "submit-application" } : p) } as Opportunity;
+    const after: StudentProfile = { ...maya, evidence: maya.evidence.map((e) => ({ ...e, prep_item_ids: [`${club.id}:submit-application`] })) };
+    const snapshots = evidenceLinkSnapshots(null, maya, after, noStep, "ev-maya-1", "submit-application", today, realCatalog);
+    expect(why(snapshots)).toEqual({ changed: false, reason: LINK_NO_CHANGE_REASONS.not_in_routes });
+  });
+
+  it("says when the opportunity has no routes", () => {
+    const blocked = { ...club, requirements: [...club.requirements, { id: "req-grade-x", label: "Grade 12 only", hard: true, type: "grade", min: 12, max: 12, source_text: "Sample record: grade 12 only." }] } as Opportunity;
+    const after = linked(maya, "ev-maya-1", "prep-statement");
+    const snapshots = evidenceLinkSnapshots(null, maya, after, blocked, "ev-maya-1", "prep-statement", today, realCatalog);
+    expect(snapshots[0].plan.status).toBe("blocked");
+    expect(why(snapshots)).toEqual({ changed: false, reason: LINK_NO_CHANGE_REASONS.blocked });
+  });
+
+  it("adds no reason when the link did change the routes", () => {
+    const after = linked(maya, "ev-maya-1", "prep-statement");
+    const snapshots = evidenceLinkSnapshots(null, maya, after, club, "ev-maya-1", "prep-statement", today, realCatalog);
+    expect(why(snapshots)).toEqual({ changed: true, reason: null });
   });
 });

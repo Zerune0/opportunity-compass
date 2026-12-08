@@ -3779,5 +3779,17 @@
   "connect.cloud.common.more_about": "了解更多：{topic}",
   "connect.cloud.publisher.steps.to_quests": "继续查看你的任务",
   "connect.cloud.sharing.steps.invitations": "邀请",
-  "connect.cloud.sharing.steps.invitations_waiting": "邀请（{count} 条待回复）"
+  "connect.cloud.sharing.steps.invitations_waiting": "邀请（{count} 条待回复）",
+  "journal.task.coveredByEvidence": "已由证据完成",
+  "map.replay.link.alreadyCovered": "关联之前，你的证据已经覆盖了这一步（地图上它本来就已跳过），所以路线没有变化。",
+  "map.replay.link.notInRoutes": "这条证据关联的步骤不在当前任何一条路线里，没有可以跳过的步骤，所以路线没有变化。",
+  "map.replay.link.blocked": "这个机会目前没有路线（有一条必须满足的资格条件不满足），所以关联证据不会改变路线。",
+  "passport.link.alreadyCovered": "已关联。你的证据之前就已覆盖这一步，规划器本来就已跳过它，路线没有变化。",
+  "map.step.material.resume": "简历（任务日志 → 材料）",
+  "map.step.material.transcript": "成绩单（任务日志 → 材料）",
+  "map.step.material.personal_statement": "个人陈述（任务日志 → 材料）",
+  "map.step.material.essay": "申请文章（任务日志 → 材料）",
+  "map.step.openJournalMaterials": "打开任务日志 → 材料",
+  "map.step.materialNote": "请在任务日志 → 材料中准备好这份材料。地图路线只根据技能护照里的证据调整，材料准备好了也不会因此跳过这一步。",
+  "map.step.materialNoteLabel": "这份材料在哪里准备"
 }

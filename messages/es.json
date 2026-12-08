@@ -3779,5 +3779,17 @@
   "connect.cloud.common.more_about": "Más sobre: {topic}",
   "connect.cloud.publisher.steps.to_quests": "Continuar a tus misiones",
   "connect.cloud.sharing.steps.invitations": "Invitaciones",
-  "connect.cloud.sharing.steps.invitations_waiting": "Invitaciones (por responder: {count})"
+  "connect.cloud.sharing.steps.invitations_waiting": "Invitaciones (por responder: {count})",
+  "journal.task.coveredByEvidence": "Cubierto por tu evidencia",
+  "map.replay.link.alreadyCovered": "Tu evidencia ya cubría este paso antes de vincularla (el mapa ya lo omitía), así que las rutas no cambiaron.",
+  "map.replay.link.notInRoutes": "Esta evidencia está vinculada a un paso que no aparece en ninguna ruta actual, así que no había nada que omitir y las rutas no cambiaron.",
+  "map.replay.link.blocked": "Esta oportunidad no tiene rutas ahora mismo (no se cumple un requisito de elegibilidad obligatorio), así que el vínculo no podía cambiarlas.",
+  "passport.link.alreadyCovered": "Vinculado. Tu evidencia ya cubría este paso, así que el planificador ya lo omitía y las rutas no cambiaron.",
+  "map.step.material.resume": "Currículum (Diario de misiones → Materiales)",
+  "map.step.material.transcript": "Expediente académico (Diario de misiones → Materiales)",
+  "map.step.material.personal_statement": "Declaración personal (Diario de misiones → Materiales)",
+  "map.step.material.essay": "Ensayo (Diario de misiones → Materiales)",
+  "map.step.openJournalMaterials": "Abrir Diario de misiones → Materiales",
+  "map.step.materialNote": "Prepara este material en Diario de misiones → Materiales. Las rutas del mapa solo cambian con la evidencia del Pasaporte de habilidades, así que tener el material listo no omite este paso.",
+  "map.step.materialNoteLabel": "Dónde preparar este material"
 }

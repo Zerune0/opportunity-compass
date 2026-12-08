@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { JournalEntry, Opportunity } from "@/lib/types";
+import type { JournalEntry, Opportunity, StudentProfile } from "@/lib/types";
 import { JournalEntryCard } from "./JournalEntryCard";
 
 beforeAll(() => vi.stubGlobal("React", React));
@@ -54,5 +54,43 @@ describe("Quest Journal entry: official page link", () => {
   it("still links the saved address of a catalog opportunity that left the catalog", () => {
     const page = render(entry(catalogOpp.id, OFFICIAL_URL), undefined);
     expect(page).toContain(`href="${OFFICIAL_URL}"`);
+  });
+});
+
+describe("Quest Journal entry: tasks the student's evidence covers", () => {
+  const prepOpp = {
+    ...catalogOpp,
+    preparation: [
+      { id: "prep-a", title: "Fixture step A", skill: "python", evidence_kind: "project" },
+      { id: "prep-b", title: "Fixture step B", skill: null, evidence_kind: null },
+    ],
+  } as unknown as Opportunity;
+  const withTasks: JournalEntry = {
+    ...entry(prepOpp.id, OFFICIAL_URL),
+    tasks: [
+      { id: "task-prep-a", title: "Fixture step A", prep_item_id: "prep-a", done: false },
+      { id: "task-prep-b", title: "Fixture step B", prep_item_id: "prep-b", done: false },
+    ],
+  };
+  const profile = {
+    id: "fixture-student",
+    evidence: [{ id: "ev-1", title: "Fixture notebook", kind: "project", skills: ["python"], status: "self_reported", added_on: "2026-11-19" }],
+  } as unknown as StudentProfile;
+  const renderWith = (p: StudentProfile | null) => renderToStaticMarkup(React.createElement(JournalEntryCard, {
+    entry: withTasks, opportunity: prepOpp, profileId: "fixture-student", profile: p, today: "2026-11-19", onChange: () => {},
+  }));
+
+  it("marks a covered task with the map's reason instead of \"Not done\"", () => {
+    const page = renderWith(profile);
+    const items = page.split("<li").slice(1);
+    expect(items[0]).toContain("Covered by your evidence");
+    expect(items[0]).toContain("Already covered by &quot;Fixture notebook&quot;");
+    expect(items[0]).not.toContain("Not done");
+    expect(items[1]).toContain("Not done");
+    expect(items[1]).not.toContain("Covered by your evidence");
+  });
+
+  it("shows every task as not done without a profile", () => {
+    expect(renderWith(null)).not.toContain("Covered by your evidence");
   });
 });
