@@ -34,15 +34,23 @@ for (const view of ["adventure", "classic"] as const) {
     await expect(firstNew).toBeFocused();
     await expect(firstNew).toBeInViewport();
 
-    // Back from a details page returns to the same 20 results.
-    const title = await page.locator('[data-board-index="15"] a[href^="/quests/"]').first().innerText();
-    await page.locator('[data-board-index="15"] a[href^="/quests/"]').first().click();
+    // Back from a details page returns to the same 20 results, including when opened from the desktop preview.
+    const titleLink = page.locator('[data-board-index="15"] a[href^="/quests/"]').first();
+    const title = await titleLink.innerText();
+    await titleLink.click();
+    if (view === "adventure") {
+      const preview = page.getByRole("complementary", { name: "Selected opportunity" });
+      await expect(preview.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
+      await expect(items(page)).toHaveCount(20);
+      await preview.getByRole("link", { name: "Open full details" }).click();
+    }
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await page.goBack();
     await settle(page);
     await expect(items(page)).toHaveCount(20);
 
     // Changing a filter starts again at the first ten.
+    await page.getByRole("button", { name: "Show filters" }).click();
     await page.getByRole("group", { name: "Filter opportunities" }).getByRole("checkbox", { name: "Online or hybrid" }).check();
     await expect(page).not.toHaveURL(/[?&]show=/);
     await expect(page).toHaveURL(/[?&]remote=1/);
@@ -62,8 +70,10 @@ test("Quest Board: Saved only is paged too, and the comparison uses every saved 
   await openBoard(page, "adventure");
   const more = page.getByRole("button", { name: /^Show \d+ more \(\d+ left\)$/ });
   while (await more.count()) await more.click();
-  const ids = await page.locator("[data-board-index]").evaluateAll((nodes) =>
-    nodes.map((n) => decodeURIComponent(n.querySelector('a[href^="/quests/"]')!.getAttribute("href")!.slice("/quests/".length))));
+  const ids = await items(page).evaluateAll((nodes) => nodes.map((node) => {
+    const link = node.querySelector<HTMLAnchorElement>('a[href^="/quests/"]')!;
+    return decodeURIComponent(link.pathname.slice("/quests/".length));
+  }));
   expect(ids.length).toBeGreaterThan(10);
   await page.evaluate(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)), { key: storeKey("saved_opportunity_ids"), ids });
   await page.goto("/quests?savedOnly=1");
