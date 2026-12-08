@@ -1,5 +1,6 @@
 "use client";
 
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
 import { Tabs } from "@/components/rpg/Tabs";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import { useTranslation } from "@/components/rpg/translation";
@@ -127,14 +128,9 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
   }
 
   return (
-    <div className="rpg-stack rpg-stack--loose passport-workspace" lang={locale}>
-      <header className="v2-page-head">
-        <div>
-          <h1>{t("Skill Passport")}</h1>
-          <p>{t("passport.intro")}</p>
-        </div>
-        {opportunityId && <a className="v2-outline-button" href={`/map?opp=${encodeURIComponent(opportunityId)}`}>{t("Return to Adventure Map")}</a>}
-      </header>
+    <div className="arcade-screen rpg-stack passport-workspace" lang={locale}>
+      <ArcadeHeading icon="medal" title={t("Skill Passport")} description={t("passport.intro")}
+        action={opportunityId && <a className="v2-outline-button" href={`/map?opp=${encodeURIComponent(opportunityId)}`}>{t("Return to Adventure Map")}</a>} />
       {profile && <QuestCard className="passport-summary">
         <div className="passport-identity">
           <span className="passport-avatar" aria-hidden="true">
@@ -151,13 +147,18 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
               {profile.grade && <span>{t("Grade")} {profile.grade}</span>}
               {profile.region && <span>{regionLabel(profile.region, t)}</span>}
             </p>
-          </div>
-        </div>
-        <a href="#passport-profile-editor" className="v2-outline-button" onClick={() => {
+            <a href="#passport-profile-editor" className="passport-profile-link" onClick={() => {
           const editor = document.querySelector<HTMLDetailsElement>("#passport-profile-editor");
           if (editor) editor.open = true;
           window.requestAnimationFrame(() => editor?.querySelector("summary")?.focus());
-        }}>{t("passport.manageProfile")}</a>
+        }}>{t("Edit your profile")}</a>
+          </div>
+        </div>
+        <dl className="passport-stats">
+          <div><dt>{t("Skills")}</dt><dd>{profile.skills?.length ?? t("Unknown")}</dd></div>
+          <div><dt>{t("quests.profileField.evidence")}</dt><dd>{profile.evidence.length}</dd></div>
+          <div><dt>{t("journal.applications")}</dt><dd>{linkContext?.journalIds.length ?? 0}</dd></div>
+        </dl>
       </QuestCard>}
       <Tabs label={t("passport.sections")} tabs={[
         { id: "profile", label: t("data.profile"), content: <>

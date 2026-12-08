@@ -82,7 +82,7 @@ test("reduced-motion preference removes heading and map motion", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/map");
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
-  expect(await page.locator(".rpg-head h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
+  expect(await page.locator(".arcade-heading h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
 
   await page.getByRole("button", { name: "Load Sample student Maya and show the map" }).click();
   const mapNode = page.locator(".rpg-map-node").first();

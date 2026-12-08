@@ -515,7 +515,7 @@ body::before { opacity: .16; }
   .home-hero { padding: clamp(1.5rem, 5vw, 4rem); border: 1px solid var(--color-rule); border-top: 3px solid var(--color-accent); background: linear-gradient(120deg, var(--color-paper-3), var(--color-paper-2)); display: grid; gap: 1.5rem; }
   .home-eyebrow { color: var(--color-accent); font-size: .8rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
   .home-hero h1 { font-size: clamp(2rem, 5vw, 3.5rem); max-width: 24ch; line-height: 1.15; text-transform: none; }
-  .home-hero h1 span { color: var(--color-answer-text); }
+  .home-hero h1 .home-title-accent { color: var(--color-answer-text); }
   .home-description { max-width: 48ch; color: var(--color-ink-2); font-size: 1.125rem; line-height: 1.65; }
   .home-actions { margin-block: .25rem; gap: 1rem; }
   .home-journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--color-rule); }
@@ -523,7 +523,6 @@ body::before { opacity: .16; }
   .home-journey article + article { border-left: 1px solid var(--color-rule); }
   .home-journey p { color: var(--color-muted); line-height: 1.65; }
   .home-journey a { font-size: .875rem; }
-  .home-number { font-family: var(--font-outlier); font-size: .875rem; color: var(--color-accent); }
   .home-demo, .profile-editor-disclosure { border: 1px solid var(--color-rule); padding: 1rem 1.5rem; background: var(--color-paper-2); }
   .home-demo h2 { font-size: var(--text-lg); }
   .profile-editor-disclosure summary { font-weight: 700; }

@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Bungee, Chivo, Silkscreen } from "next/font/google";
+import Image from "next/image";
 import Link from "next/link";
 import { SiteNav } from "@/components/rpg";
 import { DocumentLanguage, MainNavigation } from "@/components/rpg/site-language";
 import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
 import "./workspace-layout.css";
+import "./arcade.css";
 import { PwaRegister } from "./pwa-register";
 import { isDemoMode } from "@/lib/data";
 
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0c0712",
+  themeColor: "#0d0e19",
 };
 
 const bungee = Bungee({ weight: "400", subsets: ["latin"], variable: "--font-bungee", display: "swap" });
@@ -42,10 +44,11 @@ export default function RootLayout({
       <body className="min-h-screen antialiased">
         <PwaRegister />
         <DocumentLanguage />
-        <header className="shell-bar crt print:hidden">
+        <header className="shell-bar print:hidden">
           <MainNavigation className="shell-bar__inner">
             <Link href="/" className="shell-mark" lang="en">
-              Opportunity Compass
+              <Image src="/icons/compass-192.png" width={30} height={30} alt="" unoptimized priority />
+              <span>Opportunity Compass</span>
             </Link>
             <SiteNav items={navItems} />
           </MainNavigation>

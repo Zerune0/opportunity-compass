@@ -1,3 +1,4 @@
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
 import type { Metadata } from "next";
 import { SCENARIOS } from "@/lib/joint/scenarios";
 import { findCatalogOpportunity, isDemoMode, sampleProfiles } from "@/lib/data";
@@ -47,9 +48,9 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
  */
 function productionStart() {
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold"><ImportT id="import.entry.organizer.heading" /></h1>
-      <p><ImportT id="import.entry.organizer.intro" /></p>
+    <div className="arcade-screen rpg-stack organizer-workspace">
+      <ArcadeHeading icon="cubes" title={<ImportT id="import.entry.organizer.heading" />}
+        description={<ImportT id="import.entry.organizer.intro" />} />
       <ImportedWhatIf demo={false} catalog={importedFlowOpportunities()} />
     </div>
   );

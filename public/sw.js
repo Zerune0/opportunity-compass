@@ -14,7 +14,8 @@ const RAW_VERSION = new URL(self.location.href).searchParams.get("v") || "";
 const VERSION = PREFIX + (/^[A-Za-z0-9_-]{1,64}$/.test(RAW_VERSION) ? RAW_VERSION : "unversioned");
 const OFFLINE_PAGE = "/offline.html";
 const SHELLS = ["/", "/quests", "/map", "/passport", "/journal", "/data"];
-const PRECACHE = [...SHELLS, OFFLINE_PAGE, "/manifest.webmanifest", "/icons/compass-192.png", "/icons/compass-512.png"];
+const ARCADE_ART = ["/arcade/mountains.svg", "/arcade/landscape.svg", "/arcade/city.svg"];
+const PRECACHE = [...SHELLS, OFFLINE_PAGE, "/manifest.webmanifest", "/icons/compass-192.png", "/icons/compass-512.png", ...ARCADE_ART];
 const QUEST_ID = /^[A-Za-z0-9_-]{1,120}$/;
 const QUEST_PATH = /^\/quests\/[A-Za-z0-9_-]{1,120}$/;
 
@@ -137,7 +138,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.search) return;
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || ARCADE_ART.includes(url.pathname)) {
     event.respondWith(caches.open(VERSION).then(async (cache) => {
       const cached = await cache.match(request);
       if (cached) return cached;

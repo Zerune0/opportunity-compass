@@ -230,7 +230,7 @@ describe("Quest pages keep machine values and data unchanged across languages", 
     it("English output is unchanged by the translation layer (spot checks)", () => {
         setContext(null);
         const html = render(React.createElement(QuestBoard), "en");
-        expect(html).toContain("<h1>Quest Board</h1>");
+        expect(html).toMatch(/<h1[^>]*>.*Quest Board<\/h1>/);
         expect(html).toContain("Search opportunities");
         expect(html).not.toContain('lang="zh"');
     });

@@ -22,10 +22,13 @@
  * ./use-sample-text 的 lib()（./sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"）。场景标题、说明、措施名称
  * 与底线标签按 id 查目录；机会标题不翻译（标 lang="en"）。document.title 与元数据一样用英文。英文页面的标记与以前相同。
  */
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
+import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
+import { T as SiteT } from "@/components/rpg/translation";
 import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -188,7 +191,7 @@ export const ORGANIZER_STEPS: { step: OrganizerStep; label: string; key: Message
   { step: 3, label: "Compare and apply", key: "organizer.ui.step.compare_apply" },
 ];
 
-export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) {
+export default function WhatIf({ entries, sourceControls }: { entries: ClientScenarioEntry[]; sourceControls?: ReactNode }) {
   const [choice, setChoice] = useState<ScenarioChoice>(() => initialScenarioChoice(entries));
   const entry = selectedEntry(entries, choice);
   const { step, reached, goTo, replaceStep, resetReached } = useOrganizerStep();
@@ -218,8 +221,10 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
   return (
     <div className="space-y-6" lang={locale === "en" ? undefined : locale}>
       <header className="rpg-stack organizer-head">
-        <h1 className="text-2xl font-bold">{t("organizer.ui.heading")}</h1>
-        <div role="note" className="space-y-1 rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
+        <ArcadeHeading icon="cubes" title={<SiteT id="Organizer" />} description={<SiteT id="arcade.organizer.intro" />}
+          badge={<span className="rpg-tag arcade-context-badge"><SiteT id="arcade.organizer.simulation" /></span>} />
+        {sourceControls}
+        <div role="note" className="organizer-boundary">
           <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
           <p className="font-semibold">{lib(WHATIF_LABELS.sample)}</p>
           <p className="text-sm">
@@ -478,8 +483,16 @@ function ScenarioWhatIf({
   return (
     <div className="space-y-6">
       {step === 1 && (
-        <section aria-labelledby="organizer-step-heading" className="space-y-6">
+        <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
+          <div className="rpg-row organizer-settings-top">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step1_heading")}</h2>
+          <div className="org-step-actions">
+            {!view && <InvalidInput st={st} problems={inputErrors} />}
+            <button type="button" className="rpg-button rpg-button--primary" disabled={!view} onClick={() => onGo(2)}>
+              {importT("import.whatif.see_results")} <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          </div>
           <dl className="grid gap-1 text-sm text-gray-700 sm:grid-cols-[auto_1fr] sm:gap-x-3">
             <dt className="font-medium">{t("organizer.ui.scenario")}</dt>
             <dd className="break-words">
@@ -537,17 +550,12 @@ function ScenarioWhatIf({
               onReset={reset}
             />
           </div>
-          <div className="org-step-actions">
-            {!view && <InvalidInput st={st} problems={inputErrors} />}
-            <button type="button" className="rpg-button rpg-button--primary" disabled={!view} onClick={() => onGo(2)}>
-              {importT("import.whatif.see_results")} <span aria-hidden="true">→</span>
-            </button>
-          </div>
+
         </section>
       )}
 
       {step === 2 && (
-        <section aria-labelledby="organizer-step-heading" className="space-y-6">
+        <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step2_heading")}</h2>
           <div className="org-settings-summary">
             <p><span className="font-medium">{title}</span> · {summary}</p>
@@ -564,7 +572,7 @@ function ScenarioWhatIf({
       )}
 
       {step === 3 && (
-        <section aria-labelledby="organizer-step-heading" className="space-y-6">
+        <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{t("organizer.ui.step3_heading")}</h2>
           <div className="org-settings-summary">
             <p><span className="font-medium">{title}</span> · {summary}</p>
@@ -645,7 +653,7 @@ function Controls(props: {
 
   return (
     <section aria-labelledby="controls-heading" className="min-w-0 space-y-5">
-      <h2 id="controls-heading" className="text-lg font-semibold">
+      <h2 id="controls-heading" className="rpg-row text-lg font-semibold"><ArcadeIcon name="settings" />
         {t("organizer.ui.plan_settings")}
       </h2>
 

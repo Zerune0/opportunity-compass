@@ -235,7 +235,7 @@ test("passport profile shortcut and evidence status filter work from the redesig
   await expect(library.getByRole("heading", { name: "Layout check" })).toHaveCount(0);
   await statusFilter.selectOption("evidence_attached");
   await expect(library.getByRole("heading", { name: "Layout check" })).toBeVisible();
-  await page.getByRole("link", { name: "Manage profile" }).click();
+  await page.getByRole("link", { name: "Edit your profile" }).click();
   await expect(page.getByRole("tab", { name: "Profile" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#passport-profile-editor > summary")).toBeFocused();
 });
@@ -254,8 +254,42 @@ test("desktop map shows the main dependency chain and Next Step side by side", a
   const notebookBox = (await notebook.boundingBox())!;
   const asideBox = (await page.locator(".map-next-step").boundingBox())!;
   expect(pythonBox.y).toBeCloseTo(startBox.y, 0);
-  expect(notebookBox.y).toBeCloseTo(pythonBox.y, 0);
-  expect(notebookBox.x).toBeGreaterThan(pythonBox.x);
+  expect(notebookBox.y).toBeGreaterThan(pythonBox.y);
+  expect(notebookBox.x).toBeCloseTo(startBox.x, 0);
   expect(asideBox.x).toBeGreaterThan(notebookBox.x + notebookBox.width);
   await expect.poll(() => diagram.locator(".route-map-connectors > path").count()).toBeGreaterThan(3);
+});
+
+test("Journal edits its real task title and completes it from the overview", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto(`/quests/${DEMO_OPPORTUNITY_ID}`);
+  await page.getByRole("button", { name: "Add to my Quest Journal" }).click();
+  await expect(page.getByText("In your Quest Journal")).toBeVisible();
+
+  await page.goto("/journal");
+  await page.getByRole("link", { name: "View or edit" }).click();
+  await expect(page).toHaveURL(/[?&]tab=quests/);
+  await page.getByRole("button", { name: /^Edit task:/ }).first().click();
+  await page.getByRole("textbox", { name: "Task title" }).fill("Review the sample statement");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Task updated.")).toBeVisible();
+  await page.reload();
+  const task = page.getByRole("checkbox", { name: /Review the sample statement/ });
+  await expect(task).not.toBeChecked();
+
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await page.getByRole("checkbox", { name: /Review the sample statement/ }).click();
+  await expect(page.getByRole("checkbox", { name: /Review the sample statement/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Applications/ }).click();
+  await expect(task).toBeChecked();
+});
+
+test("Connect starts with sharing off and opens the per-field settings", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/connect");
+  const toggle = page.getByRole("switch", { name: "Share selected profile information" });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(page).toHaveURL(/\/connect\/talent#share-heading$/);
+  await expect(page.getByRole("heading", { name: "What I share" })).toBeVisible();
 });

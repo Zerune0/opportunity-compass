@@ -1,5 +1,8 @@
 "use client";
 
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
+import { ArcadeIcon, type ArcadeIconName } from "@/components/rpg/ArcadeIcon";
+import type { MessageKey } from "@/messages/catalog";
 import { translateEngineText } from "@/messages/engine";
 import { profileDisplayName } from "@/components/rpg/profile-labels";
 
@@ -26,7 +29,7 @@ import { nextSnapshot } from "./plan-snapshots";
 import { weeklyTimeline } from "./weekly-timeline";
 import { RecommendationReplay } from "./RecommendationReplay";
 import { LoadSampleAndOpenMap, MapStart, takeMapFocusRequest } from "./SampleMapStart";
-import type { Opportunity, PlanSnapshot, ResourceGrant, RouteStep, StudentProfile } from "@/lib/types";
+import type { Opportunity, PlanSnapshot, ResourceGrant, RouteStep, RouteType, StudentProfile } from "@/lib/types";
 
 /** Labels for alternative kinds beyond same_field / next_cycle; unknown kinds get a generic label. */
 function alternativeKindLabel(kind: string): string {
@@ -50,6 +53,12 @@ const relationKindTone: Record<RelationKind, string> = {
   unclear: "rpg-tag--warning", adds_plus: "", builds_evidence: "", team_suggestion: "", other: "",
 };
 
+const routeVisuals: Record<RouteType, { icon: ArcadeIconName; caption: MessageKey }> = {
+  learning_first: { icon: "searchBars", caption: "arcade.route.learn" },
+  practice_first: { icon: "code", caption: "arcade.route.practice" },
+  community: { icon: "people", caption: "arcade.route.community" },
+  competition: { icon: "trophy", caption: "arcade.route.compete" },
+};
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?: Opportunity }) {
@@ -163,21 +172,13 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
     ? findAlternatives(profile, opportunity, catalog, { today: context.today, grants: context.grants })
     : [];
 
-  return (
-    <div lang={locale} className="rpg-stack adventure-workspace">
-      <header className="v2-page-head">
-        <div>
-          <h1 ref={mapHeadingRef} tabIndex={-1}>{t("Adventure Map")}</h1>
-          <p>{t("map.routeIntro")}</p>
-        </div>
-        <Link href="/map" className="v2-outline-button">{t("map.changeOpportunity")}</Link>
-      </header>
-      <section className="rpg-card map-opportunity">
+  const questIntro = <section className="map-opportunity">
         <div className="map-quest-info">
           <div className="rpg-row map-meta">
             {(opportunity.is_sample || profile?.is_sample) && <StatusTag tone="warning">{t("Sample data")}</StatusTag>}
-            <h2><span className="sr-only">{t("Main Quest:")} </span><span lang="en">{opportunity.title}</span></h2>
+            <h2><ArcadeIcon name="laptop" /><span className="sr-only">{t("Main Quest:")} </span><span lang="en">{opportunity.title}</span></h2>
           </div>
+          <p lang="en" className="map-quest-summary">{opportunity.summary}</p>
           <div className="rpg-row map-meta rpg-small rpg-muted">
             <span lang="en">{opportunity.organizer}</span>
             {opportunity.deadline && <span>{t("Apply by")} <time dateTime={opportunity.deadline}>{opportunity.deadline}</time></span>}
@@ -191,7 +192,13 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
         {!opportunity.is_sample && <p className="rpg-small rpg-muted map-quest-note">{plan?.status === "blocked"
           ? t("Your profile does not meet the listed eligibility requirements. Check the official source for the requirements and future rounds.")
           : t("Quests help you prepare. You can apply directly at any time.")}</p>}
-      </section>
+      </section>;
+
+  return (
+    <div lang={locale} className="arcade-screen rpg-stack adventure-workspace">
+      <ArcadeHeading icon="flag" title={t("Adventure Map")} description={t("map.routeIntro")} headingRef={mapHeadingRef}
+        action={<Link href="/map" className="v2-outline-button">{t("map.changeOpportunity")}</Link>} />
+      {(classic || plan?.status !== "routes") && questIntro}
       {!context && <PixelLoader label={t("Loading profile…")} />}
       {context && !profile && (
         <QuestCard>
@@ -235,12 +242,15 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
           {/* One route at a time: the tabs pick the route; the map and the steps below follow it. */}
           {route && <Tabs
             label={t("Choose a route")}
+            className="arcade-route-tabs"
             param="route"
             keepAll={false}
             onChange={setSelected}
             tabs={plan.routes.map((item) => ({
               id: item.id,
               label: ui(item.title),
+              icon: routeVisuals[item.type].icon,
+              caption: t(routeVisuals[item.type].caption),
               badge: `${item.total_hours} ${t("h")}`,
               content: item.id !== route.id ? null : <>
             {classic ? (
@@ -255,6 +265,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               const diagram = <RouteDiagram key={route.id} title={ui(route.title)} opportunityTitle={opportunity.title}
                 profileName={profile ? profileDisplayName(profile.display_name, t) : t("Current profile")}
                 steps={route.steps} stepTitle={stepTitle} selectedStepId={selectedStep?.id} onOpen={openMapStep}
+                intro={classic ? undefined : questIntro}
                 summary={classic ? undefined : <>
                   <p className="rpg-muted rpg-small">
                     {route.total_hours} {t("h")} · {money.format(route.total_cost_usd)} · {t("Estimated weeks:")} {route.estimated_weeks ?? t("Unknown")}
@@ -271,25 +282,29 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               return classic ? <details className="rpg-stack"><summary>{t("Show the route as a diagram")}</summary>{diagram}</details> : diagram;
             })()}
             {!classic && selectedStep && <QuestCard className="map-next-step">
-              <h2 ref={stepHeadingRef} tabIndex={-1}>{selectedStep.id === nextStep?.id ? t("map.nextStep") : t("Step details")}</h2>
+              <h2 ref={stepHeadingRef} tabIndex={-1}><ArcadeIcon name="code" />{selectedStep.id === nextStep?.id ? t("map.nextStep") : t("Step details")}</h2>
               <h3>{stepName(selectedStep)}</h3>
               <StatusTag tone={selectedStep.official === "official_requirement" ? "neutral" : "warning"}>
                 {t(selectedStep.skipped ? "Completed evidence" : selectedStep.official === "official_requirement" ? "Official requirement" : selectedStep.official === "application_step" ? "Application step" : "Team suggestion")}
               </StatusTag>
-              {selectedStep.relation && <p className="rpg-muted">{translateEngineText(locale, selectedStep.relation)}</p>}
+              {selectedStep.description && <p className="rpg-muted" lang={selectedStep.prep_item_id || selectedStep.related_opportunity_id ? "en" : undefined}>{selectedStep.prep_item_id || selectedStep.related_opportunity_id ? selectedStep.description : translateEngineText(locale, selectedStep.description)}</p>}
+              {selectedStep.relation && selectedStep.relation !== selectedStep.description && <p className="map-step-relation rpg-small rpg-muted">{translateEngineText(locale, selectedStep.relation)}</p>}
               <dl className="rpg-facts map-step-facts">
-                <div><dt>{t("map.estimate")}</dt><dd>{selectedStep.hours} {t("h")}</dd></div>
+                <div><dt><ArcadeIcon name="clock" />{t("map.estimate")}</dt><dd>{selectedStep.hours} {t("h")}</dd></div>
                 <div><dt>{t("map.taskCost")}</dt><dd>{money.format(selectedStep.cost_usd)}</dd></div>
               </dl>
+              <div className="map-step-output">
+                <ArcadeIcon name="book" />
+                <div><strong>{t("Evidence you can record")}</strong><p>{ui(stepFields(selectedStep, selectedPrep)[2][1])}</p></div>
+              </div>
               <details className="map-resources">
-                <summary>{t("map.resources")}</summary>
+                <summary><ArcadeIcon name="book" />{t("map.resources")}</summary>
                 <label className="rpg-field">{t("Step")}
                   <select value={selectedStep.id} onChange={event => setPickedStep({ routeId: route.id, stepId: event.target.value })}>
                     {route.steps.map(step => <option key={step.id} value={step.id}>{stepTitle(step)}</option>)}
                   </select>
                 </label>
                 <dl>
-                  <div><dt>{t("Evidence you can record")}</dt><dd>{ui(stepFields(selectedStep, selectedPrep)[2][1])}</dd></div>
                   <div><dt>{t("Depends on")}</dt><dd>{selectedStep.depends_on.length ? selectedStep.depends_on.map(id => {
                     const dependency = route.steps.find(step => step.id === id);
                     return dependency ? stepTitle(dependency) : id;
@@ -298,7 +313,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                 {selectedStep.official === "official_requirement" && selectedPrep?.source_text && <SourceText text={selectedPrep.source_text} />}
               </details>
               {competitionLink(selectedStep)}
-              <a className="v2-primary-button" href={passportEvidence}>{t("Open Skill Passport")}</a>
+              <a className="v2-primary-button" href={passportEvidence}>{t("Open Skill Passport")} <ArcadeIcon name="arrow" /></a>
             </QuestCard>}
             </div>
             <section className="rpg-stack">

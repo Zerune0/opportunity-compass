@@ -19,6 +19,9 @@
  * 不 import lib/data、lib/joint/scenarios 或任何 data/*.json（目录机会由服务器端作为 prop 传入）。
  */
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
+import { T } from "@/components/rpg/translation";
 import { useEffect, useId, useMemo, useState } from "react";
 import { defaultWhatIfInput } from "@/lib/joint/whatif";
 import {
@@ -66,12 +69,15 @@ function baselinesFor(scenario: Scenario): ImportedBaselinesResult {
   return result;
 }
 
-export default function ImportedWhatIf({ demo, catalog }: { demo: boolean; catalog: Opportunity[] }) {
+export default function ImportedWhatIf({ demo, catalog, sourceControls }: { demo: boolean; catalog: Opportunity[]; sourceControls?: ReactNode }) {
   const t = useImportText();
   const saved = useSavedList();
   return (
     <div className="space-y-6">
-      {demo && <h1 className="text-2xl font-bold">{t("import.whatif.heading")}</h1>}
+      {demo && <ArcadeHeading icon="cubes" title={<T id="Organizer" />}
+        description={t("import.whatif.heading")}
+        badge={<span className="rpg-tag arcade-context-badge"><T id="arcade.organizer.simulation" /></span>} />}
+      {sourceControls}
       <ListPanel saved={saved} />
       <BlindSpotsLink />
       {saved.status === "saved" && <ImportedFlow demo={demo} catalog={catalog} record={saved.record} today={saved.today} />}

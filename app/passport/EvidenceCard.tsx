@@ -1,5 +1,6 @@
 "use client";
 
+import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { useTranslation } from "@/components/rpg/translation";
 import { evidenceDescription, evidenceTitle, skillLabel } from "@/components/rpg/profile-labels";
 
@@ -23,6 +24,8 @@ type Props = {
 export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }: Props) {
   const { t, label: uiLabel, locale } = useTranslation();
   const editId = useId();
+  const detailId = useId();
+  const [expanded, setExpanded] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
@@ -51,13 +54,23 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
 
   if (view === "adventure") return (
     <QuestCard lang={locale} className="rpg-slot">
-      <h3>{evidenceTitle(item, t)}</h3>
-      <p className="rpg-slot__meta">
-        <span className="rpg-slot__kind">{uiLabel(kindLabel(item.kind))}</span>
-        <StatusTag>{uiLabel(statusLabels[item.status])}</StatusTag>
-      </p>
-      {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
-      {body}
+      <div className="evidence-row">
+        <span className="evidence-row__icon"><ArcadeIcon name={item.kind === "course" ? "code" : item.kind === "project" ? "searchBars" : "file"} /></span>
+        <div className="evidence-row__copy">
+          <h3>{evidenceTitle(item, t)}</h3>
+          <p className="rpg-slot__meta">
+            <span className="rpg-slot__kind">{uiLabel(kindLabel(item.kind))}</span>
+            <StatusTag tone={item.status === "unverified" ? "warning" : item.status === "evidence_attached" ? "success" : "neutral"}>{uiLabel(statusLabels[item.status])}</StatusTag>
+          </p>
+        </div>
+        <time className="rpg-small evidence-row__date" dateTime={item.added_on}>{item.added_on}</time>
+        <button type="button" className="arcade-icon-button" aria-controls={detailId} aria-expanded={expanded}
+          aria-label={t("arcade.evidence.details", { title: evidenceTitle(item, t) })} onClick={() => setExpanded(value => !value)}><ArcadeIcon name="arrow" /></button>
+      </div>
+      <div id={detailId} hidden={!expanded} className="rpg-stack evidence-row__details">
+        {item.status === "reviewed" && <p className="rpg-small">{t("Reviewed means someone looked at this evidence. It is not a professional certification.")}</p>}
+        {body}
+      </div>
     </QuestCard>
   );
 

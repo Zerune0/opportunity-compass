@@ -90,23 +90,6 @@
   .organizer-settings-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 }
 .shell-main:has(> .adventure-workspace, > .passport-workspace) { max-width: 80rem; }
-.v2-page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-sm);
-}
-.v2-page-head h1 { font-size: clamp(1.75rem, 4vw, 3rem); max-width: none; }
-.v2-page-head h1::after {
-  content: "";
-  display: inline-block;
-  inline-size: .2em;
-  block-size: .64em;
-  margin-inline-start: .25em;
-  background: var(--color-answer-text);
-}
-.v2-page-head p { margin-block-start: var(--space-xs); color: var(--color-muted); }
 .v2-outline-button, .v2-primary-button {
   display: inline-flex;
   align-items: center;

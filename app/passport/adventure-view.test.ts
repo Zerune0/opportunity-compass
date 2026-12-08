@@ -39,7 +39,9 @@ describe("Skill Passport evidence: Adventure inventory and Classic grid offer th
     expect(classicControls).toContain(`button: Unlink Fixture weather station from ${linkable.preparation[0].title}`);
     expect(classicControls).toContain("link: https://code.fixture-school.edu/station | View attached evidence");
     expect(classicControls.filter((c) => c === "button: Link to a preparation step")).toHaveLength(evidence.length);
-    expect(markupControls(adventure)).toEqual(classicControls);
+    const adventureControls = markupControls(adventure);
+    expect(adventureControls.filter(control => !control.startsWith("button: View evidence: "))).toEqual(classicControls);
+    expect(adventureControls.filter(control => control.startsWith("button: View evidence: "))).toHaveLength(evidence.length);
   });
 
   it("keeps Classic as the plain card grid", () => {

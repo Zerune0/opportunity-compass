@@ -133,7 +133,8 @@ describe('演示模式（默认）照旧', () => {
   it('/organizer：What-if 页（标题、示例说明、场景选择）照旧，页头多一个去导入页的链接；顶部是数据来源选择（缺省示例场景）', async () => {
     const { organizer } = await loadPages('1');
     const { html, metadata } = organizer;
-    expect(html).toContain('>Organizer What-if</h1>');
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe('Organizer');
+    expect(html).toContain('>Simulation</span>');
     expect(html).toContain('Demo scenario (Sample)');
     expect(html).toContain(escapeHtml(SCENARIOS[0].title));
     expect(html).toContain(`href="/organizer/barriers?scenario=${SCENARIOS[0].id}"`);
@@ -162,7 +163,8 @@ describe('演示模式的 ?source=imported：服务器端直接渲染导入的�
   it('/organizer?source=imported：导入名单的 What-if；没有示例场景的内容，也不把示例场景交给浏览器', async () => {
     const { organizer } = await loadPages('1', { source: 'imported' });
     const { html, metadata, tree } = organizer;
-    expect(html).toContain(`>${formatImportMessage('import.whatif.heading')}</h1>`);
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe('Organizer');
+    expect(html).toContain(formatImportMessage('import.whatif.heading'));
     expect(currentSource(html)).toBe(formatImportMessage('import.source.imported'));
     expect(html).not.toContain('Organizer What-if');
     expect(html).not.toContain('Demo scenario');

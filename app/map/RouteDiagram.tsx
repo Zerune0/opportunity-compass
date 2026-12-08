@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { useTranslation } from "@/components/rpg/translation";
 import type { RouteStep } from "@/lib/types";
 
@@ -13,6 +14,7 @@ type Props = {
   selectedStepId?: string;
   onOpen: (stepId: string) => void;
   summary?: ReactNode;
+  intro?: ReactNode;
 };
 
 type Edge = { from: string; to: string };
@@ -49,7 +51,9 @@ function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
       centerX: left + rect.width / 2, centerY: top + rect.height / 2,
     });
   }
-  const singleColumn = new Set(Array.from(boxes.values(), box => box.left)).size === 1;
+  const columns = Array.from(new Map(Array.from(boxes.values(), box => [box.left, box])).values()).sort((a, b) => a.left - b.left);
+  const singleColumn = columns.length === 1;
+  const centralGutter = columns.length > 1 ? (columns[0].right + columns[1].left) / 2 : 0;
   return edges.flatMap(({ from, to }, index) => {
     const start = boxes.get(from);
     const end = boxes.get(to);
@@ -69,7 +73,7 @@ function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
       // Cross rows in the gutters so the connectors never pass under a label.
       const below = start.bottom + 9 + lane;
       const above = end.top - 9 + lane;
-      const side = start.right + 12 + lane;
+      const side = centralGutter + lane;
       path = start.top === end.top
         ? `M ${start.centerX} ${start.bottom} V ${below} H ${end.centerX} V ${end.bottom + 2}`
         : `M ${start.centerX} ${start.bottom} V ${below} H ${side} V ${above} H ${end.centerX} V ${end.top - 2}`;
@@ -78,7 +82,7 @@ function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
   });
 }
 
-export function RouteDiagram({ title, opportunityTitle, profileName, steps, stepTitle, selectedStepId, onOpen, summary }: Props) {
+export function RouteDiagram({ title, opportunityTitle, profileName, steps, stepTitle, selectedStepId, onOpen, summary, intro }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const canvas = useRef<HTMLDivElement>(null);
@@ -138,6 +142,7 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
 
   return (
     <section className="rpg-map-diagram rpg-card" aria-label={`${t("The map of preparation routes")}: ${title}`}>
+      {intro}
       <header className="route-map-head">
         <h2>{title}</h2>
         {summary}
@@ -158,8 +163,13 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
                 onFocus: () => setFocused(node.id), onKeyDown: (event: KeyboardEvent) => move(event, index),
               };
               const content = <>
-                <span className="rpg-map-node-kind"><span aria-hidden="true" />{node.label}</span>
-                <strong className="rpg-map-node-title" lang={node.english ? "en" : undefined}>{node.title}</strong>
+                <span className="route-node-number" aria-hidden="true">
+                  {node.kind === "done" ? <ArcadeIcon name="check" /> : interactive ? index : <ArcadeIcon name={node.kind === "start" ? "laptop" : "flag"} />}
+                </span>
+                <span className="route-node-copy">
+                  <strong className="rpg-map-node-title" lang={node.english ? "en" : undefined}>{node.title}</strong>
+                  <span className="rpg-map-node-kind">{node.label}</span>
+                </span>
               </>;
               return <li key={node.id}>{interactive
                 ? <button {...props} type="button" aria-current={node.id === selectedStepId ? "step" : undefined}
