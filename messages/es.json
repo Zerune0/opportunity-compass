@@ -3025,5 +3025,7 @@
   "passport.review.reason.link_unavailable": "No se pudo abrir el enlace",
   "passport.review.reason.content_unavailable": "No se pudo ver el contenido",
   "passport.review.reason.content_mismatch": "El contenido no coincidía con la descripción",
+  "passport.review.error.contact_in_title": "El título parece incluir datos de contacto. Elimínalos del título e inténtalo de nuevo.",
+  "passport.review.error.contact_in_description": "La descripción parece incluir datos de contacto. Elimínalos de la descripción e inténtalo de nuevo.",
   "passport.statusHelp.detail": "Autodeclarado: lo afirmas tú. Evidencia adjunta: añadiste un enlace o referencia a un archivo. Sin verificar: no hay una decisión de revisión aplicable a esta evidencia. Un enlace por sí solo no es una certificación. «Revisado» requiere una decisión del servidor que coincida con el contenido actual."
 }

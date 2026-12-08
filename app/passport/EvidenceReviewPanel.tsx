@@ -8,6 +8,7 @@ import type { EvidenceItem } from "@/lib/types";
 
 export type ReviewEligibility = "checking" | "signed_out" | "minor" | "adult" | "unavailable";
 export type ReviewReason = "link_unavailable" | "content_unavailable" | "content_mismatch";
+export type ReviewSubmitError = "contact_in_title" | "contact_in_description";
 type ReviewContent = Pick<EvidenceItem, "title" | "kind" | "skills" | "url" | "description">;
 export type EvidenceReviewPreview = {
   state: "pending";
@@ -32,10 +33,11 @@ export function matchingReview(item: EvidenceItem, review: EvidenceReviewPreview
   return same ? review : null;
 }
 
-export function EvidenceReviewPanel({ item, eligibility, review }: {
+export function EvidenceReviewPanel({ item, eligibility, review, submitError }: {
   item: EvidenceItem;
   eligibility: ReviewEligibility;
   review?: EvidenceReviewPreview | null;
+  submitError?: ReviewSubmitError | null;
 }) {
   const { t, locale } = useTranslation();
   const [mockReview, setMockReview] = useState<EvidenceReviewPreview | null>(null);
@@ -59,9 +61,10 @@ export function EvidenceReviewPanel({ item, eligibility, review }: {
       </InfoTip>
     </p> : null}
     {current?.state === "not_confirmed" ? <p className="rpg-small">
-      {t("passport.review.not_confirmed")}: {t(REASON_KEYS[current.reason])}
+      {t("passport.review.not_confirmed")}: {t(REASON_KEYS[current.reason])} · {current.decidedOn}
     </p> : null}
     {pending && <p className="rpg-small" role="status">{t("passport.review.pending")}</p>}
+    {submitError && <p className="rpg-small" role="alert">{t(`passport.review.error.${submitError}`)}</p>}
     {!current && !pending && <>
       <p className="rpg-small">{t("passport.review.before_submit")}</p>
       <RpgButton type="button" variant="secondary" disabled={!enabled} onClick={() => setMockReview({

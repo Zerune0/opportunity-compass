@@ -3025,5 +3025,7 @@
   "passport.review.reason.link_unavailable": "The link could not be opened",
   "passport.review.reason.content_unavailable": "The content could not be viewed",
   "passport.review.reason.content_mismatch": "The content did not match the description",
+  "passport.review.error.contact_in_title": "The title appears to contain contact details. Remove them from the title, then try again.",
+  "passport.review.error.contact_in_description": "The description appears to contain contact details. Remove them from the description, then try again.",
   "passport.statusHelp.detail": "Self-reported: you say so. Evidence attached: you added a link or file reference. Unverified: no matching review decision is available. A link alone is not a certification. Reviewed requires a matching server decision."
 }
