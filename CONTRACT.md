@@ -1002,9 +1002,9 @@ connect_review_quest(p_quest uuid, p_decision text, p_reason text, p_note text, 
 
 main 上现有页面调用的是 4 参数版本，所以**迁移、客户端和页面改动在同一个 PR 里**。上线：先合并代码，再在 Supabase 跑 `connect_0004`；Connect 云端开关（`NEXT_PUBLIC_CONNECT_CLOUD`）在这期间一直保持关闭。`docs/backend-setup.md` 的迁移顺序同步加上 `connect_0004`（主导），并写明重跑 `connect_0001`–`0003` 任一个之后要再跑一次 `connect_0004`。
 
-### 证据审核（B6 后端，2026-12-07 用户批准，**待实现**）
+### 证据审核（B6 后端，2026-12-07 用户批准，2026-12-08 **后端已实现**）
 
-状态：契约已定，代码还没写。Charles 在 C5 第二部分之后实现；实现之前 B 按这里的签名用 mock 接 Passport（草稿 PR #145 只是界面审阅稿）。
+状态：后端（迁移 `evidence_review_0001_requests_and_reviews.sql`、`lib/evidence-review/`）已实现（Charles 不在线，由主导代做，2026-12-08 用户决定）；审核人分区页面和 Passport 接线还没做。B 按 `lib/evidence-review` 的导出把 #145 从 mock 切到真实状态。
 归属：`supabase/migrations/evidence_review_0001_*.sql`、`lib/evidence-review/`、`/connect/cloud/review` 里的审核人分区归 Charles；Passport 里学生这一侧归队友 B。
 
 #### 含义
@@ -1021,7 +1021,7 @@ main 上现有页面调用的是 4 参数版本，所以**迁移、客户端和�
 |---|---|---|
 | `title` | string | 1–120 字符；不能像联系方式 |
 | `kind` | `EvidenceKind` | 必须是 `lib/types.ts` 里 `EvidenceKind` 的取值之一 |
-| `skills` | string[] | 最多 20 项，每项 1–60 字符；去重后按码位排序 |
+| `skills` | string[] | 最多 20 项，每项 1–60 字符；去重后按码位排序；**不检查是否像联系方式**（2026-12-08 用户定：`ASP.NET`、`Socket.IO` 这类技能名会被误判） |
 | `url` | string \| null | null，或 https、无空白、最多 300 字符 |
 | `description` | string \| null | 最多 1000 字符；空白串按 null；不能像联系方式 |
 
@@ -1078,7 +1078,7 @@ main 上现有页面调用的是 4 参数版本，所以**迁移、客户端和�
 
 - 像联系方式的内容**直接拒绝**（沿用 `connect_looks_like_contact`），错误码分字段：`contact_in_title` / `contact_in_description`。`snapshotProblems` 在提交前给出同样的结果（字段 + 代码），界面据此指出是哪个字段、该怎么改。
 - 提交时如果这个账号已有一条指纹相同、状态为 `reviewed` 的申请，直接返回那一条，不新建、不计入当日次数。
-- 每日次数沿用 `connect_daily_counts`，新增 kind `evidence_review`，按 UTC 日。
+- 每日次数沿用 `connect_daily_counts`，新增 kind `evidence_review`，按 UTC 日。学生经已有的「只读自己」策略读当天次数（`fetchUsedToday`）；Connect 的 `fetchDailyCounts` 只读它认识的 kind。
 
 **审核人**（`connect_is_reviewer()` 为真：成年、有 `reviewer` 角色、没有发布者资料）
 
@@ -1133,7 +1133,7 @@ B 的界面读 `reviewStateOf` 的结果来显示。
 | 审核人作出决定 | `pending` → `reviewed` / `not_confirmed`，**快照立即清空** |
 | 学生撤回一条（`evidence_review_withdraw`） | `pending` → `withdrawn`，快照清空 |
 | 学生撤回全部（`evidence_review_withdraw_all`） | 所有 `pending` → `withdrawn`，快照清空 |
-| 学生停止分享（`connect_stop_sharing` / `connect_delete_talent_settings`） | 同「撤回全部」（新迁移在 `connect_talent_settings` 上加触发器；`connect_0002` 不改） |
+| 学生停止分享（`connect_stop_sharing` / `connect_delete_talent_settings`） | 同「撤回全部」（新迁移在 `connect_talent_settings` 上加触发器；`connect_0002` 不改）。只在学生自己把分享从开改成关、或设置被清空时触发；分享本来就关着时保存设置、审核人锁卡或解锁、重跑 `connect_0002` 的数据修正都不触发（2026-12-08 收窄） |
 | 学生删除账号 | 删除前的触发器先做「撤回全部」，随后外键把 `account_id` 置空 |
 
 留下来的只有指纹、状态、原因和时间，不含任何文字。已有结论的申请（`reviewed` / `not_confirmed`）在这些事件里状态和指纹不变。
@@ -1292,3 +1292,4 @@ B 的界面读 `reviewStateOf` 的结果来显示。
 - 2026-12-07（B6 证据审核后端契约，Charles 提出、用户批准，**待实现**）：新增「⑧ 证据审核」一节——一张表 `evidence_review_requests`、八个函数、`lib/evidence-review/` 的纯函数和客户端；只对 `18_plus` 开放；指纹只认服务端算的；学生端只显示固定标签「Opportunity Compass reviewer」，审核人 id 和备注只在审核日志，`evidence_request` 日志行只能经 `evidence_review_log()` 读且排除读取者自己的申请；快照只在 `pending` 时存在。`lib/types.ts` 不变。目录归属补记 `lib/evidence-review/`、`supabase/migrations/evidence_review_*` 归 Charles。
 - 2026-12-07（Connect `connect_0004` 契约，Charles 提出、用户批准，**待实现**）：新增「⑧ Connect：原因与防护」一节——发布者 / 任务的固定原因（`status_reason` / `review_reason`，发布者本人可见）、`connect_review_publisher` / `connect_review_quest` 改为 5 参数（多 `p_reason`，旧版本 drop）、批准时拒绝过期任务、卡片消失（关掉分享或被锁定）时拒绝待处理邀请、被暂停的发布者不能直接写任务表、每个发布者最多 20 条草稿；新错误码 `reason_required`、`draft_limit`。证据审核的迁移改为排在 `connect_0004` 之后。**调用 `connect_review_*` 的代码需要改**（同一个 PR 里由 Charles 改）。
 - 2026-12-08（`connect_0004` 第二轮，用户批准）：按 #153 的实现和评审修订——锁用 `for no key update`；拒绝邀请的触发器挂在 `connect_talent_cards` 的删除上，同样写 `responded_at`，并补数据处理迁移前遗留的待处理邀请；批准的检查顺序把原因 / 备注排在 `stale` 之后；reinstate 备注仍必填；任务原因新增审核人可选的 `deadline_passed`；草稿上限只数从未提交过审核的草稿；新建时在锁后再查暂停状态；非本人新建时触发器放行。仍未上线，调用方无需改动。
+- 2026-12-08（B6 证据审核后端实现，用户批准）：「⑧ 证据审核」后端已实现（主导代 Charles 做）。细化三处：停止分享撤回只在学生自己关掉分享或清空设置时触发；技能不检查是否像联系方式；学生可读当天提交次数（`fetchUsedToday`）。另加两项保护：账号变成未成年时撤回其待审申请；审核人队列不显示提交人已不是成年账号的申请。签名见 `lib/evidence-review`。
