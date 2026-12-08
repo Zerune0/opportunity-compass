@@ -7,13 +7,18 @@
  * - 标签只能是词表里的词（归一化后）；合作说明像联系方式时被拒绝（保存）或去掉（组装、名片）；
  * - 审核带着看到的那一版（时间戳按微秒比较）；输入一律深度冻结，证明不被修改。
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalizeTag } from '../../tags';
 import type { AccountRole, AgeBand, StudentProfile } from '../../types';
 import { OPPORTUNITY_CATEGORIES } from '../../validation';
+import { PUBLISHER_KINDS } from '../publishers';
 import { TALENT_NOTE_MAX } from '../talent';
 import { CONNECT_TAG_VOCABULARY } from './vocabulary';
 import {
+  CLOUD_PUBLISHER_KINDS,
+  publisherProfileProblems,
   CLOUD_INVITATION_STATUSES,
   CLOUD_QUEST_CONTENT_FIELDS,
   CLOUD_QUEST_FORMATS,
@@ -21,11 +26,18 @@ import {
   CONNECT_ERROR_CODES,
   CONNECT_LIMITS,
   CONNECT_MAX,
+  CONNECT_PUBLISHER_REASONS,
+  CONNECT_QUEST_REASONS,
   INVITATION_RESPONSES,
   PAYMENT_FLAG_FIELDS,
   PUBLISHER_DECISIONS,
+  PUBLISHER_DECISIONS_WITH_REASON,
+  PUBLISHER_REASONS,
   PUBLISHER_STATUSES,
   QUEST_ACTIONS,
+  QUEST_DECISIONS_WITH_REASON,
+  QUEST_REASONS,
+  QUEST_REASONS_REJECT_ONLY,
   QUEST_STATUSES,
   REPORT_REASONS,
   REPORT_STATUSES,
@@ -50,6 +62,8 @@ import {
   respondInvitationRefusal,
   reviewPublisherRefusal,
   reviewQuestRefusal,
+  reviewerQuestReasonsFor,
+  saveQuestDraftRefusal,
   saveTalentSettingsRefusal,
   sendInvitationRefusal,
   settingsForAgeBand,
@@ -60,6 +74,7 @@ import {
   cloudEvidenceStatus,
   talentSettingsFromProfile,
   talentShareFromProfile,
+  UNKNOWN_REASON,
   validateTalentSettings,
   type CloudQuestContent,
   type CloudQuestContentField,
@@ -76,6 +91,7 @@ import {
   type RespondInvitationFacts,
   type ReviewPublisherFacts,
   type ReviewQuestFacts,
+  type SaveQuestDraftFacts,
   type SaveTalentSettingsFacts,
   type SendInvitationFacts,
   type SubmitQuestFacts,
@@ -209,6 +225,8 @@ describe('constants (the same values as the SQL)', () => {
       invitations_per_day: 10,
       reports_per_day: 10,
       upheld_reports_to_suspend: 2,
+      // connect_0004 加了这一项。
+      drafts_per_publisher: 20,
     });
   });
 
@@ -218,9 +236,11 @@ describe('constants (the same values as the SQL)', () => {
       'suspended, not_verified, not_reviewer, own_record, not_found, bad_transition, stale, note_required, incomplete, ' +
       'deadline_passed, daily_limit, tag_not_allowed, contact_details, adult_confirmation_required, sharing_locked, ' +
       'quest_required, own_card, nothing_shared, already_invited, pending_exists, bad_action, adults_only_accept, ' +
-      'no_longer_available, bad_target, already_reported';
+      'no_longer_available, bad_target, already_reported, ' +
+      // connect_0004 加了这两个。
+      'reason_required, draft_limit';
     expect([...CONNECT_ERROR_CODES]).toEqual(spec.split(', '));
-    expect(CONNECT_ERROR_CODES).toHaveLength(32);
+    expect(CONNECT_ERROR_CODES).toHaveLength(34);
     expect(new Set(CONNECT_ERROR_CODES).size).toBe(CONNECT_ERROR_CODES.length);
   });
 
@@ -258,6 +278,42 @@ describe('constants (the same values as the SQL)', () => {
       'lock_talent',
       'unlock_talent',
     ]);
+  });
+
+  it('review reasons (connect_0004): the lists in the contract, reviewer choices and automatic ones apart', () => {
+    expect(CONNECT_PUBLISHER_REASONS).toEqual({
+      reviewer: ['identity_not_confirmed', 'website_mismatch', 'email_domain_mismatch', 'contact_person_unclear', 'rules_broken'],
+      automatic: ['profile_changed', 'upheld_reports', 'account_not_eligible', 'reinstated'],
+    });
+    expect(CONNECT_QUEST_REASONS).toEqual({
+      reviewer: [
+        'missing_information',
+        'fee_or_upfront_payment',
+        'source_not_official',
+        'eligibility_unclear',
+        'not_an_opportunity',
+        'unsafe_or_inappropriate',
+        'duplicate',
+        'deadline_passed',
+      ],
+      automatic: ['upheld_report'],
+    });
+    // 第二轮：deadline_passed 只能用于 reject。
+    expect(QUEST_REASONS_REJECT_ONLY).toEqual(['deadline_passed']);
+    expect(reviewerQuestReasonsFor('reject')).toEqual(CONNECT_QUEST_REASONS.reviewer);
+    expect(reviewerQuestReasonsFor('remove')).toEqual(CONNECT_QUEST_REASONS.reviewer.filter((r) => r !== 'deadline_passed'));
+    for (const decision of ['approve', 'REJECT', '', null, undefined, 1]) expect(reviewerQuestReasonsFor(decision), String(decision)).toEqual([]);
+    expect([...PUBLISHER_REASONS]).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer, ...CONNECT_PUBLISHER_REASONS.automatic]);
+    expect([...QUEST_REASONS]).toEqual([...CONNECT_QUEST_REASONS.reviewer, ...CONNECT_QUEST_REASONS.automatic]);
+    for (const list of [PUBLISHER_REASONS, QUEST_REASONS]) {
+      expect(new Set(list).size).toBe(list.length);
+      expect(list).not.toContain(UNKNOWN_REASON);
+      // 没有「其他」。
+      expect(list).not.toContain('other');
+    }
+    expect(UNKNOWN_REASON).toBe('unknown');
+    expect([...PUBLISHER_DECISIONS_WITH_REASON]).toEqual(['unverify', 'suspend']);
+    expect([...QUEST_DECISIONS_WITH_REASON]).toEqual(['reject', 'remove']);
   });
 
   it('quest content columns and talent settings keys', () => {
@@ -593,6 +649,7 @@ describe('publishers', () => {
       publisher: { status: 'unverified', updated_at: SEEN },
       ageBand: '18_plus',
       decision: 'verify',
+      reason: null,
       note: null,
       seenUpdatedAt: SEEN,
     });
@@ -607,6 +664,8 @@ describe('publishers', () => {
           [(f) => ({ ...f, publisher: null }), 'not_found'],
           [(f) => ({ ...f, publisher: { status: 'verified', updated_at: SEEN } }), 'bad_transition'],
           [(f) => ({ ...f, seenUpdatedAt: '2026-12-05 10:00:00.123+00' }), 'stale'],
+          // connect_0004：核实不带原因。
+          [(f) => ({ ...f, reason: 'rules_broken' }), 'invalid_input'],
           [(f) => ({ ...f, note: repeat(1001) }), 'invalid_input'],
           [(f) => ({ ...f, ageBand: '13_17' }), 'adults_only'],
         ],
@@ -614,8 +673,9 @@ describe('publishers', () => {
       );
     });
 
-    it('every refusal of the other decisions, in the SQL order (no stale, a note is required)', () => {
-      const suspend: ReviewPublisherFacts = { ...OK, decision: 'suspend', note: 'Asked students for money.', seenUpdatedAt: null };
+    // connect_0004 改了这一条：以前最后一步是 note_required（没写说明）；现在是 reason_required（没选原因），说明可以不写。
+    it('every refusal of the other decisions, in the SQL order (no stale, a reason is required, the note is optional)', () => {
+      const suspend: ReviewPublisherFacts = { ...OK, decision: 'suspend', reason: 'rules_broken', note: 'Asked students for money.', seenUpdatedAt: null };
       checkOrder<ReviewPublisherFacts>(
         suspend,
         [
@@ -623,13 +683,35 @@ describe('publishers', () => {
           [(f) => ({ ...f, ownRecord: true }), 'own_record'],
           [(f) => ({ ...f, publisher: null }), 'not_found'],
           [(f) => ({ ...f, publisher: { status: 'suspended', updated_at: SEEN } }), 'bad_transition'],
-          [(f) => ({ ...f, note: '   ' }), 'note_required'],
+          [(f) => ({ ...f, reason: null }), 'reason_required'],
+          [(f) => ({ ...f, note: repeat(1001) }), 'invalid_input'],
         ],
         reviewPublisherRefusal,
       );
-      expect(r({ decision: 'suspend', note: repeat(1001) })).toBe('invalid_input');
+      expect(r({ decision: 'suspend', reason: 'rules_broken', note: repeat(1001) })).toBe('invalid_input');
       // 其他决定不看年龄段，也不看 seenUpdatedAt。
-      expect(r({ decision: 'suspend', note: 'x', ageBand: '13_17', seenUpdatedAt: 'garbage' })).toBeNull();
+      expect(r({ decision: 'suspend', reason: 'rules_broken', note: 'x', ageBand: '13_17', seenUpdatedAt: 'garbage' })).toBeNull();
+    });
+
+    it('the reason (connect_0004): unverify and suspend take one of the reviewer reasons; verify and reinstate take none', () => {
+      const withStatus = (decision: PublisherDecision) => ({
+        decision,
+        publisher: { status: decision === 'reinstate' ? 'suspended' : decision === 'verify' ? 'unverified' : 'verified', updated_at: SEEN },
+      });
+      for (const decision of ['unverify', 'suspend'] as const) {
+        for (const reason of CONNECT_PUBLISHER_REASONS.reviewer) expect(r({ ...withStatus(decision), reason }), `${decision} ${reason}`).toBeNull();
+        for (const reason of [null, undefined, '', '  ', 'RULES_BROKEN', ' rules_broken', 'other', UNKNOWN_REASON, ...CONNECT_PUBLISHER_REASONS.automatic, 42, {}]) {
+          expect(r({ ...withStatus(decision), reason }), `${decision} ${String(reason)}`).toBe('reason_required');
+        }
+      }
+      for (const decision of ['verify', 'reinstate'] as const) {
+        // reinstate 的说明必须写（第二轮），这里写上，只看原因。
+        const note = decision === 'reinstate' ? 'Appeal accepted.' : null;
+        for (const reason of [null, undefined]) expect(r({ ...withStatus(decision), reason, note }), `${decision} ${String(reason)}`).toBeNull();
+        for (const reason of ['rules_broken', 'reinstated', '', ' ', 0, false]) {
+          expect(r({ ...withStatus(decision), reason }), `${decision} ${String(reason)}`).toBe('invalid_input');
+        }
+      }
     });
 
     it('stale: verify needs the exact updated_at the reviewer saw, to the microsecond', () => {
@@ -643,15 +725,44 @@ describe('publishers', () => {
       expect(r({ publisher: { status: 'unverified', updated_at: null } })).toBe('stale');
     });
 
-    it('the note: optional for verify; blank counts as none; at most 1000 characters after trimming spaces', () => {
+    // connect_0004 改了这一条：以前 unverify / suspend / reinstate 没写说明是 note_required；现在只有 reinstate 必须写（第二轮）。
+    it('the note: optional except for reinstate; blank counts as none; at most 1000 characters after trimming spaces', () => {
       for (const note of [null, undefined, '', '   ', repeat(1000), `  ${repeat(1000)}  `, repeat(1000, EMOJI)]) expect(r({ note }), String(note)).toBeNull();
       expect(r({ note: repeat(1001) })).toBe('invalid_input');
       expect(r({ note: `\t${repeat(1000)}` })).toBe('invalid_input');
-      for (const decision of ['unverify', 'suspend', 'reinstate'] as const) {
-        const status = decision === 'reinstate' ? 'suspended' : 'verified';
-        for (const note of [null, '', '   ']) expect(r({ decision, note, publisher: { status, updated_at: SEEN } }), `${decision} ${String(note)}`).toBe('note_required');
-        expect(r({ decision, note: 'Checked.', publisher: { status, updated_at: SEEN } }), decision).toBeNull();
+      for (const decision of ['unverify', 'suspend'] as const) {
+        for (const note of [null, '', '   ', 'Checked.']) {
+          expect(r({ decision, reason: 'rules_broken', note, publisher: { status: 'verified', updated_at: SEEN } }), `${decision} ${String(note)}`).toBeNull();
+        }
+        expect(r({ decision, reason: 'rules_broken', note: repeat(1001), publisher: { status: 'verified', updated_at: SEEN } }), decision).toBe('invalid_input');
       }
+      const reinstate = { decision: 'reinstate', reason: null, publisher: { status: 'suspended', updated_at: SEEN } };
+      for (const note of [null, undefined, '', '   ']) expect(r({ ...reinstate, note }), `reinstate ${String(note)}`).toBe('note_required');
+      for (const note of ['Appeal accepted.', `  ${repeat(1000)}  `, '\tx']) expect(r({ ...reinstate, note }), `reinstate ${note.length}`).toBeNull();
+      expect(r({ ...reinstate, note: repeat(1001) })).toBe('invalid_input');
+    });
+
+    it('every refusal of reinstate, in the SQL order (second round: the note is required, after the reason)', () => {
+      const reinstate: ReviewPublisherFacts = {
+        ...OK,
+        decision: 'reinstate',
+        publisher: { status: 'suspended', updated_at: SEEN },
+        note: 'Appeal accepted.',
+        seenUpdatedAt: null,
+      };
+      checkOrder<ReviewPublisherFacts>(
+        reinstate,
+        [
+          [(f) => ({ ...f, isReviewer: false }), 'not_reviewer'],
+          [(f) => ({ ...f, ownRecord: true }), 'own_record'],
+          [(f) => ({ ...f, publisher: null }), 'not_found'],
+          [(f) => ({ ...f, publisher: { status: 'verified', updated_at: SEEN } }), 'bad_transition'],
+          [(f) => ({ ...f, reason: 'rules_broken' }), 'invalid_input'],
+          [(f) => ({ ...f, note: '  ' }), 'note_required'],
+        ],
+        reviewPublisherRefusal,
+      );
+      expect(r({ ...reinstate, note: repeat(1001) })).toBe('invalid_input');
     });
 
     it('facts that are not explicit count against the review', () => {
@@ -1059,6 +1170,44 @@ describe('submitQuestRefusal (connect_submit_quest)', () => {
   });
 });
 
+describe('saveQuestDraftRefusal (the connect_quests triggers, connect_0004)', () => {
+  const OK: SaveQuestDraftFacts = deepFreeze({ publisherStatus: 'verified', isNew: true, draftCount: 0 });
+
+  it('every refusal, in the order the triggers fire (suspended before draft_limit)', () => {
+    checkOrder<SaveQuestDraftFacts>(
+      OK,
+      [
+        [(f) => ({ ...f, publisherStatus: 'suspended' }), 'suspended'],
+        [(f) => ({ ...f, draftCount: CONNECT_LIMITS.drafts_per_publisher }), 'draft_limit'],
+      ],
+      (f) => saveQuestDraftRefusal(f),
+    );
+  });
+
+  it('the limit at the boundary: with 19 drafts a new one is fine, with 20 it is not; editing is never limited', () => {
+    expect(CONNECT_LIMITS.drafts_per_publisher).toBe(20);
+    expect(saveQuestDraftRefusal(deepFreeze({ ...OK, draftCount: 19 }))).toBeNull();
+    expect(saveQuestDraftRefusal(deepFreeze({ ...OK, draftCount: 20 }))).toBe('draft_limit');
+    expect(saveQuestDraftRefusal(deepFreeze({ ...OK, draftCount: 21 }))).toBe('draft_limit');
+    for (const draftCount of [20, 21, 1000]) expect(saveQuestDraftRefusal(deepFreeze({ ...OK, isNew: false, draftCount })), String(draftCount)).toBeNull();
+  });
+
+  it('a suspended publisher can neither add nor edit a draft; any other status can (the database looks for suspended only)', () => {
+    for (const isNew of [true, false]) expect(saveQuestDraftRefusal(deepFreeze({ ...OK, publisherStatus: 'suspended', isNew }))).toBe('suspended');
+    for (const publisherStatus of ['unverified', 'verified', null, undefined, 'Suspended']) {
+      expect(saveQuestDraftRefusal(deepFreeze({ ...OK, publisherStatus: bad(publisherStatus) })), String(publisherStatus)).toBeNull();
+    }
+  });
+
+  it('facts that are not explicit count as a new draft at the limit', () => {
+    for (const draftCount of [Number.NaN, -1, 1.5, undefined, null, '0']) {
+      expect(saveQuestDraftRefusal(deepFreeze({ ...OK, draftCount: bad(draftCount) })), String(draftCount)).toBe('draft_limit');
+    }
+    for (const isNew of [undefined, null, 0, 'false']) expect(saveQuestDraftRefusal(deepFreeze({ ...OK, isNew: bad(isNew), draftCount: 20 })), String(isNew)).toBe('draft_limit');
+    expect(saveQuestDraftRefusal(bad(null))).toBe('draft_limit');
+  });
+});
+
 describe('deleteQuestRefusal (connect_delete_quest)', () => {
   const OK: DeleteQuestFacts = deepFreeze({ quest: { status: 'draft' }, everSubmitted: false });
 
@@ -1095,9 +1244,12 @@ describe('reviewQuestRefusal (connect_review_quest)', () => {
     quest: { status: 'in_review', submitted_at: SEEN },
     ownRecord: false,
     decision: 'approve',
+    reason: null,
     note: null,
     seenSubmittedAt: SEEN,
     publisherStatus: 'verified',
+    deadline: '2026-12-20',
+    today: TODAY,
   });
   const r = (patch: object) => reviewQuestRefusal(deepFreeze({ ...OK, ...patch }));
 
@@ -1110,35 +1262,72 @@ describe('reviewQuestRefusal (connect_review_quest)', () => {
         [(f) => ({ ...f, ownRecord: true }), 'own_record'],
         [(f) => ({ ...f, quest: { status: 'published', submitted_at: SEEN } }), 'bad_transition'],
         [(f) => ({ ...f, seenSubmittedAt: null }), 'stale'],
+        // connect_0004：批准不带原因；截止日期已过时拒绝（在 not_verified 之后）。
+        [(f) => ({ ...f, reason: 'duplicate' }), 'invalid_input'],
         [(f) => ({ ...f, note: repeat(1001) }), 'invalid_input'],
         [(f) => ({ ...f, publisherStatus: 'unverified' }), 'not_verified'],
+        [(f) => ({ ...f, deadline: YESTERDAY }), 'deadline_passed'],
       ],
       reviewQuestRefusal,
     );
   });
 
-  it('every refusal of reject, in the SQL order (a note is required)', () => {
+  it('approve and the deadline (connect_0004): today is fine, yesterday is not; a date that cannot be read cannot prove it is open', () => {
+    expect(r({ deadline: TODAY })).toBeNull();
+    expect(r({ deadline: YESTERDAY })).toBe('deadline_passed');
+    for (const deadline of [null, undefined, '', 'soon', '2026-02-30', '2026-12-5', 20261220]) expect(r({ deadline }), String(deadline)).toBe('deadline_passed');
+    for (const today of [bad(null), '', '2026-02-30']) expect(r({ today }), String(today)).toBe('deadline_passed');
+    // 拒绝和移除不看截止日期。
+    expect(r({ decision: 'reject', reason: 'missing_information', deadline: YESTERDAY })).toBeNull();
+    expect(r({ decision: 'remove', reason: 'duplicate', deadline: null, quest: { status: 'published', submitted_at: SEEN } })).toBeNull();
+  });
+
+  it('the reason (connect_0004): reject and remove take one of the reviewer reasons; approve takes none', () => {
+    const forDecision = (decision: 'approve' | 'reject' | 'remove') =>
+      decision === 'remove' ? { decision, quest: { status: 'published', submitted_at: SEEN } } : { decision };
+    for (const decision of ['reject', 'remove'] as const) {
+      for (const reason of CONNECT_QUEST_REASONS.reviewer) {
+        // 第二轮：deadline_passed 只能用于 reject。
+        const expected = decision === 'remove' && reason === 'deadline_passed' ? 'reason_required' : null;
+        expect(r({ ...forDecision(decision), reason }), `${decision} ${reason}`).toBe(expected);
+      }
+      for (const reason of [null, undefined, '', ' ', 'DUPLICATE', 'duplicate ', 'other', UNKNOWN_REASON, ...CONNECT_QUEST_REASONS.automatic, 1, []]) {
+        expect(r({ ...forDecision(decision), reason }), `${decision} ${String(reason)}`).toBe('reason_required');
+      }
+    }
+    for (const reason of [null, undefined]) expect(r({ reason }), String(reason)).toBeNull();
+    for (const reason of ['duplicate', 'deadline_passed', 'upheld_report', '', 0]) expect(r({ reason }), String(reason)).toBe('invalid_input');
+    // remove 选 deadline_passed：原因的检查在说明长度之前。
+    expect(r({ ...forDecision('remove'), reason: 'deadline_passed', note: repeat(1001) })).toBe('reason_required');
+  });
+
+  // connect_0004 改了这一条：以前最后一步是 note_required（没写说明）；现在是 reason_required（没选原因），说明可以不写。
+  it('every refusal of reject, in the SQL order (a reason is required, the note is optional)', () => {
     checkOrder<ReviewQuestFacts>(
-      { ...OK, decision: 'reject', note: 'The link is broken.' },
+      { ...OK, decision: 'reject', reason: 'source_not_official', note: 'The link is broken.' },
       [
         [(f) => ({ ...f, isReviewer: false }), 'not_reviewer'],
         [(f) => ({ ...f, quest: { status: 'draft', submitted_at: null } }), 'not_found'],
         [(f) => ({ ...f, ownRecord: true }), 'own_record'],
         [(f) => ({ ...f, quest: { status: 'rejected', submitted_at: SEEN } }), 'bad_transition'],
         [(f) => ({ ...f, seenSubmittedAt: '2026-12-05 10:00:00.654+00' }), 'stale'],
-        [(f) => ({ ...f, note: ' ' }), 'note_required'],
+        [(f) => ({ ...f, reason: null }), 'reason_required'],
+        [(f) => ({ ...f, note: repeat(1001) }), 'invalid_input'],
       ],
       reviewQuestRefusal,
     );
-    // reject 不看发布者状态。
-    expect(r({ decision: 'reject', note: 'x', publisherStatus: 'suspended' })).toBeNull();
+    // reject 不看发布者状态；说明可以不写。
+    expect(r({ decision: 'reject', reason: 'duplicate', note: 'x', publisherStatus: 'suspended' })).toBeNull();
+    expect(r({ decision: 'reject', reason: 'duplicate', note: ' ' })).toBeNull();
   });
 
-  it('remove: no stale check, a note is required, the publisher status does not matter', () => {
-    const remove = { decision: 'remove', note: 'Out of date.', quest: { status: 'published', submitted_at: SEEN } };
+  // connect_0004 改了这一条：以前没写说明是 note_required；现在说明可选，没选原因是 reason_required。
+  it('remove: no stale check, a reason is required, the note is optional, the publisher status does not matter', () => {
+    const remove = { decision: 'remove', reason: 'unsafe_or_inappropriate', note: 'Out of date.', quest: { status: 'published', submitted_at: SEEN } };
     for (const seen of [null, 'garbage', '2020-01-01 00:00:00+00']) expect(r({ ...remove, seenSubmittedAt: seen }), String(seen)).toBeNull();
     expect(r({ ...remove, quest: { status: 'published', submitted_at: null } })).toBeNull();
-    expect(r({ ...remove, note: null })).toBe('note_required');
+    expect(r({ ...remove, note: null })).toBeNull();
+    expect(r({ ...remove, reason: null })).toBe('reason_required');
     expect(r({ ...remove, publisherStatus: 'suspended' })).toBeNull();
     expect(r({ ...remove, quest: { status: 'in_review', submitted_at: SEEN } })).toBe('bad_transition');
   });
@@ -2123,11 +2312,15 @@ describe('inputs are never mutated', () => {
         quest: { ...quest, submitted_at: null },
         ownRecord: false,
         decision: 'approve',
+        reason: null,
         note: null,
         seenSubmittedAt: null,
         publisherStatus: 'verified',
+        deadline: TODAY,
+        today: TODAY,
       }),
     );
+    saveQuestDraftRefusal(deepFreeze({ publisherStatus: 'verified', isNew: true, draftCount: 0 }));
     sendInvitationRefusal(
       deepFreeze({
         publisherStatus: 'verified',
@@ -2142,5 +2335,90 @@ describe('inputs are never mutated', () => {
     );
 
     expect(JSON.stringify([quest, settings, profile, choices])).toBe(before);
+  });
+});
+
+// ───────────────────────────── 发布者资料的逐项检查（C5 第 2 部分新增）─────────────────────────────
+
+describe('publisherProfileProblems (the invalid_input checks of connect_register_publisher / connect_update_publisher)', () => {
+  const OK = deepFreeze({ display_name: 'Harbor Science Lab', kind: 'research_group' as const, organization_url: null, description: null });
+  const codesOf = (p: unknown) => publisherProfileProblems(deepFreeze(bad(p))).map((x) => `${x.field}:${x.code}`);
+
+  it('CLOUD_PUBLISHER_KINDS is the list in the SQL (table CHECK and both functions) and the local PUBLISHER_KINDS', () => {
+    expect([...CLOUD_PUBLISHER_KINDS]).toEqual(['research_group', 'student_club', 'nonprofit', 'project_team', 'individual']);
+    expect([...CLOUD_PUBLISHER_KINDS].sort()).toEqual([...PUBLISHER_KINDS].sort());
+    const sql = readFileSync(join(__dirname, '../../../supabase/migrations/connect_0001_publishers_and_quests.sql'), 'utf8');
+    // The table CHECK, then the checks in connect_register_publisher and connect_update_publisher.
+    const lists = [...sql.matchAll(/(?<![a-z])(?:p_)?kind (?:not )?in \(([^)]*'research_group'[^)]*)\)/g)].map((m) =>
+      m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')),
+    );
+    expect(lists).toHaveLength(3);
+    for (const l of lists) expect(l).toEqual([...CLOUD_PUBLISHER_KINDS]);
+  });
+
+  it('valid profiles have no problems: lengths after trimming spaces only, counted in code points; blank optional fields are not given', () => {
+    const valid: unknown[] = [
+      OK,
+      { ...OK, display_name: '  ab  ' },
+      { ...OK, display_name: repeat(80) },
+      { ...OK, display_name: `   ${repeat(80)}   ` },
+      { ...OK, display_name: EMOJI.repeat(2) },
+      { ...OK, display_name: EMOJI.repeat(80) },
+      // A tab is not trimmed (Postgres btrim removes spaces only): "\ta" is two characters.
+      { ...OK, display_name: '\ta' },
+      ...CLOUD_PUBLISHER_KINDS.map((kind) => ({ ...OK, kind })),
+      { ...OK, organization_url: '' },
+      { ...OK, organization_url: '   ' },
+      { ...OK, organization_url: undefined },
+      { ...OK, organization_url: ' https://lab.example.org ' },
+      { ...OK, organization_url: `https://${repeat(292)}` },
+      { ...OK, description: '' },
+      { ...OK, description: `  ${repeat(1000)}  ` },
+      { ...OK, description: EMOJI.repeat(1000) },
+    ];
+    for (const p of valid) expect(codesOf(p), JSON.stringify(p)).toEqual([]);
+  });
+
+  it('every problem, per field, in field order', () => {
+    const cases: [unknown, string[]][] = [
+      [{ ...OK, display_name: '' }, ['display_name:required']],
+      [{ ...OK, display_name: '    ' }, ['display_name:required']],
+      [{ ...OK, display_name: null }, ['display_name:required']],
+      [{ ...OK, display_name: 12 }, ['display_name:required']],
+      [{ ...OK, display_name: ' a ' }, ['display_name:too_short']],
+      [{ ...OK, display_name: EMOJI }, ['display_name:too_short']],
+      [{ ...OK, display_name: repeat(81) }, ['display_name:too_long']],
+      [{ ...OK, display_name: EMOJI.repeat(81) }, ['display_name:too_long']],
+      [{ ...OK, kind: null }, ['kind:required']],
+      [{ ...OK, kind: undefined }, ['kind:required']],
+      [{ ...OK, kind: 'company' }, ['kind:out_of_range']],
+      [{ ...OK, kind: 'Nonprofit' }, ['kind:out_of_range']],
+      [{ ...OK, kind: '' }, ['kind:out_of_range']],
+      [{ ...OK, organization_url: 'http://lab.example.org' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: 'https://' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: 'https://lab example.org' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: '\thttps://lab.example.org' }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: 5 }, ['organization_url:not_https']],
+      [{ ...OK, organization_url: `https://${repeat(293)}` }, ['organization_url:too_long']],
+      [{ ...OK, organization_url: `http://${repeat(300)}` }, ['organization_url:not_https', 'organization_url:too_long']],
+      [{ ...OK, description: repeat(1001) }, ['description:too_long']],
+      [{ ...OK, description: 7 }, ['description:out_of_range']],
+      [
+        { display_name: 'a', kind: 'x', organization_url: 'ftp://x', description: repeat(1001) },
+        ['display_name:too_short', 'kind:out_of_range', 'organization_url:not_https', 'description:too_long'],
+      ],
+      [null, ['display_name:required', 'kind:required']],
+      [undefined, ['display_name:required', 'kind:required']],
+      ['Harbor', ['display_name:required', 'kind:required']],
+      [[OK], ['display_name:required', 'kind:required']],
+    ];
+    for (const [p, codes] of cases) expect(codesOf(p), JSON.stringify(p)).toEqual(codes);
+  });
+
+  it('does not change its input', () => {
+    const p = deepFreeze({ display_name: ' a ', kind: 'x', organization_url: 'http://x', description: repeat(1001) });
+    const before = JSON.stringify(p);
+    publisherProfileProblems(bad(p));
+    expect(JSON.stringify(p)).toBe(before);
   });
 });

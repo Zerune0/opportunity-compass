@@ -25,7 +25,7 @@
 import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -217,7 +217,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
   if (!entry) return <p>{t("organizer.ui.no_scenarios")}</p>;
   return (
     <div className="space-y-6" lang={locale === "en" ? undefined : locale}>
-      <header className="space-y-3">
+      <header className="rpg-stack organizer-head">
         <h1 className="text-2xl font-bold">{t("organizer.ui.heading")}</h1>
         <div role="note" className="space-y-1 rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
           <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
@@ -227,6 +227,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
             <InfoTip label={t("organizer.ui.tip.reachable")}>{lib(WHATIF_LABELS.reachable_not_admission)}{t("organizer.ui.aggregate_only")}</InfoTip>
           </p>
         </div>
+        <div className="rpg-row organizer-links">
         <p className="text-sm">
           <Link href={`/organizer/barriers?scenario=${encodeURIComponent(entry.id)}`} className="inline-flex min-h-11 items-center">
             {t("organizer.ui.barriers_link")}
@@ -238,6 +239,7 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
           </Link>
         </p>
         <BlindSpotsLink />
+        </div>
         <StepBar
           label={importT("import.whatif.steps_label")}
           steps={steps}
@@ -630,12 +632,71 @@ function Controls(props: {
   const budgetMax = Math.max(100, Math.ceil((scenario.budget_usd * 2) / 10) * 10);
   // 滑块：预算无效时停在 0，并同样标为无效、关联错误说明（拖动滑块即可给出有效预算）。
   const sliderValue = props.budget !== null ? Math.min(Math.max(props.budget, 0), budgetMax) : 0;
+  // Advanced settings open by themselves when one of them has an error, and React never closes them: fixing the
+  // value while the field still has focus must not fold the field away.
+  const advancedRef = useRef<HTMLDetailsElement>(null);
+  // Only floors that are switched on can have an error that is shown (an unchecked floor's field is disabled).
+  const advancedError = !!(props.minGainError || props.lossCapError || props.floorOn.some((id) => props.percentErrors[id]));
+  useEffect(() => {
+    if (advancedError && advancedRef.current) advancedRef.current.open = true;
+  }, [advancedError]);
+  // How many advanced settings differ from the defaults, shown on the closed summary so changed results are explainable.
+  const advancedSet = (props.minGainText.trim() ? 1 : 0) + (props.mode !== "protect" ? 1 : 0) + props.floorOn.length;
 
   return (
     <section aria-labelledby="controls-heading" className="min-w-0 space-y-5">
       <h2 id="controls-heading" className="text-lg font-semibold">
         {t("organizer.ui.plan_settings")}
       </h2>
+
+
+
+      <div className="workbench-grid organizer-settings-grid">
+      <div className="space-y-2">
+        <label htmlFor={budgetId} className="block font-medium">
+          {t("organizer.ui.budget_label")}
+        </label>
+        <input
+          id={budgetId}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={10}
+          value={props.budgetText}
+          onChange={(e) => props.onBudget(e.target.value)}
+          aria-invalid={props.budgetError ? true : undefined}
+          aria-describedby={props.budgetError ? budgetErrId : undefined}
+          className={
+            "w-full rounded border px-2 py-1 " + (props.budgetError ? "border-red-700" : "border-gray-300")
+          }
+        />
+        {props.budgetError && (
+          <p id={budgetErrId} className="text-sm text-red-800">
+            {t(props.budgetError)}
+          </p>
+        )}
+        <label htmlFor={sliderId} className="sr-only">
+          {t("organizer.ui.budget_slider")}
+        </label>
+        <input
+          id={sliderId}
+          type="range"
+          min={0}
+          max={budgetMax}
+          step={10}
+          value={sliderValue}
+          onChange={(e) => props.onBudget(e.target.value)}
+          aria-invalid={props.budgetError ? true : undefined}
+          aria-describedby={props.budgetError ? budgetErrId : undefined}
+          aria-valuetext={props.budget !== null ? usd(props.budget) : t("organizer.ui.budget_invalid_value")}
+          className="w-full"
+        />
+        <p className="flex justify-between text-xs text-gray-600">
+          <span>$0</span>
+          <span>{t("organizer.ui.scenario_budget", { amount: usd(scenario.budget_usd) })}</span>
+          <span>{usd(budgetMax)}</span>
+        </p>
+      </div>
 
       <fieldset className="space-y-3">
         <legend className="mb-2 font-medium">{t("organizer.ui.measures_legend")}</legend>
@@ -748,53 +809,9 @@ function Controls(props: {
           })}
         </ul>
       </fieldset>
-
-      <div className="space-y-2">
-        <label htmlFor={budgetId} className="block font-medium">
-          {t("organizer.ui.budget_label")}
-        </label>
-        <input
-          id={budgetId}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step={10}
-          value={props.budgetText}
-          onChange={(e) => props.onBudget(e.target.value)}
-          aria-invalid={props.budgetError ? true : undefined}
-          aria-describedby={props.budgetError ? budgetErrId : undefined}
-          className={
-            "w-full rounded border px-2 py-1 " + (props.budgetError ? "border-red-700" : "border-gray-300")
-          }
-        />
-        {props.budgetError && (
-          <p id={budgetErrId} className="text-sm text-red-800">
-            {t(props.budgetError)}
-          </p>
-        )}
-        <label htmlFor={sliderId} className="sr-only">
-          {t("organizer.ui.budget_slider")}
-        </label>
-        <input
-          id={sliderId}
-          type="range"
-          min={0}
-          max={budgetMax}
-          step={10}
-          value={sliderValue}
-          onChange={(e) => props.onBudget(e.target.value)}
-          aria-invalid={props.budgetError ? true : undefined}
-          aria-describedby={props.budgetError ? budgetErrId : undefined}
-          aria-valuetext={props.budget !== null ? usd(props.budget) : t("organizer.ui.budget_invalid_value")}
-          className="w-full"
-        />
-        <p className="flex justify-between text-xs text-gray-600">
-          <span>$0</span>
-          <span>{t("organizer.ui.scenario_budget", { amount: usd(scenario.budget_usd) })}</span>
-          <span>{usd(budgetMax)}</span>
-        </p>
       </div>
-
+      <details ref={advancedRef} className="rpg-card organizer-advanced">
+        <summary>{t("organizer.ui.advanced")}{advancedSet > 0 && <>{" "}<span className="rpg-tag">{t("organizer.ui.advancedSet", { count: advancedSet })}</span></>}</summary>
       <div className="space-y-1">
         <label htmlFor={minGainId} className="block font-medium">
           {t("organizer.ui.min_gain_label")}
@@ -956,6 +973,8 @@ function Controls(props: {
         </fieldset>
       )}
 
+      </details>
+
       <button
         type="button"
         onClick={props.onReset}
@@ -1065,6 +1084,12 @@ function Results({ st, view }: { st: ST; view: WhatIfView }) {
         </dd>
       </dl>
 
+      {view.cost.total_usd !== null && view.cost.budget_usd !== null && view.cost.budget_usd > 0 && (
+        <div className="organizer-budget">
+          <span>{t("organizer.ui.budgetUsed", { used: usd(view.cost.total_usd), budget: usd(view.cost.budget_usd) })}</span>
+          <meter aria-label={t("organizer.ui.budgetMeter")} min={0} max={view.cost.budget_usd} value={Math.min(view.cost.total_usd, view.cost.budget_usd)} />
+        </div>
+      )}
       {view.loss && <LossBlock st={st} view={view} />}
 
       {view.fairness.length > 0 && <FairnessTable st={st} rows={view.fairness} caption={t("organizer.ui.fairness_caption")} />}

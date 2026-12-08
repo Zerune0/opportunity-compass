@@ -36,7 +36,7 @@ async function newPublisher(w: World, opts: { verified: boolean; name?: string }
   if (opts.verified) {
     await w.db.as(
       w.reviewer,
-      `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`,
+      `select public.connect_review_publisher($1, 'verify', null, null, (select updated_at from public.connect_publishers where account_id = $1))`,
       [id],
     );
   }
@@ -62,7 +62,7 @@ async function newDraft(w: World, publisher: string, title = 'Weekend robotics b
 async function newPublishedQuest(w: World, publisher: string, title?: string): Promise<string> {
   const quest = await newDraft(w, publisher, title);
   await w.db.as(publisher, 'select public.connect_submit_quest($1)', [quest]);
-  await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
+  await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
   return quest;
 }
 
@@ -151,15 +151,15 @@ describe('1. an unverified publisher cannot get a quest published', () => {
   });
 
   it('cannot verify itself or act as a reviewer', async () => {
-    expect(await w.db.refusal(publisher, `select public.connect_review_publisher($1, 'verify', null, null)`, [publisher])).toBe(
+    expect(await w.db.refusal(publisher, `select public.connect_review_publisher($1, 'verify', null, null, null)`, [publisher])).toBe(
       'connect:not_reviewer',
     );
-    expect(await w.db.refusal(publisher, `select public.connect_review_quest($1, 'approve', null, null)`, [quest])).toBe('connect:not_reviewer');
+    expect(await w.db.refusal(publisher, `select public.connect_review_quest($1, 'approve', null, null, null)`, [quest])).toBe('connect:not_reviewer');
     expect(await w.db.refusal(publisher, `update public.connect_publishers set status = 'verified'`)).toMatch(/permission denied/);
   });
 
   it('a reviewer cannot approve a quest that was never submitted', async () => {
-    expect(await w.db.refusal(w.reviewer, `select public.connect_review_quest($1, 'approve', null, null)`, [quest])).not.toBeNull();
+    expect(await w.db.refusal(w.reviewer, `select public.connect_review_quest($1, 'approve', null, null, null)`, [quest])).not.toBeNull();
     expect(await w.db.as(student, 'select * from public.connect_published_quests()')).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ describe('2. students do not see a quest until a reviewer has approved it', () =
   it('rejected: not visible', async () => {
     await w.db.as(
       w.reviewer,
-      `select public.connect_review_quest($1, 'reject', 'Deadline is unclear.', (select submitted_at from public.connect_quests where id = $1))`,
+      `select public.connect_review_quest($1, 'reject', 'missing_information', 'Deadline is unclear.', (select submitted_at from public.connect_quests where id = $1))`,
       [quest],
     );
     expect(await visible()).toEqual([]);
@@ -228,7 +228,7 @@ describe('2. students do not see a quest until a reviewer has approved it', () =
   it('approved: visible, with the publisher and no review fields', async () => {
     await w.db.as(publisher, 'select public.connect_withdraw_quest($1)', [quest]);
     await w.db.as(publisher, 'select public.connect_submit_quest($1)', [quest]);
-    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
+    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
     const rows = await w.db.as(student, 'select * from public.connect_published_quests()');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: quest, title: 'Weekend robotics build', publisher_id: publisher, publisher_name: 'Riverside Robotics Club' });
@@ -245,18 +245,18 @@ describe('2. students do not see a quest until a reviewer has approved it', () =
   });
 
   it('when the publisher stops being verified, its quests disappear', async () => {
-    await w.db.as(w.reviewer, `select public.connect_review_publisher($1, 'unverify', 'Identity needs another check.', null)`, [publisher]);
+    await w.db.as(w.reviewer, `select public.connect_review_publisher($1, 'unverify', 'identity_not_confirmed', 'Identity needs another check.', null)`, [publisher]);
     expect(await visible()).toEqual([]);
     await w.db.as(
       w.reviewer,
-      `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`,
+      `select public.connect_review_publisher($1, 'verify', null, null, (select updated_at from public.connect_publishers where account_id = $1))`,
       [publisher],
     );
     expect(await visible()).toEqual([quest]);
   });
 
   it('removed by a reviewer: not visible', async () => {
-    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'remove', 'Asked students to pay.', null)`, [quest]);
+    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'remove', 'fee_or_upfront_payment', 'Asked students to pay.', null)`, [quest]);
     expect(await visible()).toEqual([]);
   });
 
@@ -272,7 +272,7 @@ describe('2. students do not see a quest until a reviewer has approved it', () =
     const own = await newDraft(w, w.reviewer, 'Own quest');
     await w.db.as(w.reviewer, 'select public.connect_submit_quest($1)', [own]);
     expect(
-      await w.db.refusal(w.reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [own]),
+      await w.db.refusal(w.reviewer, `select public.connect_review_quest($1, 'approve', null, null, (select submitted_at from public.connect_quests where id = $1))`, [own]),
     ).toBe('connect:not_reviewer');
   });
 });
@@ -528,7 +528,13 @@ describe('4. report -> reviewer decision -> suspension, with a record', () => {
     expect(await w.db.as(students[2].id, 'select * from public.connect_my_invitations()')).toEqual([]);
     expect(await w.db.as(publisher, 'select * from public.connect_talent_cards')).toEqual([]);
     expect(await w.db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [students[2].handle, quest])).toBe('connect:suspended');
-    const draft = await newDraft(w, publisher, 'After suspension');
+    // connect_0004 改了这里：停用的发布者连草稿也存不了（触发器 connect_quests_block_suspended），以前能存、只是提交不了。
+    // 提交那一道关仍然检查：草稿由服务端（admin）放进去，触发器只拦登录用户自己写。
+    await expect(newDraft(w, publisher, 'After suspension')).rejects.toThrow('connect:suspended');
+    const [{ id: draft }] = await w.db.admin<{ id: string }>(
+      `insert into public.connect_quests (publisher_id, title) values ($1, 'After suspension') returning id`,
+      [publisher],
+    );
     expect(await w.db.refusal(publisher, 'select public.connect_submit_quest($1)', [draft])).toBe('connect:suspended');
   });
 
@@ -554,7 +560,7 @@ describe('4. report -> reviewer decision -> suspension, with a record', () => {
   });
 
   it('a reviewer can reinstate; the publisher must be verified again before anything shows', async () => {
-    await w.db.as(w.reviewer, `select public.connect_review_publisher($1, 'reinstate', 'Appeal accepted.', null)`, [publisher]);
+    await w.db.as(w.reviewer, `select public.connect_review_publisher($1, 'reinstate', null, 'Appeal accepted.', null)`, [publisher]);
     expect(await w.db.admin('select status from public.connect_publishers where account_id = $1', [publisher])).toEqual([{ status: 'unverified' }]);
     expect(await w.db.as(students[2].id, 'select * from public.connect_published_quests()')).toEqual([]);
   });
@@ -566,12 +572,12 @@ describe('4. report -> reviewer decision -> suspension, with a record', () => {
     ]);
     await w.db.as(
       w.reviewer,
-      `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`,
+      `select public.connect_review_publisher($1, 'verify', null, null, (select updated_at from public.connect_publishers where account_id = $1))`,
       [publisher],
     );
     expect(await w.db.admin('select status from public.connect_publishers where account_id = $1', [publisher])).toEqual([{ status: 'verified' }]);
     expect(await w.db.as(students[2].id, 'select id from public.connect_published_quests()')).toEqual([]);
-    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [
+    await w.db.as(w.reviewer, `select public.connect_review_quest($1, 'approve', null, null, (select submitted_at from public.connect_quests where id = $1))`, [
       quest,
     ]);
     expect(await w.db.as(students[2].id, 'select id from public.connect_published_quests()')).toEqual([{ id: quest }]);

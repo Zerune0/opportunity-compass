@@ -18,7 +18,17 @@ import { categories, categoryText, deadlineText, durationText, feeText, formatAn
 import { Data, EngineText, useQuestT } from "./quest-i18n";
 import type { MessageKey } from "../../messages/catalog";
 import { boardPage, countLine, moreLabel, nextShowCount, readShowCount, resetShowCount, writeShowCount } from "./board-paging";
+import { QuestDetailContent } from "./[id]/quest-details";
 import { useViewPreference } from "@/components/rpg/view-preference";
+
+const previewMedia = "(min-width: 56rem)";
+function subscribePreview(onChange: () => void) {
+    const media = window.matchMedia(previewMedia);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+}
+function desktopPreview() { return window.matchMedia(previewMedia).matches; }
+function serverPreview() { return false; }
 
 function subscribeBoardQuery(onChange: () => void) {
     window.addEventListener("popstate", onChange);
@@ -47,6 +57,7 @@ export default function QuestBoard() {
     // been read, keep the cards and switch to the table only once Classic is known. This is the reverse of
     // renderedView(), whose "existing markup" fallback is "classic" because those pages started out classic.
     const showTable = viewReady && view === "classic";
+    const canPreview = useSyncExternalStore(subscribePreview, desktopPreview, serverPreview);
     const query = useSyncExternalStore(subscribeBoardQuery, currentBoardQuery, serverBoardQuery);
     const { filters, sort } = readBoardQuery(query, emptyFilters);
     function setFilters(next: BoardFilters | ((old: BoardFilters) => BoardFilters)) { saveBoardQuery(typeof next === "function" ? next(filters) : next, sort); }
@@ -80,6 +91,31 @@ export default function QuestBoard() {
     const allItems = orderPreparedCatalog(filterCatalog(context.catalog, filters, saved, context.today), sort, !!context.profile, explanations);
     const page = boardPage(allItems.length, readShowCount(query));
     const items = allItems.slice(0, page.shown);
+    const requestedPreview = new URLSearchParams(query).get("preview");
+    const selected = items.find(item => item.id === requestedPreview) ?? items[0];
+    const boardParams = new URLSearchParams(query);
+    const detailsHref = (id: string) => {
+        const path = `/quests/${encodeURIComponent(id)}`;
+        return boardParams.size ? `${path}?${new URLSearchParams({ board: boardParams.toString() })}` : path;
+    };
+    const selectPreview = (id: string) => {
+        const next = new URLSearchParams(window.location.search);
+        next.set("preview", id);
+        pendingPreviewFocus.current = id;
+        replaceBoardQuery(next.toString());
+        // Same id: no re-render, so focus the heading now.
+        if (selected?.id === id) focusPreviewHeading();
+    };
+    // After a title opens the preview beside the list, focus moves to the preview's heading, so keyboard and
+    // screen-reader users hear which opportunity is now shown (the title link only changes what the aside shows).
+    const pendingPreviewFocus = useRef<string | null>(null);
+    function focusPreviewHeading() {
+        pendingPreviewFocus.current = null;
+        document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']")?.focus();
+    }
+    useEffect(() => {
+        if (pendingPreviewFocus.current && pendingPreviewFocus.current === selected?.id) focusPreviewHeading();
+    }, [selected?.id]);
     const more = moreLabel(page, t);
     // After "Show more", focus moves to the first newly shown opportunity (its title link), not back to the top.
     const pendingFocus = useRef<number | null>(null);
@@ -110,15 +146,14 @@ export default function QuestBoard() {
         setNotice("quests.board.saveFailed"); }
     if (!context.loaded) return <PixelLoader label={t("quests.board.loading")} />;
     const archiveLink = <Link href="/quests/archive">{t("quests.board.archiveLink")}</Link>;
-    return <div lang={locale} className="rpg-stack rpg-stack--loose" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+    return <div lang={locale} className="rpg-stack quest-board">
  <h1>{t("Quest Board")}</h1><p>{t("quests.board.intro")}</p>
+ <div className="quest-board-search"><label className="rpg-field">{t("quests.board.search")}<input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label><button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}>{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button></div>
  <div className="rpg-row quest-category-shortcuts" role="group" aria-label={t("quests.board.categoryGroup")}>
  <button type="button" className="rpg-button rpg-button--secondary" aria-pressed={!filters.category} onClick={() => update("category", "")}>{t("quests.board.allTypes")}</button>
  {Object.keys(categories).map(value => <button key={value} type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.category === value} onClick={() => update("category", value)}>{categoryText(value, t)}</button>)}
  </div>
- <button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}>{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button>
- <fieldset id="quest-filters" data-expanded={filtersExpanded} className="rpg-toolbar quest-filters" style={{ minWidth: 0, flexWrap: "wrap" }}><legend>{t("quests.board.filtersLegend")}</legend>
- <label className="rpg-field">{t("quests.board.search")}<input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label>
+ <fieldset id="quest-filters" hidden={!filtersExpanded} className="rpg-toolbar quest-filters" style={{ minWidth: 0, flexWrap: "wrap" }}><legend>{t("quests.board.filtersLegend")}</legend>
  <label className="rpg-field">{t("quests.board.type")}<select value={filters.category} onChange={e => update("category", e.target.value)}><option value="">{t("quests.board.allTypes")}</option>{Object.keys(categories).map(v => <option key={v} value={v}>{categoryText(v, t)}</option>)}</select></label>
  <label className="rpg-field">{t("quests.board.field")}<select value={filters.field} onChange={e => update("field", e.target.value)}><option value="">{t("quests.board.allFields")}</option>{fields.map(f => <option key={f} value={f} lang={dataLang}>{f.replaceAll("_", " ")}</option>)}</select></label>
  <label className="rpg-field">{t("quests.board.country")}<select value={filters.country} onChange={e => setFilters(old => ({ ...old, country: e.target.value, state: "" }))}><option value="">{t("quests.board.allCountries")}</option>{countries.map(c => <option key={c}>{c}</option>)}</select></label>
@@ -138,17 +173,25 @@ export default function QuestBoard() {
  {filters.closingSoon && <p className="rpg-muted">{t("quests.board.closingSoonNote")}</p>}
  {filters.hours && <p className="rpg-muted">{t("quests.board.hoursNote")}</p>}
  {sort === "match" && <p>{t("quests.board.matchNote")}{!context.profile && <> <Link href="/passport">{t("quests.board.matchProfileLink")}</Link>{t("quests.board.matchProfileAfter")}</>}</p>}
- <p className="rpg-small rpg-muted">{t("quests.board.closingSoonInfo", { days: CLOSING_SOON_DAYS })} {archiveLink}{t("quests.board.closingSoonInfoAfter")}</p>
- <p role="status">{countLine(page, t)} {notice && t(notice)}</p>
+ <div className="rpg-row quest-board-tools"><button type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.savedOnly} onClick={() => update("savedOnly", !filters.savedOnly)}>{t("quests.board.savedOnly")}</button>{archiveLink}<p role="status">{countLine(page, t)} {notice && t(notice)}</p></div>
  {!allItems.length && <p>{t("quests.board.noResults")}</p>}
  <SavedComparison context={context} enabled={filters.savedOnly} />
+ <div className={!showTable && selected ? "quest-board-workspace" : "rpg-stack"}>
+ <div className="rpg-stack quest-board-results">
  {showTable ? <QuestTable items={items} explanations={explanations} hasProfile={!!context.profile} showReasons={sort === "match"} saved={saved} loaded={context.loaded} today={context.today} onToggleSaved={toggle} /> :
- <ul className="rpg-route-grid quest-card-list" style={{ padding: 0, listStyle: "none", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 19rem), 1fr))" }}>
+ <ul className="rpg-route-grid quest-card-list">
  {items.map((o, index) => { const isSaved = saved.includes(o.id); const saveText = isSaved ? t("quests.save.saved") : t("quests.save.saveOpportunity"); const localTag = localRecordText(o, t);
- return <li key={o.id} data-board-index={index} className="rpg-card rpg-stack quest-card" style={{ minWidth: 0 }}>
+ return <li key={o.id} data-board-index={index} data-selected={selected?.id === o.id} className="rpg-card rpg-stack quest-card" style={{ minWidth: 0 }}>
  <p className="rpg-row quest-card__tags"><span className="rpg-tag">{categoryText(o.category, t)}</span><ClosingSoonTag deadline={o.deadline} today={context.today} /></p>
  {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
- <div><h2 className="quest-card__title"><Link href={`/quests/${encodeURIComponent(o.id)}`} lang={dataLang}>{o.title}</Link></h2><p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p></div>
+ <div><h2 className="quest-card__title"><Link href={detailsHref(o.id)} lang={dataLang}
+   aria-current={canPreview && selected?.id === o.id ? "true" : undefined}
+   onClick={(event) => {
+     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+         !canPreview) return;
+     event.preventDefault();
+     selectPreview(o.id);
+   }}>{o.title}</Link></h2><p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p></div>
  {/* The full summary, fields and notes are on the details page; phones hide the summary, wider screens show two lines. */}
  <p className="quest-card__summary" lang={dataLang}>{o.summary}</p>
  <dl className="quest-card__facts"><dt>{t("quests.label.deadline")}</dt><dd>{deadlineText(o, t)}</dd><dt>{t("quests.label.formatLocation")}</dt><dd>{formatAndLocationText(o, t)}</dd>
@@ -162,5 +205,11 @@ export default function QuestBoard() {
  {showsOfficialLink(o) ? <a href={o.official_url}>{t("quests.officialApplication")}</a> : <span className="rpg-muted">{t("quests.noOfficialPage")}</span>}</p>
  </li>; })}</ul>}
  {more && <button type="button" className="rpg-button rpg-button--secondary quest-show-more" onClick={showMore}>{more}</button>}
+ </div>
+ {!showTable && canPreview && selected && <aside className="quest-board-detail rpg-stack" aria-label={t("quests.board.preview")}>
+   <QuestDetailContent key={selected.id} opportunity={selected} context={context} embedded fullHref={detailsHref(selected.id)} />
+ </aside>}
+ </div>
+ <p className="rpg-small rpg-muted">{t("quests.board.closingSoonInfo", { days: CLOSING_SOON_DAYS })} {archiveLink}{t("quests.board.closingSoonInfoAfter")}</p>
  <nav className="rpg-row" aria-label={t("quests.helpNav")}><Link href="/about">{t("quests.about")}</Link><Link href="/guide">{t("quests.guide")}</Link></nav></div>;
 }

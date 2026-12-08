@@ -1,5 +1,7 @@
 "use client";
 
+import { Tabs } from "@/components/rpg/Tabs";
+import { DetailDialog } from "@/components/rpg/DetailDialog";
 import { useTranslation } from "@/components/rpg/translation";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -27,6 +29,9 @@ function readLinkContext(profile: StudentProfile | null): LinkContext {
   };
 }
 
+const formInvalidMessage = "Enter a title, select a type, and use an HTTP or HTTPS link.";
+const saveFailedMessage = "Could not save evidence in this browser.";
+
 export function Passport({ opportunityId }: { opportunityId?: string }) {
   const { t, label: uiLabel, locale } = useTranslation();
   // Read before the profile effect below, so the view is known by the time the evidence appears.
@@ -34,6 +39,9 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
   const [profile, setProfile] = useState<StudentProfile | null>();
   const reviewEligibility = useEvidenceReviewEligibility();
   const [message, setMessage] = useState("");
+  // One status line per message: form problems are shown in the open Add evidence dialog, everything else (saved,
+  // deleted) on the page, after the dialog has closed.
+  const formProblem = message === formInvalidMessage || message === saveFailedMessage;
   const [skillsInput, setSkillsInput] = useState("");
   const [selectedSkill, setSelectedSkill] = useState("");
   const [linkContext, setLinkContext] = useState<LinkContext>();
@@ -91,7 +99,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     const url = String(data.get("url") ?? "").trim();
     const kind = kinds.find((value) => value === data.get("kind"));
     if (!title || !kind || (url && !isHttpUrl(url))) {
-      setMessage("Enter a title, select a type, and use an HTTP or HTTPS link.");
+      setMessage(formInvalidMessage);
       return;
     }
     const item: EvidenceItem = {
@@ -107,12 +115,13 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     };
     const next = current ? addEvidence(item) : saveProfile(fresh) ? fresh : null;
     if (!next) {
-      setMessage("Could not save evidence in this browser.");
+      setMessage(saveFailedMessage);
       return;
     }
     refresh();
     setMessage("Evidence saved.");
     form.reset();
+    form.closest("dialog")?.close();
     setSkillsInput("");
     setSelectedSkill("");
   }
@@ -121,9 +130,18 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     <div className="rpg-stack rpg-stack--loose" lang={locale}>
       <header className="rpg-head crt">
       <h1>{t("Skill Passport")}</h1>
-      {profile?.is_sample && <p><StatusTag tone="warning">{t("Sample profile")}</StatusTag> {profileDisplayName(profile.display_name, t)}</p>}
+      {profile && <div className="rpg-row passport-summary">
+        <span className="passport-avatar" aria-hidden="true">{Array.from(profileDisplayName(profile.display_name, t).trim())[0] ?? "?"}</span>
+        <div><p><strong>{profileDisplayName(profile.display_name, t)}</strong></p>
+          <p className="rpg-row">{profile.is_sample && <StatusTag tone="warning">{t("Sample profile")}</StatusTag>}
+            {profile.grade && <span>{t("Grade")} {profile.grade}</span>}
+            {profile.region && <span>{regionLabel(profile.region, t)}</span>}</p>
+        </div>
+      </div>}
       {opportunityId && <a className="rpg-button rpg-button--secondary" href={`/map?opp=${encodeURIComponent(opportunityId)}`}>{t("Return to Adventure Map")}</a>}
       </header>
+      <Tabs label={t("passport.sections")} tabs={[
+        { id: "profile", label: t("data.profile"), content: <>
       <SampleProfiles profile={profile} onChange={changeProfile} />
       {profile && <QuestCard>
         <h2 ref={profileHeadingRef} tabIndex={-1}>{t("Current profile")}</h2>
@@ -136,7 +154,6 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <div><dt>{t("Budget (USD)")}</dt><dd>{profile.budget_usd ?? t("Unknown")}</dd></div>
           <div><dt>{t("Transport")}</dt><dd>{profile.transport?.level ? uiLabel(profile.transport.level) : t("Unknown")}</dd></div>
           <div className="rpg-facts__full"><dt>{t("Devices")}</dt><dd>{profile.devices ? (profile.devices.length ? joinLabels(profile.devices.map((device) => uiLabel(device.replaceAll("_", " "))), t) : uiLabel("none reported")) : t("Unknown")}</dd></div>
-          <div className="rpg-facts__full"><dt>{t("Skills")}</dt><dd>{profile.skills ? joinLabels(profile.skills.map((skill) => skillWithLevel(skill, t, uiLabel)), t) : t("Unknown")}</dd></div>
           <div className="rpg-facts__full"><dt>{t("Interests")}</dt><dd>{profile.interests ? joinLabels(profile.interests.map((interest) => fieldLabel(interest, t)), t) : t("Unknown")}</dd></div>
         </dl>
       </QuestCard>}
@@ -144,8 +161,22 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
         <summary>{profile ? t("Edit your profile") : t("Create your profile")}<span className="rpg-muted rpg-small"> · {t("optional details for more useful assessments")}</span></summary>
         <ProfileEditor profile={profile} onSave={setProfile} />
       </details>}
-      <QuestCard>
-        <h2>{t("Add evidence")}</h2>
+        </> },
+        { id: "skills", label: t("Skills"), content: <QuestCard>
+          <h2>{t("Skills")}</h2>
+          {profile?.skills?.length ? <ul className="rpg-list">{profile.skills.map((skill) => {
+            const count = profile.evidence.filter(item => item.skills.includes(skill.name)).length;
+            return <li key={skill.name} className="passport-skill-row">
+              <strong>{skillWithLevel(skill, t, uiLabel)}</strong>
+              <a href="#saved-evidence">{t("passport.linkedEvidence", { count })}</a>
+            </li>;
+          })}</ul> : profile && profile.skills == null ? <p>{t("Unknown")}</p> : <p>{t("passport.noSkills")}</p>}
+        </QuestCard> },
+        { id: "evidence", label: t("quests.profileField.evidence"), badge: profile ? String(profile.evidence.length) : undefined, content: <>
+      <DetailDialog label={t("Add evidence")} title={t("Add evidence")} triggerClassName="rpg-button rpg-button--primary" printCopy={false}
+        // A form problem belongs to that attempt: closing the dialog clears it, so reopening starts clean. (Functional
+        // update: a successful save sets "Evidence saved." and closes the dialog in the same handler.)
+        onClose={() => setMessage((current) => current === formInvalidMessage || current === saveFailedMessage ? "" : current)}>
         <form className="rpg-stack rpg-evidence-form" onSubmit={submit}>
           <label>{t("Title")} <input name="title" required /></label>
           <label>{t("Type")} <select name="kind">{kinds.map((kind) => <option key={kind} value={kind}>{uiLabel(kind.replaceAll("_", " "))}</option>)}</select></label>
@@ -178,10 +209,13 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <label>{t("Link")} <input name="url" type="url" /></label>
           <label>{t("Description")} <textarea name="description" /></label>
           <RpgButton type="submit" disabled={profile === undefined}>{t("Save evidence")}</RpgButton>
-          <p role="status">{uiLabel(message)}</p>
+          <p role="status">{formProblem ? uiLabel(message) : ""}</p>
         </form>
-      </QuestCard>
+      </DetailDialog>
       <SavedEvidence profile={profile} ctx={linkContext} view={renderedView(view, viewReady)} reviewEligibility={reviewEligibility} onChange={refresh} onDelete={deleteEvidence} />
+          <p role="status" className="rpg-small">{formProblem ? "" : uiLabel(message)}</p>
+        </> },
+      ]} />
     </div>
   );
 }

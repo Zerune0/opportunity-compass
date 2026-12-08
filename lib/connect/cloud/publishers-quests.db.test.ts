@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   adminRow,
+  AUTO_REASON,
   connectTableNames,
   invite,
   MISSING_ID,
@@ -17,10 +18,13 @@ import {
   newReviewer,
   newSharingStudent,
   NO_USER,
+  publisherReasonFor,
+  questReasonFor,
   seenSubmittedAt,
   seenUpdatedAt,
   tableSnapshot,
   utcDay,
+  type ReasonArg,
 } from './db-fixtures';
 import { CONNECT_LIMITS } from './rules';
 import { BASE_MIGRATIONS, CONNECT_MIGRATIONS, createTestDb, migrationSql, type TestDb } from './test-db';
@@ -94,13 +98,40 @@ describe('connect_0001 functions, tables and triggers', () => {
     );
   const questStatus = async (id: string) => (await adminRow<{ status: string }>(db, 'select status from public.connect_quests where id = $1', [id]))?.status;
   const submit = (uid: string, quest: string) => db.refusal(uid, 'select public.connect_submit_quest($1)', [quest]);
-  async function reviewQuest(uid: string, quest: string, decision: string | null, note: string | null = null, seen: Seen = CURRENT) {
+  // connect_0004：审核函数是 5 个参数（多 p_reason）。reason 缺省时，要原因的决定用 db-fixtures 的测试原因、别的决定为 null。
+  async function reviewQuest(
+    uid: string,
+    quest: string,
+    decision: string | null,
+    note: string | null = null,
+    seen: Seen = CURRENT,
+    reason: ReasonArg = AUTO_REASON,
+  ) {
     const value = seen === CURRENT ? await seenSubmittedAt(db, quest) : seen;
-    return db.refusal(uid, 'select public.connect_review_quest($1, $2, $3, $4::timestamptz)', [quest, decision, note, value]);
+    return db.refusal(uid, 'select public.connect_review_quest($1, $2, $3, $4, $5::timestamptz)', [
+      quest,
+      decision,
+      questReasonFor(decision, reason),
+      note,
+      value,
+    ]);
   }
-  async function reviewPublisher(uid: string, account: string, decision: string | null, note: string | null = null, seen: Seen = CURRENT) {
+  async function reviewPublisher(
+    uid: string,
+    account: string,
+    decision: string | null,
+    note: string | null = null,
+    seen: Seen = CURRENT,
+    reason: ReasonArg = AUTO_REASON,
+  ) {
     const value = seen === CURRENT ? ((await adminRow<{ t: string }>(db, 'select updated_at::text as t from public.connect_publishers where account_id = $1', [account]))?.t ?? null) : seen;
-    return db.refusal(uid, 'select public.connect_review_publisher($1, $2, $3, $4::timestamptz)', [account, decision, note, value]);
+    return db.refusal(uid, 'select public.connect_review_publisher($1, $2, $3, $4, $5::timestamptz)', [
+      account,
+      decision,
+      publisherReasonFor(decision, reason),
+      note,
+      value,
+    ]);
   }
   const register = (uid: string, name: unknown, kind: unknown = 'research_group', url: unknown = null, description: unknown = null) =>
     db.refusal(uid, 'select public.connect_register_publisher($1, $2, $3, $4)', [name, kind, url, description]);
@@ -115,7 +146,8 @@ describe('connect_0001 functions, tables and triggers', () => {
   }
 
   describe('limits and helpers', () => {
-    it('connect_limit gives the four limits and null for an unknown name', async () => {
+    // connect_0004 改了这一条：多了第五个上限 drafts_per_publisher。
+    it('connect_limit gives the five limits and null for an unknown name', async () => {
       const student = await db.newAccount('18_plus');
       const rows = await db.as(
         student,
@@ -123,6 +155,7 @@ describe('connect_0001 functions, tables and triggers', () => {
                 public.connect_limit('invitations_per_day') as invitations_per_day,
                 public.connect_limit('reports_per_day') as reports_per_day,
                 public.connect_limit('upheld_reports_to_suspend') as upheld_reports_to_suspend,
+                public.connect_limit('drafts_per_publisher') as drafts_per_publisher,
                 public.connect_limit('no_such_limit') as unknown`,
       );
       expect(rows).toEqual([{ ...CONNECT_LIMITS, unknown: null }]);
@@ -146,7 +179,8 @@ describe('connect_0001 functions, tables and triggers', () => {
       // 年龄段改成 13–17 时触发器会停用发布者；这里由 admin 再直接改回已核实，检查函数自己的年龄条件。
       const minor = await newPublisher(db, reviewer);
       await db.admin(`update public.accounts set age_band = '13_17' where id = $1`, [minor]);
-      await db.admin(`update public.connect_publishers set status = 'verified' where account_id = $1`, [minor]);
+      // 已核验的行不能有原因（connect_0004 的表约束），所以 admin 改回已核验时一起清掉年龄段触发器写的原因。
+      await db.admin(`update public.connect_publishers set status = 'verified', status_reason = null where account_id = $1`, [minor]);
       expect(await ask(minor)).toBe(false);
     });
   });
@@ -351,14 +385,24 @@ describe('connect_0001 functions, tables and triggers', () => {
       expect(await publisherRow(p)).toMatchObject({ status: 'unverified' });
     });
 
-    it('unverify, suspend and reinstate need a note that is not blank (note_required); verify does not', async () => {
+    // connect_0004 改了这一条：以前 unverify / suspend / reinstate 要写说明（note_required）；现在说明都可选，
+    // unverify / suspend 要选审核人可选的原因（reason_required），verify / reinstate 不能带原因（invalid_input）。
+    // 第二轮：reinstate 的说明仍然必须写（note_required）。
+    it('unverify and suspend need a reviewer reason (reason_required); verify and reinstate take none (invalid_input); the note is optional except for reinstate', async () => {
       const p = await newPublisher(db, reviewer, { status: 'unverified' });
-      expect(await reviewPublisher(reviewer, p, 'suspend', '   ')).toBe('connect:note_required');
+      for (const reason of [null, '', 'other', 'profile_changed', 'upheld_reports', 'reinstated', 'Rules_broken']) {
+        expect(await reviewPublisher(reviewer, p, 'suspend', 'Fake documents.', CURRENT, reason), String(reason)).toBe('connect:reason_required');
+      }
+      expect(await reviewPublisher(reviewer, p, 'verify', null, CURRENT, 'rules_broken')).toBe('connect:invalid_input');
       expect(await reviewPublisher(reviewer, p, 'verify', null)).toBeNull();
-      expect(await reviewPublisher(reviewer, p, 'unverify', null)).toBe('connect:note_required');
-      expect(await reviewPublisher(reviewer, p, 'suspend', '')).toBe('connect:note_required');
-      expect(await reviewPublisher(reviewer, p, 'suspend', 'Fake documents.')).toBeNull();
+      expect(await reviewPublisher(reviewer, p, 'unverify', null, CURRENT, null)).toBe('connect:reason_required');
+      expect(await reviewPublisher(reviewer, p, 'unverify', '   ', CURRENT, 'website_mismatch')).toBeNull();
+      expect(await reviewPublisher(reviewer, p, 'suspend', '', CURRENT, 'identity_not_confirmed')).toBeNull();
+      expect(await reviewPublisher(reviewer, p, 'reinstate', null, CURRENT, 'reinstated')).toBe('connect:invalid_input');
       expect(await reviewPublisher(reviewer, p, 'reinstate', ' ')).toBe('connect:note_required');
+      expect(await reviewPublisher(reviewer, p, 'reinstate', null)).toBe('connect:note_required');
+      expect(await reviewPublisher(reviewer, p, 'reinstate', 'Appeal accepted.')).toBeNull();
+      expect(await publisherRow(p)).toEqual({ status: 'unverified', verified_at: false, suspended_at: false });
     });
 
     it('refuses a note longer than 1000 characters with invalid_input, even on verify', async () => {
@@ -381,31 +425,34 @@ describe('connect_0001 functions, tables and triggers', () => {
       expect(
         await db.as(reviewer, 'select reviewer_id, action, target_kind, note from public.connect_review_log where target_id = $1 order by id', [p]),
       ).toEqual([
+        // connect_0004：审核人选的原因写在说明前面（unverify / suspend 用的是测试原因 rules_broken）。
         { reviewer_id: reviewer, action: 'verify_publisher', target_kind: 'publisher', note: 'Documents checked.' },
-        { reviewer_id: reviewer, action: 'unverify_publisher', target_kind: 'publisher', note: 'Address changed.' },
+        { reviewer_id: reviewer, action: 'unverify_publisher', target_kind: 'publisher', note: '[rules_broken] Address changed.' },
         { reviewer_id: reviewer, action: 'verify_publisher', target_kind: 'publisher', note: null },
-        { reviewer_id: reviewer, action: 'suspend_publisher', target_kind: 'publisher', note: 'Asked for money.' },
+        { reviewer_id: reviewer, action: 'suspend_publisher', target_kind: 'publisher', note: '[rules_broken] Asked for money.' },
         { reviewer_id: reviewer, action: 'reinstate_publisher', target_kind: 'publisher', note: 'Appeal accepted.' },
       ]);
     });
 
     it('a refused decision changes nothing and writes no log row', async () => {
       const p = await newPublisher(db, reviewer, { status: 'unverified' });
-      await reviewPublisher(reviewer, p, 'suspend', ' ');
+      // connect_0004：以前这里靠空白的说明被拒绝（note_required）；现在说明可选，改为不给原因（reason_required）。
+      await reviewPublisher(reviewer, p, 'suspend', ' ', CURRENT, null);
       await reviewPublisher(reviewer, p, 'unverify', 'x');
       await reviewPublisher(reviewer, p, 'verify', null, null);
       expect(await publisherRow(p)).toEqual({ status: 'unverified', verified_at: false, suspended_at: false });
       expect(await db.admin('select 1 as x from public.connect_review_log where target_id = $1', [p])).toEqual([]);
     });
 
-    it('only the four-argument version exists (the old three-argument one is dropped)', async () => {
+    // connect_0004 改了这一条：以前只有 4 个参数的版本；现在只有 5 个参数的版本（多 p_reason），4 个参数的被 drop。
+    it('only the five-argument version exists (the old three- and four-argument ones are dropped)', async () => {
       const rows = await db.admin<{ fn: string }>(
         `select p.oid::regprocedure::text as fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
          where n.nspname = 'public' and p.proname in ('connect_review_publisher', 'connect_review_quest') order by 1`,
       );
       expect(rows.map((r) => r.fn)).toEqual([
-        'connect_review_publisher(uuid,text,text,timestamp with time zone)',
-        'connect_review_quest(uuid,text,text,timestamp with time zone)',
+        'connect_review_publisher(uuid,text,text,text,timestamp with time zone)',
+        'connect_review_quest(uuid,text,text,text,timestamp with time zone)',
       ]);
     });
   });
@@ -945,14 +992,21 @@ describe('connect_0001 functions, tables and triggers', () => {
       expect(await reviewQuest(reviewer, a, 'reject', null, null)).toBe('connect:stale');
     });
 
-    it('reject and remove need a note that is not blank; approve does not', async () => {
+    // connect_0004 改了这一条：以前 reject / remove 要写说明（note_required）；现在说明可选，reject / remove 要选审核人
+    // 可选的原因（reason_required），approve 不能带原因（invalid_input）。
+    it('reject and remove need a reviewer reason (reason_required); approve takes none (invalid_input); the note is optional', async () => {
       const p = await newPublisher(db, reviewer);
       const a = await newDraft(db, p);
       await submit(p, a);
-      expect(await reviewQuest(reviewer, a, 'reject', '  ')).toBe('connect:note_required');
+      for (const reason of [null, '', 'other', 'upheld_report', 'Duplicate']) {
+        expect(await reviewQuest(reviewer, a, 'reject', 'Unclear.', CURRENT, reason), String(reason)).toBe('connect:reason_required');
+      }
+      expect(await reviewQuest(reviewer, a, 'approve', null, CURRENT, 'duplicate')).toBe('connect:invalid_input');
       expect(await reviewQuest(reviewer, a, 'approve', null)).toBeNull();
-      expect(await reviewQuest(reviewer, a, 'remove', null)).toBe('connect:note_required');
+      expect(await reviewQuest(reviewer, a, 'remove', 'Fee.', CURRENT, null)).toBe('connect:reason_required');
       expect(await questStatus(a)).toBe('published');
+      expect(await reviewQuest(reviewer, a, 'remove', '  ', CURRENT, 'fee_or_upfront_payment')).toBeNull();
+      expect(await questStatus(a)).toBe('removed');
     });
 
     it('refuses a note longer than 1000 characters with invalid_input', async () => {
@@ -991,9 +1045,10 @@ describe('connect_0001 functions, tables and triggers', () => {
           [approved, rejected],
         ),
       ).toEqual([
+        // connect_0004：审核人选的原因写在说明前面（reject / remove 用的是测试原因 missing_information）。
         { target_id: approved, action: 'approve_quest', target_kind: 'quest', note: 'Looks fine.' },
-        { target_id: rejected, action: 'reject_quest', target_kind: 'quest', note: 'Deadline unclear.' },
-        { target_id: approved, action: 'remove_quest', target_kind: 'quest', note: 'Asked for a deposit.' },
+        { target_id: rejected, action: 'reject_quest', target_kind: 'quest', note: '[missing_information] Deadline unclear.' },
+        { target_id: approved, action: 'remove_quest', target_kind: 'quest', note: '[missing_information] Asked for a deposit.' },
       ]);
     });
   });

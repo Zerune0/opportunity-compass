@@ -28,7 +28,7 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(routeTabs.getByRole("tab", { name: /Practice first/ })).toBeVisible();
     await expect(routes.getByRole("heading", { name: "Learning first", exact: true })).toBeVisible();
     // Before any new evidence, the notebook step is still to do.
-    const notebook = routes.getByRole("article").filter({
+    const notebook = routes.locator(".rpg-steps article").filter({
       has: page.getByRole("heading", { name: "Explore one public climate dataset in a short notebook" }),
     });
     await expect(notebook).toBeVisible();
@@ -77,7 +77,7 @@ test("demo main line: sample map → details → journal → evidence → map �
 
   await test.step("My results: only recorded feedback appears, and sample data stays separate", async () => {
     const tabs = page.getByRole("tablist", { name: "Journal sections" });
-    const resultsTab = tabs.getByRole("tab", { name: /Calendar & my results/ });
+    const resultsTab = tabs.getByRole("tab", { name: /Results and history/ });
     await resultsTab.click();
     const outcomes = page.locator("#journal-outcomes");
     await expect(outcomes.getByRole("heading", { name: "My results" })).toBeVisible();
@@ -87,7 +87,7 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(outcomes).toContainText("Sharing is not available on this site yet.");
     await expect(outcomes.getByRole("link", { name: "Sign in to share" })).toHaveCount(0);
 
-    await tabs.getByRole("tab", { name: /My quests/ }).click();
+    await tabs.getByRole("tab", { name: /Applications/ }).click();
     await page.getByText("Optional: your own feedback").click();
     await page.getByLabel("Did you find this opportunity through this app (one you did not know before)?").selectOption("yes");
     await page.getByRole("button", { name: "Save feedback" }).click();
@@ -97,7 +97,9 @@ test("demo main line: sample map → details → journal → evidence → map �
 
   await test.step("Skill Passport: add an evidence item linked to a preparation step", async () => {
     await page.goto(`/passport?opp=${DEMO_OPPORTUNITY_ID}`);
-    const form = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Add evidence" }) });
+    await page.getByRole("tab", { name: /^Evidence/ }).click();
+    await page.getByRole("button", { name: "Add evidence", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Add evidence" });
     await form.getByLabel("Title").fill("Climate data notebook (e2e sample)");
     await form.getByLabel("Skills, separated by commas").fill("python, data_analysis");
     await form.getByRole("checkbox", { name: "Explore one public climate dataset in a short notebook" }).check();
@@ -110,7 +112,7 @@ test("demo main line: sample map → details → journal → evidence → map �
     await page.getByRole("link", { name: "Return to Adventure Map" }).click();
     await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
     const routes = page.getByRole("region", { name: "Preparation routes" });
-    const notebook = routes.getByRole("article").filter({
+    const notebook = routes.locator(".rpg-steps article").filter({
       has: page.getByRole("heading", { name: "Explore one public climate dataset in a short notebook" }),
     });
     await expect(notebook.getByText(/Skipped/)).toBeVisible();

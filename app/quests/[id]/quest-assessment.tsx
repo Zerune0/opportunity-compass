@@ -78,9 +78,10 @@ function GapNotes({ item }: { item: GapItem }) {
  </>;
 }
 
-export function QuestAssessment({ opportunity, context }: {
+export function QuestAssessment({ opportunity, context, embedded = false }: {
     opportunity: Opportunity;
     context: QuestContext;
+    embedded?: boolean;
 }) {
     const { t, locale, dataLang } = useQuestT();
     const { label } = useTranslation();
@@ -117,14 +118,14 @@ export function QuestAssessment({ opportunity, context }: {
      : <Link className="rpg-button rpg-button--secondary" href={`/map?opp=${encodeURIComponent(opportunity.id)}`}>{t("quests.assess.viewRoutes")}</Link>)}
  {context.loaded && <JournalButton opportunity={opportunity} profile={profile} today={context.today || null} />}
  </div>
- <QuestTabs tabs={[
+ <QuestTabs syncUrl={!embedded} tabs={[
   { id: "eligibility", label: t("quests.tabs.eligibility"), badge: eligibility ? t(eligibilityKeys[eligibility.overall]) : undefined, content: <>
  <div className="quest-overview">
  <section className="rpg-card" style={{ minWidth: 0 }}><h2>{organizerDemo ? t("quests.elig.organizerDemoTitle") : posted ? t("quests.elig.posterTitle") : opportunity.is_sample ? t("quests.elig.catalogSampleTitle") : t("quests.elig.officialTitle")}</h2>{!posted && opportunity.is_sample && <p className="rpg-muted">{t("quests.elig.catalogSampleNote")}</p>}{posted && <p className="rpg-muted">{organizerDemo ? t("quests.elig.organizerDemoNote") : t("quests.elig.posterNote")}</p>}<p>{!opportunity.requirements.length ? (posted ? t("quests.elig.noneRecorded") : t("quests.compare.noOfficialRequirements")) : eligibility ? t(eligibilityKeys[eligibility.overall]) : t("quests.elig.noProfile")}</p>
  {!opportunity.requirements.length && <p>{posted ? t("quests.elig.noneEntered") : t("quests.elig.noneOfficialEntered")} {t("quests.elig.confirm")}</p>}
  <ul className="rpg-list">{opportunity.requirements.map(rule => { const item = eligibility?.items.find(i => i.requirement_id === rule.id); return <li key={rule.id}><details><summary><strong lang={dataLang}>{rule.label}</strong> <span className="rpg-tag">{rule.hard ? t("quests.elig.required") : posted ? t("quests.elig.preference") : t("quests.elig.officialPreference")}</span> <span className={tones[item?.status ?? "unknown"]}>{t(itemKeys[item?.status ?? "unknown"])}</span></summary><DataBlock><SourceText text={rule.source_text} quotePlain /></DataBlock>{item && <p><EngineText text={item.explanation} /></p>}{(!item || item.status === "unknown") && <p>{item?.confirm_with_official ? <EngineText text={item.confirm_with_official} /> : t("quests.elig.confirm")}</p>}</details></li>; })}</ul></section>
- <section className="rpg-card quest-overview__wide" style={{ minWidth: 0 }}><div className="quest-heading-tip"><h2>{t("quests.prep.title")}</h2><InfoTip label={t("quests.prep.tip")}>{t("quests.prep.note")}</InfoTip></div>
- <ul className="quest-prep-grid">{opportunity.preparation.map(item => <li key={item.id}><strong lang={dataLang}>{item.title}</strong><p>{item.required_for_application ? t("quests.prep.required") : t("quests.prep.suggested")}{reach && !reach.readiness_gaps.some(g => g.prep_item_id === item.id) ? t("quests.prep.covered") : ""}</p><p>{t("quests.prep.estimate", { hours: item.estimated_hours, cost: item.estimated_cost_usd })}</p>{item.source_text && <details><summary>{t("quests.prep.basis")}</summary><DataBlock><SourceText text={item.source_text} /></DataBlock></details>}</li>)}</ul>{!opportunity.preparation.length && <p>{t("quests.prep.none")}</p>}</section>
+ <details className="rpg-card quest-overview__wide"><summary><h2 className="quest-summary-heading">{t("quests.prep.title")}</h2></summary><p>{t("quests.prep.note")}</p>
+ <ul className="quest-prep-grid">{opportunity.preparation.map(item => <li key={item.id}><strong lang={dataLang}>{item.title}</strong><p>{item.required_for_application ? t("quests.prep.required") : t("quests.prep.suggested")}{reach && !reach.readiness_gaps.some(g => g.prep_item_id === item.id) ? t("quests.prep.covered") : ""}</p><p>{t("quests.prep.estimate", { hours: item.estimated_hours, cost: item.estimated_cost_usd })}</p>{item.source_text && <details><summary>{t("quests.prep.basis")}</summary><DataBlock><SourceText text={item.source_text} /></DataBlock></details>}</li>)}</ul>{!opportunity.preparation.length && <p>{t("quests.prep.none")}</p>}</details>
  <section className="rpg-card" style={{ minWidth: 0 }}><h2>{t("quests.reachSection.title")}</h2><p>{reach ? <ReachSummary reach={reach} /> : t("quests.reachSection.noProfile")}</p>
  {reach?.barriers.map((barrier, index) => <div key={`${barrier.type}-${index}`}><h3>{barrierText(barrier.type, t)}</h3><p>{barrier.resolved ? t("quests.reachSection.supportApplied") : t("quests.reachSection.openBarrier")}</p><p><EngineText text={barrier.description} /></p>{!!barrier.pending_grant_ids?.length && !barrier.resolved && <p>{t("quests.reachSection.pending")}</p>}</div>)}
  <p className="rpg-muted">{t("quests.reachSection.noGuarantee")}</p></section></div>

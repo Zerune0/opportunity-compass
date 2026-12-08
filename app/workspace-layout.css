@@ -1,0 +1,132 @@
+/* V2 changes the layout while retaining the existing Adventure and Classic tokens. */
+.home-refresh .home-intro { align-content: center; gap: var(--space-lg); min-width: 0; }
+.home-refresh .home-demo { align-self: center; min-width: 0; }
+.shell-bar__inner .mobile-links { display: none; }
+.desktop-view-choice { flex-basis: 100%; }
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-md);
+}
+.workbench-grid > * { min-width: 0; }
+.workbench-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-xs) var(--space-md); }
+
+@media (min-width: 56rem) {
+  .home-refresh .home-hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .workbench-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media screen and (max-width: 51.25rem) {
+  /* The bottom navigation is fixed: scrolled-to and focused elements stop above it (WCAG 2.4.11), and the page's
+     last content can scroll clear of it. */
+  html { scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  .shell-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .shell-bar__inner { justify-content: space-between; gap: var(--space-2xs) var(--space-xs); }
+  .shell-bar__inner .desktop-links, .desktop-view-choice { display: none; }
+  .shell-bar__inner .shell-mark { font-size: var(--text-xs); }
+  .shell-bar__inner .language-picker > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .shell-bar__inner .language-picker select { min-width: 0; inline-size: 6rem; }
+  .shell-bar__inner .mobile-links {
+    display: grid;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: var(--z-sticky-nav);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-2xs);
+    align-items: stretch;
+    padding: var(--space-2xs) var(--space-xs) max(var(--space-2xs), env(safe-area-inset-bottom));
+    background: var(--color-paper-2);
+    border-top: 1px solid var(--color-rule);
+  }
+  .mobile-links > li { min-width: 0; }
+  .mobile-links > li > .shell-link, .shell-more > summary {
+    display: grid;
+    place-items: center;
+    text-align: center;
+    min-height: 3rem;
+    padding: var(--space-2xs);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+  .shell-more { position: relative; }
+  .shell-more > summary { cursor: pointer; list-style: none; }
+  .shell-more > summary::-webkit-details-marker { display: none; }
+  .shell-more > summary::after { content: "…"; }
+  .shell-more__menu {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: calc(100% + var(--space-xs));
+    display: grid;
+    width: min(18rem, calc(100vw - 1rem));
+    max-height: 65dvh;
+    overflow-y: auto;
+    padding: var(--space-xs);
+    background: var(--color-paper-2);
+    border: 1px solid var(--color-accent-2);
+    box-shadow: var(--shadow-card);
+  }
+  .shell-more__links { display: grid; }
+  .shell-more__menu .shell-view { border-top: 1px solid var(--color-rule); padding-top: var(--space-xs); }
+  .shell-more__links .shell-link { min-height: var(--control); display: flex; align-items: center; }
+}
+.passport-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  flex: none;
+  color: var(--color-accent);
+  background: var(--color-paper-3);
+  border: 1px solid var(--color-accent-2);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+.passport-summary p { margin: 0; }
+.passport-skill-row { min-width: 0; }
+.passport-skill-row a { display: inline-block; margin-inline-start: var(--space-xs); }
+.adventure-workspace { gap: var(--space-lg); }
+.adventure-workspace .rpg-score { margin-block: var(--space-2xs); }
+.map-workbench .rpg-map-diagram { background: var(--color-paper-2); padding: var(--space-sm); border: 1px solid var(--color-rule); }
+.map-workbench .rpg-map-node[aria-current="step"] > rect { stroke: var(--color-accent); stroke-width: 5; }
+.map-workbench .rpg-map-edge { stroke: var(--color-accent-2); }
+.map-workbench .map-next-step { border-color: var(--color-accent); }
+.map-step-facts { grid-template-columns: minmax(0, 1fr); }
+.organizer-settings-grid > * { margin: 0; }
+.organizer-advanced > summary { cursor: pointer; font-weight: 700; }
+.organizer-advanced[open] > summary { margin-bottom: var(--space-sm); }
+.organizer-budget { display: grid; gap: var(--space-xs); }
+.organizer-budget meter { width: 100%; min-height: 1rem; accent-color: var(--color-accent-2); }
+.data-danger { border-color: var(--color-error); }
+.data-overview-facts { grid-template-columns: minmax(0, 1fr); }
+.data-overview-facts > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-xs); }
+.data-overview-facts dd { text-align: end; overflow-wrap: anywhere; }
+@media (min-width: 56rem) {
+  .organizer-settings-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+@media (max-width: 55.99rem) {
+  .map-next-step { grid-row: 1; }
+}
+
+@media screen and (max-width: 51.25rem) {
+  .adventure-workspace > .rpg-head { padding: var(--space-sm); gap: var(--space-xs); }
+  .adventure-workspace .map-head-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); }
+  .adventure-workspace .map-head-actions .rpg-button--secondary { width: auto; }
+  .adventure-workspace .map-route-summary { padding: var(--space-sm); gap: var(--space-xs); }
+  .adventure-workspace .map-route-summary .rpg-figure { font-size: var(--text-2xl); }
+}
+.adventure-workspace > .rpg-head, .adventure-workspace .map-route-summary {
+  padding: var(--space-md);
+  gap: var(--space-xs);
+}
+.adventure-workspace > .rpg-head h2 { max-width: none; }
+.map-route-meta, .map-meta { column-gap: var(--space-md); row-gap: var(--space-2xs); }
+.adventure-workspace .map-route-summary .rpg-figure { font-size: var(--text-2xl); }
+.map-route-meta :is(h2, p) { margin: 0; }

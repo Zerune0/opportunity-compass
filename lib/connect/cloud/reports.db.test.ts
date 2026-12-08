@@ -18,6 +18,7 @@ import {
   newReviewer,
   newSharingStudent,
   NO_USER,
+  publisherReasonFor,
   respond,
   saveSettings,
   SHARE_ALL,
@@ -45,8 +46,9 @@ const CLIENT_FUNCTIONS = [
   'connect_register_publisher(text,text,text,text)',
   'connect_report_snapshot(uuid)',
   'connect_respond_invitation(uuid,text)',
-  'connect_review_publisher(uuid,text,text,timestamp with time zone)',
-  'connect_review_quest(uuid,text,text,timestamp with time zone)',
+  // connect_0004 改了这两条：多一个 p_reason（第三个参数），4 个参数的旧版本已删除。
+  'connect_review_publisher(uuid,text,text,text,timestamp with time zone)',
+  'connect_review_quest(uuid,text,text,text,timestamp with time zone)',
   'connect_save_talent_settings(jsonb,boolean)',
   'connect_send_invitation(uuid,uuid)',
   'connect_stop_sharing()',
@@ -63,8 +65,12 @@ const INTERNAL_FUNCTIONS = [
   'connect_normalize_tag(text)',
   'connect_publishers_status_changed()',
   'connect_publishers_suspend_quests()',
+  // connect_0004 加了这三个触发器函数（谁都不能直接调用）。
+  'connect_quests_block_suspended()',
+  'connect_quests_draft_limit()',
   'connect_quests_stamp()',
   'connect_quests_status_changed()',
+  'connect_talent_cards_decline_pending()',
   'connect_talent_sync_card()',
 ];
 /** 任务和邀请举报的 snapshot 里存的任务列（另加 publisher_display_name）。 */
@@ -237,8 +243,9 @@ describe('connect_0003 reports', () => {
     );
   const publisherStatus = async (id: string) =>
     (await adminRow<{ status: string }>(db, 'select status from public.connect_publishers where account_id = $1', [id]))?.status;
+  // connect_0004：5 个参数（多 p_reason）；要原因的决定用 db-fixtures 的测试原因。
   const reviewPublisher = (account: string, decision: string, note: string) =>
-    db.as(reviewer, 'select public.connect_review_publisher($1, $2, $3, null)', [account, decision, note]);
+    db.as(reviewer, 'select public.connect_review_publisher($1, $2, $3, $4, null)', [account, decision, publisherReasonFor(decision), note]);
   const invitationStatus = async (id: string) =>
     (await adminRow<{ status: string }>(db, 'select status from public.connect_invitations where id = $1', [id]))?.status;
 
@@ -579,7 +586,7 @@ describe('connect_0003 reports', () => {
       ]);
     });
 
-    it('upholding a card report turns sharing off and locks it, leaves its invitations as they are, and logs lock_talent with the share handle', async () => {
+    it('upholding a card report turns sharing off and locks it, declines pending invitations as if the student had, keeps accepted ones, and logs lock_talent with the share handle', async () => {
       const student = await newSharingStudent(db, '18_plus');
       const publisher = await newPublisher(db, reviewer);
       const quest = await newPublishedQuest(db, reviewer, publisher);
@@ -593,9 +600,12 @@ describe('connect_0003 reports', () => {
         sharing_on: false,
         locked_by_review: true,
       });
-      // 待回应的邀请不改成 withdrawn：发布者从邀请上看不出学生被处理过。
-      expect(await invitationStatus(pending)).toBe('pending');
-      expect(await db.as(other, 'select status from public.connect_invitations where id = $1', [pending])).toEqual([{ status: 'pending' }]);
+      // connect_0004 改了这两条：以前待回应的邀请保持待回应；现在卡片消失，待回应的邀请改为已拒绝，和学生自己拒绝时
+      // 完全一样（也写 responded_at）。不改成 withdrawn：发布者从邀请上仍看不出学生被处理过。
+      expect(await invitationStatus(pending)).toBe('declined');
+      expect(await db.as(other, 'select status, responded_at is not null as responded from public.connect_invitations where id = $1', [pending])).toEqual([
+        { status: 'declined', responded: true },
+      ]);
       expect(await invitationStatus(accepted)).toBe('accepted');
       expect(await logFor(student.handle)).toEqual([{ reviewer_id: reviewer, action: 'lock_talent', target_kind: 'talent', note: 'Rude text.' }]);
     });
@@ -605,9 +615,15 @@ describe('connect_0003 reports', () => {
       const quest = await newPublishedQuest(db, reviewer, publisher);
       const lockCard = async (handleToLock: string) =>
         handle(reviewer, await fileId(await newPublisher(db, reviewer), 'talent_card', handleToLock, 'inappropriate'), 'uphold', 'Rude text.');
+      // connect_0004 改了这里：加锁让卡片消失，待回应的邀请随即改为已拒绝；所以由 admin 把邀请改回待回应，
+      // 再检查 connect_respond_invitation 自己的这一道关。
+      const backToPending = (id: string) =>
+        db.admin(`update public.connect_invitations set status = 'pending', responded_at = null where id = $1`, [id]);
       const adult = await newSharingStudent(db, '18_plus');
       const inv = await invite(db, publisher, adult.handle, quest);
       await lockCard(adult.handle);
+      expect(await invitationStatus(inv)).toBe('declined');
+      await backToPending(inv);
       expect(await respond(db, adult.id, inv, 'accept')).toBe('connect:sharing_locked');
       expect(await invitationStatus(inv)).toBe('pending');
       expect(await unlock(reviewer, adult.handle)).toBeNull();
@@ -617,6 +633,7 @@ describe('connect_0003 reports', () => {
       const minor = await newSharingStudent(db, '13_17');
       const minorInv = await invite(db, publisher, minor.handle, quest);
       await lockCard(minor.handle);
+      await backToPending(minorInv);
       expect(await respond(db, minor.id, minorInv, 'accept')).toBe('connect:adults_only_accept');
       expect(await respond(db, minor.id, minorInv, 'decline')).toBeNull();
     });
@@ -823,14 +840,14 @@ describe('connect_0003 reports', () => {
       expect(await listed(student, publisher)).toEqual([]);
 
       await reviewPublisher(publisher, 'reinstate', 'Appeal accepted.');
-      await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`, [
+      await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, null, (select updated_at from public.connect_publishers where account_id = $1))`, [
         publisher,
       ]);
       expect(await publisherStatus(publisher)).toBe('verified');
       expect(await questRow(quest)).toMatchObject({ status: 'in_review' });
       expect(await listed(student, publisher)).toEqual([]);
 
-      await db.as(reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
+      await db.as(reviewer, `select public.connect_review_quest($1, 'approve', null, null, (select submitted_at from public.connect_quests where id = $1))`, [quest]);
       expect(await listed(student, publisher)).toEqual([quest]);
     });
 
@@ -845,7 +862,7 @@ describe('connect_0003 reports', () => {
       expect(await questRow(quest)).toMatchObject({ status: 'removed' });
       expect(await questRow(other)).toMatchObject({ status: 'in_review' });
       expect(
-        await db.refusal(reviewer, `select public.connect_review_quest($1, 'approve', null, (select submitted_at from public.connect_quests where id = $1))`, [
+        await db.refusal(reviewer, `select public.connect_review_quest($1, 'approve', null, null, (select submitted_at from public.connect_quests where id = $1))`, [
           other,
         ]),
       ).toBe('connect:not_verified');
@@ -858,7 +875,7 @@ describe('connect_0003 reports', () => {
       await reviewPublisher(publisher, 'unverify', 'Check again.');
       expect(await questRow(quest)).toMatchObject({ status: 'published' });
       expect(await listed(student, publisher)).toEqual([]);
-      await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, (select updated_at from public.connect_publishers where account_id = $1))`, [
+      await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, null, (select updated_at from public.connect_publishers where account_id = $1))`, [
         publisher,
       ]);
       expect(await listed(student, publisher)).toEqual([quest]);

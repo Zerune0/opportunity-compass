@@ -18,8 +18,9 @@ export default function Home() {
   // 正式模式下首页不放 Connect 入口：本地示例演示只在演示模式里有意义，真实 Connect 等有审核人员后再开放。
   const showConnect = isDemoMode();
   return (
-    <div className="rpg-stack rpg-stack--loose home-refresh">
+    <div className="rpg-stack home-refresh">
       <section className="home-hero" aria-labelledby="home-title">
+        <div className="rpg-stack home-intro">
         <p className="home-eyebrow"><T id="home.eyebrow" /></p>
         <h1 id="home-title"><T id="home.title.line1" /><br /><span><T id="home.title.line2" /></span></h1>
         <p className="home-description"><T id="home.description" /></p>
@@ -28,6 +29,12 @@ export default function Home() {
           <Link href="/passport" className="rpg-button rpg-button--secondary"><T id="home.cta.demo" /></Link>
         </div>
         <p className="rpg-small rpg-muted"><T id="home.noAccount" /></p>
+        </div>
+        <details className="home-demo">
+          <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
+          <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
+          <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
+        </details>
       </section>
 
       <section aria-labelledby="journey-title" className="rpg-stack">
@@ -38,12 +45,6 @@ export default function Home() {
           <article><span className="home-number" aria-hidden="true">03</span><h3><T id="home.journey.prepare.title" /></h3><p><T id="home.journey.prepare.body" /></p><Link href="/map"><T id="home.journey.prepare.link" /> →</Link></article>
         </div>
       </section>
-
-      <details className="home-demo">
-        <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
-        <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
-        <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
-      </details>
 
       <section className="home-footer-note rpg-stack" aria-labelledby="boundaries-title">
         <h2 id="boundaries-title"><T id="home.boundaries.title" /></h2>

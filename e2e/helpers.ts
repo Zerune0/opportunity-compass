@@ -47,6 +47,13 @@ export const ROUTES = [
   "/connect",
   "/connect/create",
   "/connect/talent",
+  // Connect cloud pages (C5 part 2): closed unless NEXT_PUBLIC_CONNECT_CLOUD=1, so in CI they show "Connect is not available yet".
+  "/connect/cloud",
+  "/connect/cloud/publisher",
+  "/connect/cloud/talent",
+  "/connect/cloud/quests",
+  "/connect/cloud/sharing",
+  "/connect/cloud/review",
   "/data",
   "/account",
   "/legal/terms",

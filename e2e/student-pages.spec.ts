@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { DEMO_OPPORTUNITY_ID, DEMO_OPPORTUNITY_TITLE, collectConsoleErrors, loadSampleStudent, settle, storeKey } from "./helpers";
 
 /**
- * Shorter student pages: the Journal in three tabs, the Map one route at a time, the Passport's compact sample list.
+ * Shorter student pages: the Journal workspace tabs, the Map one route at a time, the Passport's compact sample list.
  * Sample data only (Sample student Maya and the labelled sample opportunity).
  */
 
@@ -17,7 +17,7 @@ async function addToJournal(page: Page, id: string) {
   await expect(journal.getByText("In your Quest Journal")).toBeVisible();
 }
 
-test("Journal: three tabs, ?tab= deep link, arrow / Home / End keys, and the view toggle's link opens My quests", async ({ page }) => {
+test("Journal: workspace tabs, ?tab= deep link, arrow / Home / End keys, and the view toggle's link opens My quests", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await loadSampleStudent(page, "Maya");
   await addToJournal(page, DEMO_OPPORTUNITY_ID);
@@ -25,7 +25,7 @@ test("Journal: three tabs, ?tab= deep link, arrow / Home / End keys, and the vie
   await page.goto("/journal?tab=plan");
   await settle(page);
   const list = page.getByRole("tablist", { name: "Journal sections" });
-  await expect(list.getByRole("tab")).toHaveCount(3);
+  await expect(list.getByRole("tab")).toHaveCount(6);
   const plan = list.getByRole("tab", { name: /Plan across quests/ });
   await expect(plan).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: /Plan across quests/ })).toContainText("Plan across my quests");
@@ -33,23 +33,34 @@ test("Journal: three tabs, ?tab= deep link, arrow / Home / End keys, and the vie
 
   await plan.focus();
   await page.keyboard.press("ArrowRight");
-  const results = list.getByRole("tab", { name: /Calendar & my results/ });
+  const materials = list.getByRole("tab", { name: "Materials", exact: true });
+  await expect(materials).toBeFocused();
+  await expect(materials).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  const calendar = list.getByRole("tab", { name: "Calendar", exact: true });
+  await expect(calendar).toBeFocused();
+  await expect(calendar).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Calendar", exact: true }).getByRole("button", { name: "Add deadlines to my calendar (.ics)" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  const results = list.getByRole("tab", { name: "Results and history" });
   await expect(results).toBeFocused();
   await expect(results).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/[?&]tab=results/);
-  const resultsPanel = page.getByRole("tabpanel", { name: /Calendar & my results/ });
-  await expect(resultsPanel.getByRole("button", { name: "Add deadlines to my calendar (.ics)" })).toBeVisible();
-  await expect(resultsPanel.getByRole("heading", { name: "My results" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Results and history" }).getByRole("heading", { name: "My results" })).toBeVisible();
 
   await page.keyboard.press("Home");
-  const quests = list.getByRole("tab", { name: /My quests/ });
-  await expect(quests).toBeFocused();
+  const overview = list.getByRole("tab", { name: "Overview" });
+  await expect(overview).toBeFocused();
   await expect(page).not.toHaveURL(/[?&]tab=/);
-  await expect(page.getByRole("tabpanel", { name: /My quests/ })).toContainText(DEMO_OPPORTUNITY_TITLE);
+  await expect(page.getByRole("heading", { name: "Next action" })).toBeVisible();
   await page.keyboard.press("End");
   await expect(results).toBeFocused();
   await page.keyboard.press("ArrowRight");
+  await expect(overview).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  const quests = list.getByRole("tab", { name: /Applications/ });
   await expect(quests).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: /Applications/ })).toContainText(DEMO_OPPORTUNITY_TITLE);
 
   // The status controls are folded behind "Record" / "Change"; recording folds them again and keeps focus on the toggle.
   const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: DEMO_OPPORTUNITY_TITLE }) });
@@ -64,13 +75,13 @@ test("Journal: three tabs, ?tab= deep link, arrow / Home / End keys, and the vie
   await page.getByRole("link", { name: "Go to My quests" }).click();
   await expect(quests).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "My quests", exact: true })).toBeVisible();
-  // The link updates the URL like a tab click, so a reload keeps My quests open.
-  await expect(page).not.toHaveURL(/[?&]tab=/);
+  // The link keeps Applications selected on reload.
+  await expect(page).toHaveURL(/[?&]tab=quests/);
   await page.reload();
   await settle(page);
   await expect(quests).toHaveAttribute("aria-selected", "true");
   // The tab's accessible name separates the label from its count badge ("My quests, 1"; Chromium may add a space before the comma).
-  await expect(quests).toHaveAccessibleName(/^My quests ?, \d+$/);
+  await expect(quests).toHaveAccessibleName(/^Applications ?, \d+$/);
   expect(errors).toEqual([]);
 });
 
@@ -116,9 +127,9 @@ for (const view of ["adventure", "classic"] as const) {
     const stepTitle = (await node.getAttribute("aria-label"))!.split(". ")[0];
     await node.click();
     if (view === "adventure") {
-      const card = routes.getByRole("article").filter({ has: page.getByRole("heading", { name: stepTitle, exact: true }) });
-      await expect(card.locator("details.rpg-step-details")).toHaveAttribute("open", "");
-      await expect(card.getByText("Step details")).toBeFocused();
+      const card = routes.locator(".map-next-step");
+      await expect(card.getByRole("heading", { name: stepTitle, exact: true })).toBeVisible();
+      await expect(card.getByRole("heading", { level: 2 })).toBeFocused();
     } else {
       await expect(routes.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${stepTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }) })).toBeFocused();
     }

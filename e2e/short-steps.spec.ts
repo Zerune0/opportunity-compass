@@ -8,7 +8,8 @@ import { settle, storeKey } from "./helpers";
 
 const items = (page: Page) => page.locator("[data-board-index]");
 
-async function openBoard(page: Page, view: "adventure" | "classic") {
+async function openBoard(page: Page, view: "adventure" | "classic", width?: number) {
+  if (width) await page.setViewportSize({ width, height: 812 });
   await page.addInitScript(({ key, view }) => localStorage.setItem(key, JSON.stringify(view)), { key: storeKey("view_preference"), view });
   await page.goto("/quests");
   await settle(page);
@@ -16,9 +17,19 @@ async function openBoard(page: Page, view: "adventure" | "classic") {
   else await expect(page.locator("ul.rpg-route-grid")).toBeVisible();
 }
 
-for (const view of ["adventure", "classic"] as const) {
-  test(`Quest Board (${view}): ten at a time, Show 10 more focuses the first new one, filters start again at ten`, async ({ page }) => {
-    await openBoard(page, view);
+// Desktop Adventure View previews the chosen opportunity beside the list; Classic View and phones (375px) open the
+// details page directly.
+const boardCases = [
+  { name: "adventure", view: "adventure", preview: true },
+  { name: "classic", view: "classic", preview: false },
+  { name: "adventure @375px", view: "adventure", preview: false, width: 375 },
+] as const;
+
+for (const boardCase of boardCases) {
+  const { name, view, preview } = boardCase;
+  const width = "width" in boardCase ? boardCase.width : undefined;
+  test(`Quest Board (${name}): ten at a time, Show 10 more focuses the first new one, filters start again at ten`, async ({ page }) => {
+    await openBoard(page, view, width);
     const status = page.getByRole("status").filter({ hasText: /^Showing 10 of \d+ opportunities\./ });
     await expect(status).toBeVisible();
     const total = Number((await status.innerText()).match(/of (\d+)/)![1]);
@@ -34,15 +45,32 @@ for (const view of ["adventure", "classic"] as const) {
     await expect(firstNew).toBeFocused();
     await expect(firstNew).toBeInViewport();
 
-    // Back from a details page returns to the same 20 results.
-    const title = await page.locator('[data-board-index="15"] a[href^="/quests/"]').first().innerText();
-    await page.locator('[data-board-index="15"] a[href^="/quests/"]').first().click();
+    // Back from a details page returns to the same 20 results, including when opened from the desktop preview.
+    const titleLink = page.locator('[data-board-index="15"] a[href^="/quests/"]').first();
+    const title = await titleLink.innerText();
+    await titleLink.click();
+    if (preview) {
+      const aside = page.getByRole("complementary", { name: "Selected opportunity" });
+      const heading = aside.getByRole("heading", { level: 2, name: title, exact: true });
+      await expect(heading).toBeVisible();
+      // Focus moves to the preview's heading, so the change is announced; the list keeps its place and URL state.
+      await expect(heading).toBeFocused();
+      await expect(titleLink).toHaveAttribute("aria-current", "true");
+      await expect(page).toHaveURL(/[?&]preview=/);
+      await expect(page).toHaveURL(/[?&]show=20(&|$)/);
+      await expect(items(page)).toHaveCount(20);
+      await aside.getByRole("link", { name: "Open full details" }).click();
+    } else {
+      await expect(page.getByRole("complementary", { name: "Selected opportunity" })).toHaveCount(0);
+    }
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await page.goBack();
     await settle(page);
     await expect(items(page)).toHaveCount(20);
+    if (width) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
     // Changing a filter starts again at the first ten.
+    await page.getByRole("button", { name: "Show filters" }).click();
     await page.getByRole("group", { name: "Filter opportunities" }).getByRole("checkbox", { name: "Online or hybrid" }).check();
     await expect(page).not.toHaveURL(/[?&]show=/);
     await expect(page).toHaveURL(/[?&]remote=1/);
@@ -62,8 +90,10 @@ test("Quest Board: Saved only is paged too, and the comparison uses every saved 
   await openBoard(page, "adventure");
   const more = page.getByRole("button", { name: /^Show \d+ more \(\d+ left\)$/ });
   while (await more.count()) await more.click();
-  const ids = await page.locator("[data-board-index]").evaluateAll((nodes) =>
-    nodes.map((n) => decodeURIComponent(n.querySelector('a[href^="/quests/"]')!.getAttribute("href")!.slice("/quests/".length))));
+  const ids = await items(page).evaluateAll((nodes) => nodes.map((node) => {
+    const link = node.querySelector<HTMLAnchorElement>('a[href^="/quests/"]')!;
+    return decodeURIComponent(link.pathname.slice("/quests/".length));
+  }));
   expect(ids.length).toBeGreaterThan(10);
   await page.evaluate(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)), { key: storeKey("saved_opportunity_ids"), ids });
   await page.goto("/quests?savedOnly=1");
