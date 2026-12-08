@@ -1,7 +1,6 @@
 /* V2 changes the layout while retaining the existing Adventure and Classic tokens. */
 .home-refresh .home-intro { align-content: center; gap: var(--space-lg); min-width: 0; }
-.home-demo-preview { align-self: center; }
-.home-demo-preview ol { display: grid; gap: var(--space-xs); }
+.home-refresh .home-demo { align-self: center; min-width: 0; }
 .shell-bar__inner .mobile-links { display: none; }
 .desktop-view-choice { flex-basis: 100%; }
 
@@ -17,9 +16,6 @@
 @media (min-width: 56rem) {
   .home-refresh .home-hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
   .workbench-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-}
-@media (max-width: 55.99rem) {
-  .home-demo-preview { display: none; }
 }
 @media screen and (max-width: 51.25rem) {
   .shell-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
