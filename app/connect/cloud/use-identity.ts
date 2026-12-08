@@ -9,7 +9,8 @@
  * - loading：还在查（挂载之后才查；服务器渲染与首次客户端渲染都是 loading）。
  * - signed_out：没登录（只读本机的会话，不发请求）。
  * - no_account：登录了，但账号还没建好（没有同意条款、没有年龄段）。
- * - error：读身份失败（code 是 lib/connect/cloud/client 的错误代码，页面用 ./errors 的句子 + 「再试一次」）。
+ * - error：读身份失败（code 是 lib/connect/cloud/client 的错误代码，页面用 ./errors 的句子 + 「再试一次」），或者 Supabase
+ *   客户端没加载成（code 'error'；「再试一次」重新加载并重新读会话）。
  * - ready：identity 是有账号的身份（./access 的 ReadyIdentity：年龄段、角色、自己的发布者资料、是不是审核人、是不是
  *   已核实的发布者）。
  *
@@ -52,13 +53,21 @@ const CLOSED: IdentityState = { kind: "closed" };
 const LOADING: IdentityState = { kind: "loading" };
 const SIGNED_OUT: IdentityState = { kind: "signed_out" };
 const NO_ACCOUNT: IdentityState = { kind: "no_account" };
+const CLIENT_FAILED: IdentityState = { kind: "error", code: "error" };
 
 /**
- * 纯函数：开关、登录的人（undefined = 还没查到，null = 没登录）和读到的结果 → 状态。
+ * 纯函数：开关、登录的人（undefined = 还没查到，null = 没登录）、读到的结果和 Supabase 客户端有没有加载失败 → 状态。
  * 结果不是为现在这个人读的时（刚换了人）仍是 loading。
  */
-export function identityStateOf(open: boolean, user: string | null | undefined, loaded: LoadedIdentity | null): IdentityState {
+export function identityStateOf(
+  open: boolean,
+  user: string | null | undefined,
+  loaded: LoadedIdentity | null,
+  clientFailed = false,
+): IdentityState {
   if (!open) return CLOSED;
+  // Supabase 客户端没加载成（例如断网时下载不到那块 JS）：和读失败一样，说出了问题，给「再试一次」。
+  if (clientFailed) return CLIENT_FAILED;
   if (user === null) return SIGNED_OUT;
   if (user === undefined || loaded === null || loaded.user !== user) return LOADING;
   const r = loaded.result;
@@ -74,6 +83,9 @@ export function useIdentity(): UseIdentity {
   const [user, setUser] = useState<string | null | undefined>(undefined);
   const [loaded, setLoaded] = useState<LoadedIdentity | null>(null);
   const [request, setRequest] = useState(0);
+  /** loadSupabase() 给了 null（客户端没加载成）：显示 error；「再试一次」清掉它，并让读会话的 effect 重新跑（sessionRequest 加一）。 */
+  const [clientFailed, setClientFailed] = useState(false);
+  const [sessionRequest, setSessionRequest] = useState(0);
 
   // 登录的人：挂载之后（按需加载 Supabase 客户端之后）读一次会话，之后跟着登录状态变。开关关着时什么都不做。
   useEffect(() => {
@@ -87,7 +99,11 @@ export function useIdentity(): UseIdentity {
     };
     const timer = window.setTimeout(() => {
       void loadSupabase().then((sb) => {
-        if (!alive || sb === null) return;
+        if (!alive) return;
+        if (sb === null) {
+          setClientFailed(true);
+          return;
+        }
         sb.auth.getSession().then(
           ({ data }) => apply(data.session?.user.id ?? null),
           () => apply(null),
@@ -101,7 +117,7 @@ export function useIdentity(): UseIdentity {
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [open]);
+  }, [open, sessionRequest]);
 
   // 这个人在 Connect 里是谁：登录的人变了、retry、refresh 时读。没登录时不读（没有请求）。
   useEffect(() => {
@@ -109,7 +125,11 @@ export function useIdentity(): UseIdentity {
     let alive = true;
     const timer = window.setTimeout(() => {
       void loadSupabase().then((sb) => {
-        if (!alive || sb === null) return;
+        if (!alive) return;
+        if (sb === null) {
+          setClientFailed(true);
+          return;
+        }
         fetchIdentity(sb).then(
           (result) => {
             if (alive) setLoaded({ user, result });
@@ -130,8 +150,11 @@ export function useIdentity(): UseIdentity {
   const retry = useCallback(() => {
     setLoaded(null);
     setRequest((n) => n + 1);
+    // 也重新加载客户端、重新读会话（客户端没加载成时必须如此；./supabase-client 失败后不缓存，会再下载一次）。
+    setClientFailed(false);
+    setSessionRequest((n) => n + 1);
   }, []);
   const refresh = useCallback(() => setRequest((n) => n + 1), []);
 
-  return { identity: identityStateOf(open, user, loaded), retry, refresh };
+  return { identity: identityStateOf(open, user, loaded, clientFailed), retry, refresh };
 }

@@ -140,8 +140,10 @@ describe('Supabase stays in one place', () => {
       expect(body.indexOf('if (!open')).toBeLessThan(body.indexOf('loadSupabase()'));
     }
     expect(src).toMatch(/const open = connectCloudOpen\(\);/);
-    expect(src).toMatch(/window\.setTimeout\(\(\) => \{\s*void loadSupabase\(\)\.then\(\(sb\) => \{\s*if \(!alive \|\| sb === null\) return;\s*sb\.auth\.getSession\(\)/);
-    expect(src).toMatch(/window\.setTimeout\(\(\) => \{\s*void loadSupabase\(\)\.then\(\(sb\) => \{\s*if \(!alive \|\| sb === null\) return;\s*fetchIdentity\(sb\)/);
+    // A client that could not be loaded is an error (with Try again), never "loading" forever (use-identity.test.ts).
+    const loadThen = String.raw`window\.setTimeout\(\(\) => \{\s*void loadSupabase\(\)\.then\(\(sb\) => \{\s*if \(!alive\) return;\s*if \(sb === null\) \{\s*setClientFailed\(true\);\s*return;\s*\}\s*`;
+    expect(src).toMatch(new RegExp(`${loadThen}sb\\.auth\\.getSession\\(\\)`));
+    expect(src).toMatch(new RegExp(`${loadThen}fetchIdentity\\(sb\\)`));
     expect(src.match(/\bfetchIdentity\(/g)).toHaveLength(1);
     expect(src.match(/\bloadSupabase\(/g)).toHaveLength(2);
     expect(src).not.toMatch(/\bgetSupabase\(/);
