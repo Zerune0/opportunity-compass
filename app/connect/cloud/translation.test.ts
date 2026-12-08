@@ -22,7 +22,12 @@ const PENDING = F2_KEYS.filter((key) => !isCloudKeyTranslated(key));
 const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
 
-/** F2 keys that are not in messages/ yet (or whose English changed after they were translated), in catalog order. */
+/**
+ * F2 keys that are not in messages/ yet (or whose English changed after they were translated), in catalog order.
+ * connect_0004: publisher_status.unverified no longer says "not checked yet" (it is also shown after a reviewer withdrew
+ * the verification); publisher_status.suspended and error.suspended point to the publisher page, which shows the reason.
+ * error.reason_required and error.draft_limit are new.
+ */
 const PENDING_F2 = [] as const;
 
 /** The F2 source files that name its keys. */
@@ -30,7 +35,7 @@ const F2_FILES = ['./access.ts', './errors.ts', './shell.tsx', './hub-view.tsx',
 
 describe('F2 keys and the dictionaries', () => {
   it('exactly the keys in PENDING_F2 fall back to English; every other F2 key uses the dictionaries', () => {
-    expect(F2_KEYS).toHaveLength(77);
+    expect(F2_KEYS).toHaveLength(79);
     expect(PENDING).toEqual([...PENDING_F2]);
     expect(TRANSLATED).toEqual(F2_KEYS.filter((key) => !(PENDING_F2 as readonly string[]).includes(key)));
   });

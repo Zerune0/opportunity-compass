@@ -32,10 +32,10 @@ export const CLOUD_COMMON_MESSAGES = {
   'connect.cloud.common.who.publisher': 'You are using Connect as the publisher {name}.',
   'connect.cloud.common.who.reviewer': 'You are using Connect as a reviewer.',
   'connect.cloud.common.publisher_status.unverified':
-    "Not verified yet: a reviewer has not checked your organization's identity. You can write drafts, but you cannot submit quests or invite students until it is verified.",
+    "Not verified: your organization's identity is not marked as checked by a reviewer. You can write drafts, but you cannot submit quests or invite students until it is verified.",
   'connect.cloud.common.publisher_status.verified': "Verified: a reviewer checked your organization's identity, nothing more.",
   'connect.cloud.common.publisher_status.suspended':
-    'Suspended. You cannot change your profile, submit quests or invite students. The reason is not shown here.',
+    'Suspended. You cannot change your profile, submit quests or invite students. Your publisher page shows the reason.',
   'connect.cloud.common.loading': 'Checking whether you are signed in…',
   'connect.cloud.common.signed_out': 'Connect is only for signed-in accounts. Sign in or create an account first.',
   'connect.cloud.common.sign_in_link': 'Sign in or create an account',
@@ -81,7 +81,7 @@ export const CLOUD_COMMON_MESSAGES = {
   'connect.cloud.error.already_registered': 'This account is already signed up as a publisher.',
   'connect.cloud.error.invalid_input': 'Something you entered is not accepted. Check each field, then try again.',
   'connect.cloud.error.not_publisher': 'This account is not signed up as a publisher.',
-  'connect.cloud.error.suspended': 'Your publisher profile is suspended, so this cannot be done. The reason is not shown here.',
+  'connect.cloud.error.suspended': 'Your publisher profile is suspended, so this cannot be done. Your publisher page shows the reason.',
   'connect.cloud.error.not_verified': 'A reviewer has not verified your publisher profile yet, so this cannot be done yet.',
   'connect.cloud.error.not_reviewer': 'Only reviewers can do this.',
   'connect.cloud.error.own_record': 'You cannot do this to your own profile, quest or card.',
@@ -113,6 +113,9 @@ export const CLOUD_COMMON_MESSAGES = {
   'connect.cloud.error.no_longer_available': 'This opportunity is no longer available.',
   'connect.cloud.error.bad_target': 'This cannot be reported.',
   'connect.cloud.error.already_reported': 'You have already reported this, and that report is still open.',
+  'connect.cloud.error.reason_required': 'Choose a reason for this decision.',
+  'connect.cloud.error.draft_limit':
+    "You already have the most drafts never sent for review that one publisher can keep. Delete a draft that was never sent for review, then try again. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
   'connect.cloud.error.error': 'Something went wrong while talking to the server. Check your connection and try again.',
   'connect.cloud.error.bad_response': 'The server sent an answer this page cannot read, so nothing from it is shown.',
   'connect.cloud.error.error_write':
@@ -140,12 +143,18 @@ export const CLOUD_COMMON_META: Record<keyof typeof CLOUD_COMMON_MESSAGES, Cloud
     note: 'name is the name the publisher typed for itself, shown exactly as typed.',
   },
   'connect.cloud.common.who.reviewer': NO_VALUES,
-  'connect.cloud.common.publisher_status.unverified': { sample: {}, note: 'Shown to the publisher itself under "You are using Connect as the publisher …".' },
+  'connect.cloud.common.publisher_status.unverified': {
+    sample: {},
+    note: 'Shown to the publisher itself under "You are using Connect as the publisher …", and as its profile status. Must be true both before the first check and after a reviewer withdrew the verification.',
+  },
   'connect.cloud.common.publisher_status.verified': {
     sample: {},
     note: 'Verified only means the organization identity was checked. Do not translate it as approved, certified or endorsed.',
   },
-  'connect.cloud.common.publisher_status.suspended': NO_VALUES,
+  'connect.cloud.common.publisher_status.suspended': {
+    sample: {},
+    note: 'Shown to the publisher itself on every Connect page. The publisher page (navigation item "Publisher") shows the reason. Never say who suspended it.',
+  },
   'connect.cloud.common.loading': NO_VALUES,
   'connect.cloud.common.signed_out': NO_VALUES,
   'connect.cloud.common.sign_in_link': { sample: {}, note: 'Link to the account page.' },
@@ -182,7 +191,7 @@ export const CLOUD_COMMON_META: Record<keyof typeof CLOUD_COMMON_MESSAGES, Cloud
   'connect.cloud.error.already_registered': { sample: {}, note: ERROR },
   'connect.cloud.error.invalid_input': { sample: {}, note: ERROR },
   'connect.cloud.error.not_publisher': { sample: {}, note: ERROR },
-  'connect.cloud.error.suspended': { sample: {}, note: ERROR },
+  'connect.cloud.error.suspended': { sample: {}, note: `${ERROR} Shown to a suspended publisher; the publisher page (navigation item "Publisher") shows the reason.` },
   'connect.cloud.error.not_verified': { sample: {}, note: ERROR },
   'connect.cloud.error.not_reviewer': { sample: {}, note: ERROR },
   'connect.cloud.error.own_record': { sample: {}, note: ERROR },
@@ -207,6 +216,11 @@ export const CLOUD_COMMON_META: Record<keyof typeof CLOUD_COMMON_MESSAGES, Cloud
   'connect.cloud.error.no_longer_available': { sample: {}, note: ERROR },
   'connect.cloud.error.bad_target': { sample: {}, note: ERROR },
   'connect.cloud.error.already_reported': { sample: {}, note: ERROR },
+  'connect.cloud.error.reason_required': { sample: {}, note: `${ERROR} Reviewer pages only: a reason from the list is required.` },
+  'connect.cloud.error.draft_limit': {
+    sample: {},
+    note: `${ERROR} Publisher pages only: there is a limit on how many drafts one publisher can keep. Drafts that were sent for review before cannot be deleted, and only verified publishers can send for review.`,
+  },
   'connect.cloud.error.error': { sample: {}, note: `${ERROR} Network or other failure while reading.` },
   'connect.cloud.error.bad_response': { sample: {}, note: `${ERROR} The answer had an unexpected shape while reading.` },
   'connect.cloud.error.error_write': { sample: {}, note: `${ERROR} Network or other failure after asking to change something.` },

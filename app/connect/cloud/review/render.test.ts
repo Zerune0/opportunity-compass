@@ -5,7 +5,10 @@
  * - 开关关着：每一种状态都只渲染 ConnectUnavailable；身份没准备好：没有任何一节；不是审核人：「不能用这个页面」。
  * - 七节各自的读中 / 出错（Problem: + Try again）/ 空 / 有内容 / 一次 20 条和「Show more」。
  * - 发布者：整行（名称、种类、状态、网址文字 + 新标签页链接、简介、时间）；每种状态能做的决定；查找按状态和名称。
- * - 任务：每一项内容、发布者名称 / 种类 / 状态、付钱的词（文字）、截止日期已过的警告（第 11 条）、发布者没核实的警告。
+ * - 任务：每一项内容、发布者名称 / 种类 / 状态、付钱的词（文字）、发布者没核实的警告；截止日期已过（第 11 条，connect_0004）：
+ *   审核中的批准按钮是灰的，卡片上说为什么（开着拒绝的面板时也在），已发布的有警告；任务没有「Reason」一行。
+ * - 原因（connect_0004）：发布者那一行的原因；面板里的原因下拉（每一项标 lang，没选原因时 aria-invalid）；审核记录里
+ *   说明前面的 [代码] 用词说出来。
  * - 举报：举报人只编号（Reporter A / B、You、已删除），证据（举报时 / 现在）每种形状、维持会做什么、自己的举报不能处理，
  *   读证据时 own_record 与 not_found 同一句（第 24 条）。
  * - 锁定的卡片、审核记录（你 / 另一位审核人 / 自动，不显示 id）。
@@ -205,7 +208,7 @@ describe('the page frame', () => {
 
   it('one h1, the intro, seven sections each named by its h2, in order', () => {
     expect(html).toMatch(/<h1[^>]*>.*Review.*<\/h1>/);
-    expect(text).toContain('Every decision here is written to the review log with your note.');
+    expect(text).toContain('Every decision here is written to the review log with your note, and with the reason when there is one.');
     expect(text).toContain('Other reviewers can read your notes; publishers and reporters cannot.');
     expect(h2s(html)).toEqual(SECTION_HEADINGS);
     for (const id of ['review-waiting', 'review-lookup', 'review-in-review', 'review-posted', 'review-reports', 'review-locked', 'review-log']) {
@@ -411,6 +414,22 @@ describe('look up other publishers', () => {
     expect(card).not.toMatch(/-(verify|unverify|suspend)"/);
   });
 
+  it('connect_0004: the stored reason of a publisher is shown in words, also an automatic one or one this page does not know', () => {
+    const CASES: [Parameters<typeof suspendedPublisher>[0], string][] = [
+      [{ status_reason: 'rules_broken' }, 'Reason Broke the posting rules'],
+      [{ status_reason: 'upheld_reports' }, 'Reason Suspended automatically after a review upheld what was reported'],
+      [{ status_reason: 'unknown' }, 'Reason A reason this page does not know'],
+    ];
+    for (const [over, line] of CASES) {
+      const html = render(readyData({ lookup: { status: 'suspended', query: '' }, publishers: { kind: 'ready', value: { unverified: [], verified: [], suspended: [suspendedPublisher(over)] } } }));
+      expect(textOf(cardOf(html, 'review-lookup-1')), line).toContain(line);
+    }
+    const waiting = render(readyData({ publishers: { kind: 'ready', value: { unverified: [waitingPublisher({ status_reason: 'profile_changed' })], verified: [], suspended: [] } } }));
+    expect(textOf(cardOf(waiting, 'review-waiting-1'))).toContain('Reason The profile changed, so the identity has to be checked again');
+    // No reason stored: no Reason row.
+    expect(textOf(cardOf(render(), 'review-waiting-1'))).not.toMatch(/\bReason\b/);
+  });
+
   it('the name filter', () => {
     expect(textOf(render(readyData({ lookup: { status: 'verified', query: '  harbor ' } })))).toContain('Matching publishers: 1');
     const none = render(readyData({ lookup: { status: 'verified', query: 'zzz' } }));
@@ -469,17 +488,50 @@ describe('quests waiting for review and posted quests', () => {
     expect(text).toContain('Says there is no payment in advance No');
   });
 
-  it('trap 11: a passed deadline in review is a visible warning; not when the deadline is today or the day is unknown', () => {
-    const late = readyData({ today: '2027-05-02' });
-    const card = textOf(cardOf(render(late), `quest-${QUEST_1}`));
-    expect(card).toContain(
-      'Warning: The application deadline, 2027-05-01, has passed. Approving does not check the deadline, and students do not see a quest whose deadline has passed.',
+  it('trap 11 (connect_0004): a passed deadline in review disables Approve, with a sentence next to it; Reject still works; not when the deadline is today or the day is unknown', () => {
+    const late = render(readyData({ today: '2027-05-02' }));
+    const blockedId = `quest-${QUEST_1}-decision-blocked`;
+    const approve = tagOf(late, `quest-${QUEST_1}-approve`);
+    expect(approve).toContain('disabled=""');
+    expect(approve).toContain(`aria-describedby="${blockedId}"`);
+    const reject = tagOf(late, `quest-${QUEST_1}-reject`);
+    expect(reject).not.toContain('disabled=""');
+    expect(reject).not.toContain('aria-describedby');
+    expect(textOf(cardOf(late, `quest-${QUEST_1}`))).toContain(
+      'Warning: The application deadline, 2027-05-01, has passed, so this quest cannot be approved. Students do not see a quest whose deadline has passed.',
     );
-    expect(textOf(cardOf(render(late), `quest-${QUEST_2}`))).toContain(
+    // The sentence comes before the buttons it explains.
+    expect(late.indexOf(`id="${blockedId}"`)).toBeLessThan(late.indexOf(`id="quest-${QUEST_1}-approve"`));
+    // A posted quest keeps its own warning (removing it is still possible).
+    expect(textOf(cardOf(late, `quest-${QUEST_2}`))).toContain(
       'Warning: The application deadline, 2027-05-01, has passed, so students no longer see this quest.',
     );
+    expect(tagOf(late, `quest-${QUEST_2}-remove`)).not.toContain('disabled=""');
+    expectAccessible(late);
     for (const today of ['2027-05-01', null]) {
-      expect(textOf(cardOf(render(readyData({ today })), `quest-${QUEST_1}`))).not.toContain('Warning:');
+      const html = render(readyData({ today }));
+      expect(textOf(cardOf(html, `quest-${QUEST_1}`))).not.toContain('Warning:');
+      expect(tagOf(html, `quest-${QUEST_1}-approve`)).not.toContain('disabled=""');
+      expect(html).not.toContain(blockedId);
+    }
+  });
+
+  it('L2: the passed-deadline sentence stays on the card while the Reject panel is open (the buttons are hidden then)', () => {
+    const late = readyData({ today: '2027-05-02' });
+    const html = render(withDecision(late, { kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'reject' }));
+    const card = cardOf(html, `quest-${QUEST_1}`);
+    expect(card).not.toContain(`id="quest-${QUEST_1}-approve"`);
+    expect(card).toContain(`id="quest-${QUEST_1}-decision-blocked"`);
+    expect(textOf(card)).toContain('Warning: The application deadline, 2027-05-01, has passed, so this quest cannot be approved.');
+    expect(card.indexOf(`id="quest-${QUEST_1}-decision-blocked"`)).toBeLessThan(card.indexOf('<form'));
+    expectAccessible(html);
+  });
+
+  it('L9: a quest has no Reason row (only quests in review or posted are shown here, and their stored reason is always empty)', () => {
+    // Even with fixtures that cannot happen, nothing is shown: the reason of a quest is only in the review log.
+    for (const q of [reviewQuest({ review_reason: 'duplicate' }), postedQuest({ review_reason: 'upheld_report' })]) {
+      const html = render(readyData({ quests: { kind: 'ready', value: q.status === 'in_review' ? { inReview: [q], published: [] } : { inReview: [], published: [q] } } }));
+      expect(textOf(cardOf(html, `quest-${q.id}`))).not.toMatch(/\bReason\b/);
     }
   });
 
@@ -505,19 +557,20 @@ describe('quests waiting for review and posted quests', () => {
 describe('decisions: inline confirmation showing the row just read again (decision 10)', () => {
   const ALL: [DecisionTarget, string, string, boolean, ReviewData?][] = [
     [{ kind: 'publisher', section: 'waiting', id: PUB_A, decision: 'verify' }, 'Verify Riverside Robotics Club?', 'Yes, verify', false],
-    [{ kind: 'publisher', section: 'waiting', id: PUB_A, decision: 'suspend' }, 'Suspend Riverside Robotics Club?', 'Yes, suspend', true],
-    [{ kind: 'publisher', section: 'lookup', id: PUB_B, decision: 'unverify' }, 'Withdraw verification from Harbor Ecology Lab?', 'Yes, withdraw verification', true],
-    [{ kind: 'publisher', section: 'lookup', id: PUB_B, decision: 'suspend' }, 'Suspend Harbor Ecology Lab?', 'Yes, suspend', true],
+    [{ kind: 'publisher', section: 'waiting', id: PUB_A, decision: 'suspend' }, 'Suspend Riverside Robotics Club?', 'Yes, suspend', false],
+    [{ kind: 'publisher', section: 'lookup', id: PUB_B, decision: 'unverify' }, 'Withdraw verification from Harbor Ecology Lab?', 'Yes, withdraw verification', false],
+    [{ kind: 'publisher', section: 'lookup', id: PUB_B, decision: 'suspend' }, 'Suspend Harbor Ecology Lab?', 'Yes, suspend', false],
     [
       { kind: 'publisher', section: 'lookup', id: PUB_C, decision: 'reinstate' },
       'Reinstate Quick Cash Tutors?',
       'Yes, reinstate',
+      // 第二轮：恢复的说明必须写。
       true,
       readyData({ lookup: { status: 'suspended', query: '' } }),
     ],
     [{ kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'approve' }, 'Approve and post Summer water-quality survey?', 'Yes, approve and post', false],
-    [{ kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'reject' }, 'Reject Summer water-quality survey?', 'Yes, reject', true],
-    [{ kind: 'quest', section: 'published', id: QUEST_2, decision: 'remove' }, 'Remove Weekend coding mentor?', 'Yes, remove', true],
+    [{ kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'reject' }, 'Reject Summer water-quality survey?', 'Yes, reject', false],
+    [{ kind: 'quest', section: 'published', id: QUEST_2, decision: 'remove' }, 'Remove Weekend coding mentor?', 'Yes, remove', false],
     [{ kind: 'report', id: REPORT_1, decision: 'uphold' }, 'Uphold this report?', 'Yes, uphold', true],
     [{ kind: 'report', id: REPORT_1, decision: 'dismiss' }, 'Dismiss this report?', 'Yes, dismiss', true],
     [{ kind: 'unlock', id: HANDLE_2 }, 'Unlock this card?', 'Yes, unlock', true],
@@ -537,8 +590,18 @@ describe('decisions: inline confirmation showing the row just read again (decisi
       if (target.kind === 'publisher' || target.kind === 'quest') expect(form).toMatch(/⁨[^⁩]+⁩/);
       expect(text).toContain('The details above were just read again: this is what you are deciding on.');
       expect(text).toContain(required ? 'Note (required)' : 'Note (optional)');
-      expect(form).toContain(`aria-required="${required}"`);
-      expect(form).toMatch(/<textarea id="[^"]+-note" rows="3" maxlength="1000"/i);
+      expect(form).toMatch(new RegExp(`<textarea id="[^"]+-note" rows="3" maxlength="1000"[^>]*aria-required="${required}"`, 'i'));
+      // connect_0004: reject, remove, unverify and suspend need a reason from the list; the others have none.
+      const needsReason = ['reject', 'remove', 'unverify', 'suspend'].includes(name);
+      expect(form.includes(`<select id="${anchor}-decision-reason"`), name).toBe(needsReason);
+      expect(text.includes('Reason (required)'), name).toBe(needsReason);
+      if (needsReason) {
+        expect(form).toMatch(new RegExp(`<label for="${anchor}-decision-reason"`));
+        expect(tagOf(form, `${anchor}-decision-reason`)).toMatch(/aria-required="true"/);
+        expect(tagOf(form, `${anchor}-decision-reason`)).toContain(`aria-describedby="${anchor}-decision-reason-hint"`);
+        expect(text).toContain('The publisher sees this reason on its own page. Your note is only for reviewers.');
+        expect(text.indexOf('Reason (required)')).toBeLessThan(text.indexOf('Note (optional)'));
+      }
       expect(text).toContain("Do not write any student's name or contact details in the note.");
       expect(text).toContain('At most 1000 characters. Other reviewers can read it in the review log; publishers and reporters cannot.');
       expect(form).toMatch(new RegExp(`<button type="submit"[^>]*min-h-11[^>]*><span lang="en">${yes}</span></button>`));
@@ -549,6 +612,50 @@ describe('decisions: inline confirmation showing the row just read again (decisi
       expectAccessible(html);
     });
   }
+
+  it('connect_0004: the reason list offers only the reasons a reviewer can choose, after "Choose a reason…"; the chosen one is selected', () => {
+    const selectOf = (html: string, anchor: string): string => {
+      const start = html.indexOf(`<select id="${anchor}-decision-reason"`);
+      return html.slice(start, html.indexOf('</select>', start));
+    };
+    const optionsOf = (html: string, anchor: string): string[][] =>
+      [...selectOf(html, anchor).matchAll(/<option value="([^"]*)"([^>]*)>([^<]*)<\/option>/g)].map((m) => [m[1], textOf(m[3]), /selected/.test(m[2]) ? 'selected' : '']);
+    const langsOf = (html: string, anchor: string): string[] =>
+      [...selectOf(html, anchor).matchAll(/<option value="[^"]*"([^>]*)>/g)].map((m) => /lang="([^"]+)"/.exec(m[1])?.[1] ?? 'none');
+    const QUEST_REASONS = [
+      ['missing_information', 'Required information is missing or unclear'],
+      ['fee_or_upfront_payment', 'Charges a fee or asks students to pay first'],
+      ['source_not_official', 'The source link is not an official page, or does not open'],
+      ['eligibility_unclear', 'It is not clear who can take part'],
+      ['not_an_opportunity', 'Not an opportunity for students'],
+      ['unsafe_or_inappropriate', 'Unsafe or inappropriate content'],
+      ['duplicate', 'Duplicates another quest'],
+    ];
+    // 第二轮：deadline_passed 只在拒绝的下拉里（移除没有它）。
+    const REJECT_REASONS = [...QUEST_REASONS, ['deadline_passed', 'The application deadline has passed']];
+    const PUBLISHER_REASONS = [
+      ['identity_not_confirmed', "The organization's identity cannot be confirmed"],
+      ['website_mismatch', 'The website does not match the details given'],
+      ['email_domain_mismatch', 'The email domain does not match the organization'],
+      ['contact_person_unclear', 'It is not clear who is responsible'],
+      ['rules_broken', 'Broke the posting rules'],
+    ];
+    const none = ['', 'Choose a reason…'];
+    for (const [i, reasons] of [[6, REJECT_REASONS], [7, QUEST_REASONS], [1, PUBLISHER_REASONS], [2, PUBLISHER_REASONS]] as const) {
+      const d = withDecision(ALL[i][4] ?? readyData(), ALL[i][0]);
+      const html = render(d);
+      expect(optionsOf(html, d.decision!.anchor), String(i)).toEqual([[...none, 'selected'], ...reasons.map(([v, t]) => [v, t, ''])]);
+      // Every option is marked with the language it is shown in (the reason texts are not translated yet), and so is
+      // the closed list (the language of the chosen option).
+      expect(langsOf(html, d.decision!.anchor), String(i)).toEqual(Array(reasons.length + 1).fill('en'));
+      expect(tagOf(html, `${d.decision!.anchor}-decision-reason`)).toContain('lang="en"');
+    }
+    // The automatic reasons are never offered.
+    const html = render(withDecision(readyData(), ALL[1][0]));
+    for (const auto of ['profile_changed', 'upheld_reports', 'account_not_eligible', 'reinstated', 'upheld_report']) expect(html).not.toContain(`value="${auto}"`);
+    const chosen = withDecision(readyData(), ALL[6][0], { reason: 'duplicate' });
+    expect(optionsOf(render(chosen), chosen.decision!.anchor).find(([v]) => v === 'duplicate')?.[2]).toBe('selected');
+  });
 
   it('verify: the checklist (a reminder, not saved) and what verifying means', () => {
     const text = textOf(render(withDecision(readyData(), ALL[0][0])));
@@ -568,12 +675,14 @@ describe('decisions: inline confirmation showing the row just read again (decisi
   it('effects in plain words for every decision', () => {
     const EFFECTS: Record<string, string> = {
       verify: "only means a reviewer checked the organization's identity",
-      unverify: "The publisher is no longer marked verified (organization's identity checked). Its pending invitations are withdrawn",
-      suspend: 'Its pending invitations are withdrawn, and its posted quests go back to waiting for review.',
+      unverify:
+        "The publisher is no longer marked verified (organization's identity checked). Its pending invitations are withdrawn, and students stop seeing its posted quests until a reviewer checks its identity again. The publisher sees the reason you choose, but not your note.",
+      suspend:
+        'Its pending invitations are withdrawn, and its posted quests go back to waiting for review. The publisher sees the reason you choose, but not your note.',
       reinstate: "it is not verified: its organization's identity has to be checked again. Its quests are not posted again.",
       approve: 'The quest is posted. Students see it while its publisher stays verified',
-      reject: 'The quest is not posted. The publisher sees that it was rejected, but not your note.',
-      remove: 'The quest is taken down and cannot be posted again. Pending invitations to it are withdrawn.',
+      reject: 'The quest is not posted. The publisher sees that it was rejected and the reason you choose, but not your note.',
+      remove: 'The quest is taken down and cannot be posted again. Pending invitations to it are withdrawn. The publisher sees that it was removed and the reason you choose, but not your note.',
       uphold: 'The report is closed as upheld. What that changes is listed above.',
       dismiss: 'The report is closed and nothing else changes.',
       unlock: 'The card is unlocked, but sharing stays off until the student turns it back on.',
@@ -606,6 +715,27 @@ describe('decisions: inline confirmation showing the row just read again (decisi
     const html = render(withDecision(readyData(), ALL[1][0], { problem: { key: 'connect.cloud.review.note.required', values: {} } }));
     expect(tagOf(html, 'review-waiting-1-decision-problem')).toMatch(/role="alert" tabindex="-1"/);
     expect(textOf(html)).toContain('Problem: Write a note: this decision needs one.');
+  });
+
+  it('L1: a problem about the reason or the note marks that control invalid and points it at the problem; other problems mark nothing', () => {
+    const problemId = 'review-waiting-1-decision-problem';
+    const reasonTag = (html: string) => tagOf(html, 'review-waiting-1-decision-reason');
+    const noteTag = (html: string) => tagOf(html, 'review-waiting-1-decision-note');
+    const noReason = render(withDecision(readyData(), ALL[1][0], { problem: { key: 'connect.cloud.error.reason_required', values: {} } }));
+    expect(reasonTag(noReason)).toContain('aria-invalid="true"');
+    expect(reasonTag(noReason)).toContain(`aria-describedby="review-waiting-1-decision-reason-hint ${problemId}"`);
+    expect(noteTag(noReason)).not.toContain('aria-invalid');
+    expect(textOf(noReason)).toContain('Problem: Choose a reason for this decision.');
+    const tooLong = render(withDecision(readyData(), ALL[1][0], { problem: { key: 'connect.cloud.review.note.too_long', values: { max: 1000 } } }));
+    expect(noteTag(tooLong)).toContain('aria-invalid="true"');
+    expect(noteTag(tooLong)).toContain(`aria-describedby="review-waiting-1-decision-note-warning review-waiting-1-decision-note-hint ${problemId}"`);
+    expect(reasonTag(tooLong)).not.toContain('aria-invalid');
+    const unclear = render(withDecision(readyData(), ALL[1][0], { problem: { key: 'connect.cloud.error.error_write', values: {} } }));
+    for (const tag of [reasonTag(unclear), noteTag(unclear)]) {
+      expect(tag).not.toContain('aria-invalid');
+      expect(tag).not.toContain(problemId);
+    }
+    expectAccessible(noReason);
   });
 
   it('busy: every decision button and the note are disabled', () => {
@@ -870,6 +1000,31 @@ describe('review log', () => {
     expect(items[5]).toContain('Note No note');
     expectAbsent(html, SECRET_IDS);
     expectAbsent(html, [ME]);
+  });
+
+  it('M5 (connect_0004): the [code] in front of a note is shown as the reason in words, never as raw text', () => {
+    const withReasons = [
+      logRow({ id: 6, action: 'suspend_publisher', target_kind: 'publisher', target_id: PUB_C, note: '[rules_broken] Fake site' }),
+      logRow({ id: 5, action: 'reject_quest', target_kind: 'quest', target_id: QUEST_1, note: '[duplicate]' }),
+      logRow({ id: 4, action: 'remove_quest', target_kind: 'quest', target_id: QUEST_2, note: '[some_new_code] Taken down.' }),
+      logRow({ id: 3, action: 'unverify_publisher', target_kind: 'publisher', target_id: PUB_B, note: '[website_mismatch]' }),
+      logRow({ id: 2, action: 'uphold_report', target_kind: 'report', target_id: REPORT_1, note: '[duplicate] Same as before.' }),
+      logRow({ id: 1, action: 'remove_quest', target_kind: 'quest', target_id: QUEST_2, note: 'Removed after an upheld report.' }),
+    ];
+    const page = render(readyData({ log: { kind: 'ready', value: withReasons } }));
+    const shown = [...page.matchAll(/<li id="review-log-(\d+)" tabindex="-1"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => textOf(m[2]));
+    expect(shown[0]).toContain('Reason Broke the posting rules Note Fake site');
+    expect(shown[1]).toContain('Reason Duplicates another quest Note No note');
+    expect(shown[2]).toContain('Reason A reason this page does not know Note Taken down.');
+    expect(shown[3]).toContain('Reason The website does not match the details given Note No note');
+    // Other actions, and a note without a code in front: the note exactly as written, no Reason row.
+    expect(shown[4]).toContain('Note [duplicate] Same as before.');
+    expect(shown[4]).not.toMatch(/\bReason\b/);
+    expect(shown[5]).toContain('Note Removed after an upheld report.');
+    expect(shown[5]).not.toMatch(/\bReason\b/);
+    for (const raw of ['[rules_broken]', '[some_new_code]', '[website_mismatch]']) expect(textOf(page)).not.toContain(raw);
+    expect(shown.slice(0, 4).join(' ')).not.toContain('Note [duplicate]');
+    expectAccessible(page);
   });
 });
 

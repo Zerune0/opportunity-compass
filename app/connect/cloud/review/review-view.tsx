@@ -7,9 +7,12 @@
  *   1. 等待核实的发布者：整行（名称、种类、机构网址文字 + 新标签页链接、简介、时间）；verify / suspend。
  *      verify 的面板里有要核对的几件事（官方网站、机构邮箱的域名、负责人），只是提醒，不保存。
  *   2. 查找已核实 / 已暂停的发布者（按状态和名称）：unverify / suspend / reinstate。
- *   3. 等待审核的任务：每一项内容、发布者的名称 / 种类 / 状态、paymentFlags 的词（文字）、截止日期已过的警告
- *      （第 11 条）、发布者没核实的警告；approve / reject。
- *   4. 已发布的任务：remove（必须写说明）。
+ *   3. 等待审核的任务：每一项内容、发布者的名称 / 种类 / 状态、paymentFlags 的词（文字）、发布者没核实的警告；
+ *      approve / reject。截止日期已过时批准按钮是灰的，按钮上方说为什么（connect_0004，代替了以前的警告；
+ *      开着拒绝的面板时这一句也在）。
+ *   4. 已发布的任务：remove（必须选原因）。
+ * - 要原因的决定（取消核验、暂停、拒绝、移除）在面板里选原因；发布者现在的原因显示在那一行上（connect_0004）。
+ *   任务没有这一行：这里只有审核中和已发布的任务，它们的原因总是空的（送审、批准时清空）；原因在审核记录里。
  *   5–7. 举报、锁定的卡片、审核记录在 ./reports-view。
  * - 每个决定都是就地的确认面板（./ui 的 DecisionPanel，决定 10）：打开时容器先重读这一行，面板上方就是刚读到的这一行。
  * - 页面上没有任何账号 id、联系方式或年龄；DOM 的 id 只用任务 id、举报 id 或序号。
@@ -25,9 +28,9 @@ import { CloudShell } from "../shell";
 import type { IdentityState } from "../use-identity";
 import { PublisherRowFields, QuestContentFields } from "./content";
 import {
+  approveBlockedLine,
   deadlinePassed,
   deadlinePostedLine,
-  deadlineWarningLine,
   lookupMatches,
   matchesLine,
   paged,
@@ -47,6 +50,7 @@ import {
 } from "./present";
 import { LockedSection, LogSection, ReportsSection } from "./reports-view";
 import {
+  BlockedLine,
   CARD,
   DecisionButtons,
   DL,
@@ -388,7 +392,9 @@ function QuestList({
 function QuestCard({ quest, section, data, actions }: { quest: ReviewQuestRow; section: "in_review" | "published"; data: ReviewData; actions: ReviewActions }) {
   const anchor = questAnchor(quest.id);
   const targets: DecisionTarget[] = QUEST_SECTION[section].decisions.map((decision) => ({ kind: "quest", section, id: quest.id, decision }));
-  const passed = quest.deadline !== null && deadlinePassed(quest.deadline, data.today);
+  // 已发布的：学生已经看不到它了（警告）。审核中的：批准按钮是灰的，按钮上方说为什么（approveBlockedLine）。
+  const posted = section === "published" && quest.deadline !== null && deadlinePassed(quest.deadline, data.today);
+  const blockedLine = section === "in_review" ? approveBlockedLine(quest, data.today) : null;
   const flags = paymentLines(quest);
   const publisher = quest.publisher;
   return (
@@ -396,9 +402,9 @@ function QuestCard({ quest, section, data, actions }: { quest: ReviewQuestRow; s
       <h3 id={`${anchor}-title`} dir="auto" className="text-lg font-semibold break-words">
         {quest.title ?? <CloudT id="connect.cloud.review.quest.untitled" />}
       </h3>
-      {passed && quest.deadline !== null && (
+      {posted && quest.deadline !== null && (
         <p className={WARNING_BOX}>
-          <Warning /> <CloudLineT line={section === "in_review" ? deadlineWarningLine(quest.deadline) : deadlinePostedLine(quest.deadline)} />
+          <Warning /> <CloudLineT line={deadlinePostedLine(quest.deadline)} />
         </p>
       )}
       {section === "in_review" && publisher !== null && publisher.status !== "verified" && (
@@ -462,7 +468,15 @@ function QuestCard({ quest, section, data, actions }: { quest: ReviewQuestRow; s
           </KeyField>
         )}
       </dl>
-      <DecisionButtons anchor={anchor} targets={targets} decision={data.decision} busy={data.busy} onAsk={actions.ask} />
+      <BlockedLine anchor={anchor} line={blockedLine} />
+      <DecisionButtons
+        anchor={anchor}
+        targets={targets}
+        decision={data.decision}
+        busy={data.busy}
+        onAsk={actions.ask}
+        blocked={blockedLine === null ? null : "approve"}
+      />
       <PanelFor targets={targets} decision={data.decision} name={quest.title} busy={data.busy} actions={actions} />
     </article>
   );

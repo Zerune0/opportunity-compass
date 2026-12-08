@@ -16,7 +16,7 @@ export const CLOUD_REVIEW_MESSAGES = {
     'For reviewers: check publishers, quests waiting for review, open reports and talent cards locked after a report.',
   'connect.cloud.review.heading': 'Review',
   'connect.cloud.review.intro':
-    'Every decision here is written to the review log with your note. Other reviewers can read your notes; publishers and reporters cannot.',
+    'Every decision here is written to the review log with your note, and with the reason when there is one. Other reviewers can read your notes; publishers and reporters cannot.',
 
   // ── 共用 ──
   'connect.cloud.review.loading': 'Loading…',
@@ -46,6 +46,7 @@ export const CLOUD_REVIEW_MESSAGES = {
   'connect.cloud.review.field.changed': 'Profile last changed',
   'connect.cloud.review.field.checked_on': 'Identity checked on',
   'connect.cloud.review.field.suspended_on': 'Suspended on',
+  'connect.cloud.review.field.reason': 'Reason',
   'connect.cloud.review.publisher_status.unverified': "Not verified: the organization's identity is not marked as checked by a reviewer.",
   'connect.cloud.review.publisher_status.verified': "Verified: a reviewer checked the organization's identity, nothing more.",
   'connect.cloud.review.publisher_status.suspended': 'Suspended: cannot change its profile, submit quests or invite students.',
@@ -81,12 +82,12 @@ export const CLOUD_REVIEW_MESSAGES = {
   'connect.cloud.review.in_review.empty': 'No quests are waiting for review.',
   'connect.cloud.review.in_review.show_more': 'Show more quests waiting for review',
   'connect.cloud.review.published.heading': 'Posted quests',
-  'connect.cloud.review.published.intro': 'Newest first. A removed quest cannot be posted again, so a note is required.',
+  'connect.cloud.review.published.intro': 'Newest first. A removed quest cannot be posted again.',
   'connect.cloud.review.published.empty': 'No quests are posted.',
   'connect.cloud.review.published.show_more': 'Show more posted quests',
   'connect.cloud.review.quest.untitled': 'Untitled quest',
   'connect.cloud.review.quest.deadline_passed':
-    'The application deadline, {deadline}, has passed. Approving does not check the deadline, and students do not see a quest whose deadline has passed.',
+    'The application deadline, {deadline}, has passed, so this quest cannot be approved. Students do not see a quest whose deadline has passed.',
   'connect.cloud.review.quest.deadline_passed_posted': 'The application deadline, {deadline}, has passed, so students no longer see this quest.',
   'connect.cloud.review.quest.publisher_not_verified':
     "Its publisher is not verified now (the organization's identity is not marked as checked by a reviewer), so this quest cannot be approved.",
@@ -170,7 +171,7 @@ export const CLOUD_REVIEW_MESSAGES = {
   'connect.cloud.review.card.not_shared': 'Not shared',
   'connect.cloud.review.uphold.heading': 'What upholding this report does',
   'connect.cloud.review.uphold.lock_card':
-    'The card is taken down and locked: the student cannot share it again until a reviewer unlocks it. Invitations already sent to the student stay as they are.',
+    'The card is taken down and locked: the student cannot share it again until a reviewer unlocks it. Invitations to the student that have not been answered are declined; accepted ones stay as they are.',
   'connect.cloud.review.uphold.remove_quest':
     'If the quest is still posted when you decide, it is removed and cannot be posted again, and pending invitations to it are withdrawn.',
   'connect.cloud.review.uphold.remove_if_posted': 'If the quest is posted when you decide, it is removed and cannot be posted again.',
@@ -249,16 +250,17 @@ export const CLOUD_REVIEW_MESSAGES = {
   'connect.cloud.review.effect.verify':
     "The publisher is marked verified, which only means a reviewer checked the organization's identity. It can then submit quests and invite students.",
   'connect.cloud.review.effect.unverify':
-    "The publisher is no longer marked verified (organization's identity checked). Its pending invitations are withdrawn, and students stop seeing its posted quests until a reviewer checks its identity again.",
+    "The publisher is no longer marked verified (organization's identity checked). Its pending invitations are withdrawn, and students stop seeing its posted quests until a reviewer checks its identity again. The publisher sees the reason you choose, but not your note.",
   'connect.cloud.review.effect.suspend':
-    'The publisher cannot change its profile, submit quests or invite students. Its pending invitations are withdrawn, and its posted quests go back to waiting for review.',
+    'The publisher cannot change its profile, submit quests or invite students. Its pending invitations are withdrawn, and its posted quests go back to waiting for review. The publisher sees the reason you choose, but not your note.',
   'connect.cloud.review.effect.reinstate':
     "The publisher is no longer suspended, but it is not verified: its organization's identity has to be checked again. Its quests are not posted again.",
   'connect.cloud.review.effect.approve':
     "The quest is posted. Students see it while its publisher stays verified (organization's identity checked by a reviewer) and its deadline has not passed.",
-  'connect.cloud.review.effect.reject': 'The quest is not posted. The publisher sees that it was rejected, but not your note.',
+  'connect.cloud.review.effect.reject':
+    'The quest is not posted. The publisher sees that it was rejected and the reason you choose, but not your note.',
   'connect.cloud.review.effect.remove':
-    'The quest is taken down and cannot be posted again. Pending invitations to it are withdrawn. The publisher sees that it was removed, but not your note.',
+    'The quest is taken down and cannot be posted again. Pending invitations to it are withdrawn. The publisher sees that it was removed and the reason you choose, but not your note.',
   'connect.cloud.review.effect.uphold': 'The report is closed as upheld. What that changes is listed above.',
   'connect.cloud.review.effect.dismiss': 'The report is closed and nothing else changes.',
   'connect.cloud.review.effect.unlock': 'The card is unlocked, but sharing stays off until the student turns it back on.',
@@ -294,6 +296,29 @@ export const CLOUD_REVIEW_MESSAGES = {
   'connect.cloud.review.note.required': 'Write a note: this decision needs one.',
   'connect.cloud.review.note.too_long': 'The note is too long: use at most {max} characters.',
 
+  // ── 原因（connect_0004：发布者看得到原因，看不到说明） ──
+  'connect.cloud.review.reason.label': 'Reason (required)',
+  'connect.cloud.review.reason.choose': 'Choose a reason…',
+  'connect.cloud.review.reason.hint': 'The publisher sees this reason on its own page. Your note is only for reviewers.',
+  'connect.cloud.review.reason.publisher.identity_not_confirmed': "The organization's identity cannot be confirmed",
+  'connect.cloud.review.reason.publisher.website_mismatch': 'The website does not match the details given',
+  'connect.cloud.review.reason.publisher.email_domain_mismatch': 'The email domain does not match the organization',
+  'connect.cloud.review.reason.publisher.contact_person_unclear': 'It is not clear who is responsible',
+  'connect.cloud.review.reason.publisher.rules_broken': 'Broke the posting rules',
+  'connect.cloud.review.reason.publisher.profile_changed': 'The profile changed, so the identity has to be checked again',
+  'connect.cloud.review.reason.publisher.upheld_reports': 'Suspended automatically after a review upheld what was reported',
+  'connect.cloud.review.reason.publisher.account_not_eligible': 'The account no longer meets the conditions for publishers',
+  'connect.cloud.review.reason.publisher.reinstated': 'Reinstated, waiting for a new identity check',
+  'connect.cloud.review.reason.quest.missing_information': 'Required information is missing or unclear',
+  'connect.cloud.review.reason.quest.fee_or_upfront_payment': 'Charges a fee or asks students to pay first',
+  'connect.cloud.review.reason.quest.source_not_official': 'The source link is not an official page, or does not open',
+  'connect.cloud.review.reason.quest.eligibility_unclear': 'It is not clear who can take part',
+  'connect.cloud.review.reason.quest.not_an_opportunity': 'Not an opportunity for students',
+  'connect.cloud.review.reason.quest.unsafe_or_inappropriate': 'Unsafe or inappropriate content',
+  'connect.cloud.review.reason.quest.duplicate': 'Duplicates another quest',
+  'connect.cloud.review.reason.quest.deadline_passed': 'The application deadline has passed',
+  'connect.cloud.review.reason.unknown': 'A reason this page does not know',
+
   // ── 问题 ──
   'connect.cloud.review.problem.not_available': 'This is not available: it no longer exists, or it involves your own account.',
   'connect.cloud.review.problem.publisher_changed': "This publisher's status changed, so that decision no longer applies.",
@@ -327,6 +352,10 @@ const LOG_BY = 'Who made a review log entry; reviewers are never named.';
 const PAYMENT = 'term is an English word found in the quest text (from a fixed list), shown as is in quotes.';
 const UPHOLD = 'One line in the list "What upholding this report does".';
 const PROBLEM = 'Shown after "Problem:" when a decision cannot be made.';
+const PUBLISHER_REASON =
+  'One reason a publisher is not verified or is suspended, in a list reviewers choose from, on the publisher row and in the review log. The publisher sees its own wording of it.';
+const QUEST_REASON =
+  'One reason a quest was rejected or removed, in a list reviewers choose from and in the review log. The publisher sees its own wording of it.';
 const TIME = 'date is YYYY-MM-DD and time is HH:MM (24 hours).';
 const NOW = 'Shown in the "Now" column next to what was stored when the report was sent.';
 
@@ -368,6 +397,10 @@ export const CLOUD_REVIEW_META: Record<keyof typeof CLOUD_REVIEW_MESSAGES, Cloud
   'connect.cloud.review.field.changed': { sample: {}, note: FIELD },
   'connect.cloud.review.field.checked_on': { sample: {}, note: FIELD },
   'connect.cloud.review.field.suspended_on': { sample: {}, note: FIELD },
+  'connect.cloud.review.field.reason': {
+    sample: {},
+    note: `${FIELD} The recorded reason: why a publisher has its current status, or why a decision in the review log was made. The publisher sees this reason too.`,
+  },
   'connect.cloud.review.publisher_status.unverified': { sample: {}, note: 'Status of a publisher.' },
   'connect.cloud.review.publisher_status.verified': { sample: {}, note: 'Status of a publisher. "Verified" means only that the identity was checked.' },
   'connect.cloud.review.publisher_status.suspended': { sample: {}, note: 'Status of a publisher. Never say who suspended it.' },
@@ -595,6 +628,37 @@ export const CLOUD_REVIEW_META: Record<keyof typeof CLOUD_REVIEW_MESSAGES, Cloud
   'connect.cloud.review.note.hint': { sample: { max: 1000 }, note: 'max is the longest note allowed, in characters.' },
   'connect.cloud.review.note.required': { sample: {}, note: PROBLEM },
   'connect.cloud.review.note.too_long': { sample: { max: 1000 }, note: `${PROBLEM} max is the longest note allowed, in characters.` },
+
+  'connect.cloud.review.reason.label': {
+    sample: {},
+    note: 'Label of the list of reasons in the confirmation for withdrawing verification, suspending, rejecting and removing. One must be chosen.',
+  },
+  'connect.cloud.review.reason.choose': { sample: {}, note: 'First, empty choice of the list of reasons.' },
+  'connect.cloud.review.reason.hint': { sample: {}, note: 'Under the list of reasons: publishers see the reason, never the note.' },
+  'connect.cloud.review.reason.publisher.identity_not_confirmed': { sample: {}, note: PUBLISHER_REASON },
+  'connect.cloud.review.reason.publisher.website_mismatch': { sample: {}, note: PUBLISHER_REASON },
+  'connect.cloud.review.reason.publisher.email_domain_mismatch': { sample: {}, note: PUBLISHER_REASON },
+  'connect.cloud.review.reason.publisher.contact_person_unclear': { sample: {}, note: PUBLISHER_REASON },
+  'connect.cloud.review.reason.publisher.rules_broken': { sample: {}, note: PUBLISHER_REASON },
+  'connect.cloud.review.reason.publisher.profile_changed': { sample: {}, note: `${PUBLISHER_REASON} Written automatically, never chosen.` },
+  'connect.cloud.review.reason.publisher.upheld_reports': {
+    sample: {},
+    note: `${PUBLISHER_REASON} Written automatically, never chosen. Never say or hint how many reports there were: no plural "reports", no number, no "several" or "again".`,
+  },
+  'connect.cloud.review.reason.publisher.account_not_eligible': {
+    sample: {},
+    note: `${PUBLISHER_REASON} Written automatically, never chosen. Keep it general: never say which condition.`,
+  },
+  'connect.cloud.review.reason.publisher.reinstated': { sample: {}, note: `${PUBLISHER_REASON} Written automatically when a reviewer reinstates.` },
+  'connect.cloud.review.reason.quest.missing_information': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.fee_or_upfront_payment': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.source_not_official': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.eligibility_unclear': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.not_an_opportunity': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.unsafe_or_inappropriate': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.duplicate': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.deadline_passed': { sample: {}, note: `${QUEST_REASON} Only for rejecting a quest in review, never for removing.` },
+  'connect.cloud.review.reason.unknown': { sample: {}, note: 'Shown for a stored reason that this version of the page does not know yet.' },
 
   'connect.cloud.review.problem.not_available': {
     sample: {},

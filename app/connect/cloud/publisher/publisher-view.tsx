@@ -4,10 +4,13 @@
  *
  * - 还没有发布者资料（框架只让可以注册的成年账号进来）：说明发布者是什么、资料一开始没有核实、核实之前只能存草稿、
  *   审核人核对什么（官方网站、机构域名的邮箱、负责人）、「已核实」只代表核对过机构身份；然后是注册表单。
- * - 有发布者资料：状态的白话（不说是谁、为什么）、资料和编辑表单（已核实时先说明改动会退回未核实，保存前再问一次，
- *   决定 9）；暂停时只读。然后是自己的任务：按状态分组，每组 20 条、「Show more」（决定 11）；写任务的表单；
+ * - 有发布者资料：状态的白话（不说是谁）和记下的原因（connect_0004）、资料和编辑表单（已核实时先说明改动会退回未核实，
+ *   保存前再问一次，决定 9）；暂停时只读。然后是自己的任务：按状态分组，每组 20 条、「Show more」（决定 11）；写任务的表单；
  *   送审、撤回（页面里确认；已发布的说清楚会发生什么）、删除（只有从没提交过的草稿）。
- * - 被退回、被移除：只说是审核人决定的，理由不在这里显示（决定 1）。
+ * - 被退回、被移除：说是审核人决定的，下面一行是记下的原因（connect_0004；审核人的说明不显示，决定 1）。
+ * - 暂停、或草稿已到上限（connect_0004）：「Write a new quest」是灰的，上方说为什么（暂停时还有原因）。
+ *   写着的时候被暂停了（服务器说 suspended）：表单照样显示，但只读、只剩「Close without saving」，上方是同一句话，
+ *   打过的字还看得到、能复制。
  * - 一个 h1 在框架里；这里从 h2 开始。每个控件有标签，按钮和链接有 min-h-11，结果在 role="status"、问题在 role="alert"。
  */
 import { useId, type ReactNode } from "react";
@@ -25,9 +28,11 @@ import {
   CATEGORY_LIST,
   dailyLine,
   deadlineLine,
+  draftSaveRefusal,
   fieldsWithProblems,
   FOCUS_IDS,
   FORMAT_LIST,
+  newDraftLine,
   paymentWarnings,
   problemsFor,
   PROBLEMS_HEADING_KEYS,
@@ -36,6 +41,7 @@ import {
   profileFieldId,
   profileProblemLine,
   PUBLISHER_KIND_LIST,
+  publisherReasonLine,
   PUBLISHER_STATUS_KEYS,
   QUEST_FIELD_LABELS,
   QUEST_FIELD_NAMES,
@@ -48,6 +54,7 @@ import {
   questGroups,
   questItemId,
   questProblemLine,
+  questReasonLine,
   questStatusLine,
   questTitle,
   shownOf,
@@ -176,6 +183,7 @@ function ProfileSection({ publisher, state, actions }: { publisher: PublisherRow
   const editHeadingId = useId();
   const profile = state.profile;
   const suspended = publisher.status === "suspended";
+  const reason = publisherReasonLine(publisher);
   return (
     <section aria-labelledby={headingId} className={SECTION}>
       <h2 id={headingId} className="text-lg font-semibold">
@@ -185,6 +193,11 @@ function ProfileSection({ publisher, state, actions }: { publisher: PublisherRow
         <Row term="connect.cloud.publisher.profile.status">
           <CloudT id={PUBLISHER_STATUS_KEYS[publisher.status]} />
         </Row>
+        {reason !== null && (
+          <Row term="connect.cloud.publisher.reason_label">
+            <CloudLineT line={reason} />
+          </Row>
+        )}
         <Row term={PROFILE_FIELD_NAMES.display_name}>
           <bdi>{publisher.display_name}</bdi>
         </Row>
@@ -413,6 +426,11 @@ function QuestsSection({ publisher, state, actions }: { publisher: PublisherRow;
   const headingId = useId();
   const status = publisher.status;
   const daily = status === "verified" ? dailyLine(state.limits, state.counts) : null;
+  // connect_0004：暂停、或草稿已到上限：「Write a new quest」是灰的，上方说为什么（暂停时还有原因）。
+  // 打开着的表单在暂停之后照样显示（只读，打过的字不丢），这句话显示在它上方。
+  const blocked = draftSaveRefusal(status, state.quests, null);
+  const reason = blocked === "suspended" ? publisherReasonLine(publisher) : null;
+  const editorShown = state.editor !== null;
   return (
     <section aria-labelledby={headingId} className={SECTION}>
       <h2 id={headingId} className="text-lg font-semibold">
@@ -432,14 +450,33 @@ function QuestsSection({ publisher, state, actions }: { publisher: PublisherRow;
         </p>
       )}
       <StatusLine id={FOCUS_IDS.questStatus} notice={state.questNotice} />
-      {status !== "suspended" && state.editor === null && (
-        <button id={FOCUS_IDS.questNew} type="button" className={PRIMARY} disabled={state.busy} onClick={actions.questNew}>
+      {blocked !== null && (!editorShown || blocked === "suspended") && (
+        <div id={FOCUS_IDS.questNewUnavailable} tabIndex={-1} className="space-y-1 rounded border-2 border-gray-700 bg-gray-100 p-3 text-gray-900">
+          <p className="font-semibold">
+            <CloudLineT line={newDraftLine(blocked)} />
+          </p>
+          {reason !== null && (
+            <dl>
+              <Row term="connect.cloud.publisher.reason_label">
+                <CloudLineT line={reason} />
+              </Row>
+            </dl>
+          )}
+        </div>
+      )}
+      {!editorShown && (
+        <button
+          id={FOCUS_IDS.questNew}
+          type="button"
+          className={PRIMARY}
+          disabled={state.busy || blocked !== null}
+          aria-describedby={blocked === null ? undefined : FOCUS_IDS.questNewUnavailable}
+          onClick={actions.questNew}
+        >
           <CloudT id="connect.cloud.publisher.quests.new" />
         </button>
       )}
-      {status !== "suspended" && state.editor !== null && (
-        <QuestEditorForm editor={state.editor} publisherStatus={status} busy={state.busy} actions={actions} />
-      )}
+      {state.editor !== null && <QuestEditorForm editor={state.editor} publisherStatus={status} busy={state.busy} actions={actions} />}
       <LoadState data={state.quests} loading="connect.cloud.publisher.quests.loading" onRetry={actions.retryData}>
         {(quests) =>
           quests.length === 0 ? (
@@ -514,6 +551,7 @@ function QuestItem({
   const editing = state.editor !== null && state.editor.questId === quest.id;
   const confirm = state.confirm !== null && state.confirm.questId === quest.id ? state.confirm : null;
   const any = (can.edit && !editing) || can.submit || can.withdraw || can.remove;
+  const reason = questReasonLine(quest);
   return (
     <li className="min-w-0 space-y-1 rounded border border-gray-300 p-3">
       <h4 id={titleId} tabIndex={-1} className="break-words font-semibold">
@@ -522,6 +560,13 @@ function QuestItem({
       <p>
         <CloudLineT line={questStatusLine(quest, publisherStatus, state.today)} />
       </p>
+      {reason !== null && (
+        <dl>
+          <Row term={quest.status === "draft" ? "connect.cloud.publisher.reason_before_label" : "connect.cloud.publisher.reason_label"}>
+            <CloudLineT line={reason} />
+          </Row>
+        </dl>
+      )}
       <p className="text-sm">
         <CloudLineT line={deadlineLine(quest)} />
       </p>
@@ -593,12 +638,15 @@ function QuestEditorForm({
   const headingId = useId();
   const warnings = paymentWarnings(editor.form);
   const fields = fieldsWithProblems(editor.problems, QUEST_FIELDS);
+  // 写着的时候被暂停了：只读（不能存），打过的字照样显示；为什么在表单上方（FOCUS_IDS.questNewUnavailable）。
+  const locked = publisherStatus === "suspended";
   const field = (f: CloudQuestContentField) => (
     <QuestField
       key={f}
       field={f}
       editor={editor}
       busy={busy}
+      locked={locked}
       warnings={warnings.filter((w) => w.field === f).map((w) => w.line)}
       onChange={actions.questChange}
     />
@@ -609,18 +657,21 @@ function QuestEditorForm({
       tabIndex={-1}
       noValidate
       aria-labelledby={headingId}
+      aria-describedby={locked ? FOCUS_IDS.questNewUnavailable : undefined}
       className="space-y-4 rounded border-2 border-gray-700 p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        actions.questSaveDraft();
+        if (!locked) actions.questSaveDraft();
       }}
     >
       <h3 id={headingId} className="font-semibold">
         <CloudT id={editor.questId === null ? "connect.cloud.publisher.editor.heading_new" : "connect.cloud.publisher.editor.heading_edit"} />
       </h3>
-      <p className="text-sm">
-        <CloudT id="connect.cloud.publisher.editor.intro" />
-      </p>
+      {!locked && (
+        <p className="text-sm">
+          <CloudT id="connect.cloud.publisher.editor.intro" />
+        </p>
+      )}
       {editor.heading !== null && (
         <ProblemSummary
           id={FOCUS_IDS.questProblems}
@@ -648,9 +699,11 @@ function QuestEditorForm({
         );
       })}
       <div className={BUTTON_ROW}>
-        <button type="submit" className={PRIMARY} disabled={busy}>
-          <CloudT id="connect.cloud.publisher.editor.save" />
-        </button>
+        {!locked && (
+          <button type="submit" className={PRIMARY} disabled={busy}>
+            <CloudT id="connect.cloud.publisher.editor.save" />
+          </button>
+        )}
         {publisherStatus === "verified" && (
           <button type="button" className={PRIMARY} disabled={busy} onClick={actions.questSaveAndSubmit}>
             <CloudT id="connect.cloud.publisher.editor.save_submit" />
@@ -668,19 +721,23 @@ const MULTI_LINE: ReadonlySet<CloudQuestContentField> = new Set(["goal", "eligib
 const DATES: ReadonlySet<CloudQuestContentField> = new Set(["start_date", "end_date", "deadline"]);
 const NUMBERS: ReadonlySet<CloudQuestContentField> = new Set(["hours_per_week", "pay_usd"]);
 
+/** locked：只读（暂停之后）。文字框用 readOnly（还能选中、复制），选择用 disabled。 */
 function QuestField({
   field,
   editor,
   busy,
+  locked,
   warnings,
   onChange,
 }: {
   field: CloudQuestContentField;
   editor: QuestEditor;
   busy: boolean;
+  locked: boolean;
   warnings: readonly CloudLine[];
   onChange: (field: CloudQuestContentField, value: string | boolean) => void;
 }) {
+  const choiceOff = busy || locked;
   const text = useTextString();
   const radioName = useId();
   const id = questFieldId(field);
@@ -698,7 +755,7 @@ function QuestField({
             type="checkbox"
             className="mt-1 h-5 w-5 shrink-0"
             checked={form[field]}
-            disabled={busy}
+            disabled={choiceOff}
             onChange={(e) => onChange(field, e.target.checked)}
             {...describedBy(id, false, notes, notes)}
           />
@@ -727,7 +784,7 @@ function QuestField({
               value={f}
               className="mt-1 h-5 w-5 shrink-0"
               checked={form.format === f}
-              disabled={busy}
+              disabled={choiceOff}
               onChange={() => onChange("format", f)}
               {...(problems.length > 0 ? { "aria-invalid": true as const } : {})}
             />
@@ -747,7 +804,7 @@ function QuestField({
         if (field === "category") {
           const choose = text({ dict: "connect.create.choose_category" });
           return (
-            <select id={id} className={INPUT} value={textValue} disabled={busy} onChange={(e) => onChange(field, e.target.value)} {...aria}>
+            <select id={id} className={INPUT} value={textValue} disabled={choiceOff} onChange={(e) => onChange(field, e.target.value)} {...aria}>
               <option value="" lang={choose.lang}>
                 {choose.text}
               </option>
@@ -764,7 +821,16 @@ function QuestField({
         }
         if (MULTI_LINE.has(field)) {
           return (
-            <textarea id={id} rows={3} className={INPUT} value={textValue} disabled={busy} onChange={(e) => onChange(field, e.target.value)} {...aria} />
+            <textarea
+              id={id}
+              rows={3}
+              className={INPUT}
+              value={textValue}
+              disabled={busy}
+              readOnly={locked}
+              onChange={(e) => onChange(field, e.target.value)}
+              {...aria}
+            />
           );
         }
         return (
@@ -775,6 +841,7 @@ function QuestField({
             className={INPUT}
             value={textValue}
             disabled={busy}
+            readOnly={locked}
             onChange={(e) => onChange(field, e.target.value)}
             {...aria}
           />

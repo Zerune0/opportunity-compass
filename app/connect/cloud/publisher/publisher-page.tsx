@@ -16,6 +16,9 @@
  *   换了人就不发、不显示。
  * - 学生看不到的链接（../safe-link 不显示的地址）在保存之前就拒绝，说要照浏览器地址栏复制的样子贴（T-1）；
  *   以前存下的草稿里有这样的链接时，送审之前打开表单说明。
+ * - connect_0004：新建、存草稿之前用 ./present 的 draftSaveRefusal（rules 的 saveQuestDraftRefusal）：暂停时不打开、
+ *   不存；已有上限那么多草稿时不新建。不发请求，在任务那一节说为什么。数据库说 suspended（期间被暂停了）时重读身份，
+ *   资料那里显示原因，打开着的表单只读地留着（打过的字还看得到）；说 draft_limit 时用「Write a new quest」上方的同一句。
  * - 焦点：问题 → 问题清单；结果 → 那一节的状态行；确认 → 确认框；取消 → 打开它的按钮；「Show more」→ 第一条新的。
  */
 import { useEffect, useRef, useState } from "react";
@@ -38,7 +41,6 @@ import {
   type QuestRow,
 } from "@/lib/connect/cloud/client";
 import { submitQuestRefusal, type CloudQuestContent, type CloudQuestContentField, type PublisherStatus } from "@/lib/connect/cloud/rules";
-import { cloudErrorKey } from "../errors";
 import { accountChanged } from "../same-account";
 import { cloudLine } from "../text";
 import { cloudToday } from "../today";
@@ -47,6 +49,7 @@ import {
   deleteProblemLine,
   done,
   draftProblems,
+  draftSaveRefusal,
   emptyQuestForm,
   firstNewQuest,
   focusOn,
@@ -54,8 +57,10 @@ import {
   freshPublisherOf,
   initialPublisherState,
   listOf,
+  newDraftLine,
   PAGE_SIZE,
   problem,
+  publisherProblemLine,
   readProblemLine,
   profileFieldId,
   profileFormOf,
@@ -253,11 +258,19 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
       update((s) => ({ profile: { ...s.profile, editing: false, problems: [], confirmReset: false } }), FOCUS_IDS.profileEdit),
 
     // ── 写任务 ──
-    questNew: () =>
+    questNew: () => {
+      if (publisher === null) return;
+      // connect_0004：暂停、或草稿已到上限：不打开表单（按钮本来是灰的），说为什么。
+      const refusal = draftSaveRefusal(publisher.status, state.quests, null);
+      if (refusal !== null) {
+        update(() => ({ questNotice: problem(newDraftLine(refusal)) }), FOCUS_IDS.questStatus);
+        return;
+      }
       update(
         () => ({ editor: { questId: null, form: emptyQuestForm(), problems: [], heading: null }, confirm: null, questNotice: null }),
         FOCUS_IDS.questEditor,
-      ),
+      );
+    },
     questEdit: (questId) => {
       const q = findQuest(questId);
       if (q === null) return;
@@ -278,7 +291,11 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
               },
             },
       ),
-    questClose: () => update(() => ({ editor: null }), FOCUS_IDS.questNew),
+    questClose: () =>
+      update(
+        () => ({ editor: null }),
+        publisher !== null && draftSaveRefusal(publisher.status, state.quests, null) !== null ? FOCUS_IDS.questNewUnavailable : FOCUS_IDS.questNew,
+      ),
     questSaveDraft: () => saveDraft(false),
     questSaveAndSubmit: () => saveDraft(true),
 
@@ -309,14 +326,14 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
             }
           }
           if (refusal !== null) {
-            update(() => ({ questNotice: problem(cloudLine(cloudErrorKey(refusal))) }), FOCUS_IDS.questStatus);
+            update(() => ({ questNotice: problem(publisherProblemLine(refusal)) }), FOCUS_IDS.questStatus);
             return;
           }
           if (await switched()) return;
           const r = await submitQuest(sb, questId);
           if (await switched()) return;
           update(
-            () => ({ questNotice: r.ok ? done(cloudLine("connect.cloud.publisher.done.submitted")) : problem(writeProblemLine(r.code)) }),
+            () => ({ questNotice: r.ok ? done(cloudLine("connect.cloud.publisher.done.submitted")) : problem(publisherProblemLine(r.code)) }),
             FOCUS_IDS.questStatus,
           );
           reload();
@@ -411,7 +428,7 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
           );
         } else {
           update(
-            (s) => ({ profile: { ...s.profile, confirmReset: false }, profileNotice: problem(writeProblemLine(r.code)) }),
+            (s) => ({ profile: { ...s.profile, confirmReset: false }, profileNotice: problem(publisherProblemLine(r.code)) }),
             FOCUS_IDS.profileStatus,
           );
         }
@@ -429,6 +446,12 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
     if (editor === null || publisher === null) return;
     const today = cloudToday();
     const content = questContentOf(editor.form);
+    // connect_0004：暂停时不能存（新建、修改都不行）；新建时草稿已到上限也不行。不发请求，表单留着。
+    const guard = draftSaveRefusal(publisher.status, state.quests, editor.questId);
+    if (guard !== null) {
+      update(() => ({ questNotice: problem(publisherProblemLine(guard)) }), FOCUS_IDS.questStatus);
+      return;
+    }
     const blocking = draftProblems(content, today);
     if (blocking.length > 0) {
       update((s) => ({ editor: s.editor === null ? null : { ...s.editor, problems: blocking, heading: "not_saved" } }), FOCUS_IDS.questProblems);
@@ -440,8 +463,10 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
         const saved = await saveQuest(sb, editor.questId, content);
         if (await switched()) return;
         if (!saved.ok) {
-          const line = editor.questId === null ? writeProblemLine(saved.code) : updateProblemLine(saved.code);
+          const line = editor.questId === null ? publisherProblemLine(saved.code) : updateProblemLine(saved.code);
           update(() => ({ questNotice: problem(line) }), FOCUS_IDS.questStatus);
+          // 期间被暂停了：重读身份（资料那里显示原因；表单留着，只读，打过的字还看得到）。
+          if (saved.code === "suspended") refresh();
           reload();
           return;
         }
@@ -490,7 +515,7 @@ function PublisherArea({ identity, onRetry, refresh }: { identity: IdentityState
                 ? done(cloudLine("connect.cloud.publisher.done.submitted"))
                 : problem(
                     cloudLine("connect.cloud.publisher.done.saved_not_submitted"),
-                    refusal !== null ? cloudLine(cloudErrorKey(refusal)) : writeProblemLine(sent === null || sent.ok ? "error" : sent.code),
+                    publisherProblemLine(refusal ?? (sent === null || sent.ok ? "error" : sent.code)),
                   ),
           }),
           FOCUS_IDS.questStatus,

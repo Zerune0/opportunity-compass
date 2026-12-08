@@ -3,7 +3,7 @@
  * 每一句产生的话都检查：键在目录里、参数与占位符一一对应、类型与示例相同（../messages 的 CONNECT_CLOUD_META）。
  */
 import { describe, expect, it } from 'vitest';
-import { CONNECT_LIMITS, CONNECT_MAX, type CloudQuestProblem, type QuestStatus } from '@/lib/connect/cloud/rules';
+import { CONNECT_LIMITS, CONNECT_MAX, PUBLISHER_REASONS, QUEST_REASONS, type CloudQuestProblem, type QuestStatus } from '@/lib/connect/cloud/rules';
 import { publisherRow } from '../fixtures';
 import { CONNECT_CLOUD_MESSAGES, CONNECT_CLOUD_META } from '../messages';
 import { formatCloudMessage, type CloudLine } from '../text';
@@ -12,13 +12,16 @@ import {
   dailyLine,
   deadlineLine,
   deleteProblemLine,
+  draftCountOf,
   draftProblems,
+  draftSaveRefusal,
   emptyProfileForm,
   emptyQuestForm,
   fieldsWithProblems,
   firstNewQuest,
   focusOn,
   initialPublisherState,
+  newDraftLine,
   PAGE_SIZE,
   paymentWarnings,
   problemsFor,
@@ -28,15 +31,21 @@ import {
   profileProblemsOf,
   profileSaveResets,
   PROFILE_FIELDS,
+  PUBLISHER_REASON_KEYS,
+  PUBLISHER_STATUS_KEYS,
+  publisherProblemLine,
+  publisherReasonLine,
   QUEST_FIELD_LABELS,
   QUEST_FIELD_NAMES,
   QUEST_FIELDS,
   QUEST_FORM_GROUPS,
+  QUEST_REASON_KEYS,
   questAbilities,
   questContentOf,
   questFormOf,
   questGroups,
   questProblemLine,
+  questReasonLine,
   questStatusLine,
   questTitle,
   readProblemLine,
@@ -292,7 +301,7 @@ describe('own quests', () => {
     expect(questGroups([])).toEqual([]);
   });
 
-  it('status in plain words; rejected and removed say a reviewer decided and that the reason is not shown (decision 1)', () => {
+  it('status in plain words; rejected and removed say a reviewer decided (the reason has its own line, connect_0004)', () => {
     const line = (over: Parameters<typeof questRow>[0], status: 'unverified' | 'verified' | 'suspended' = 'verified', today: string | null = TODAY) =>
       say(questStatusLine(questRow(over), status, today));
     expect(line({})).toBe('Draft. Only you can see it.');
@@ -305,9 +314,29 @@ describe('own quests', () => {
     for (const status of ['rejected', 'removed'] as const) {
       const text = line({ status });
       expect(text).toMatch(/^A reviewer (decided|removed)/);
-      expect(text).toContain('The reason is not shown here.');
+      expect(text).not.toContain('The reason is not shown here.');
     }
     expect(line({ status: 'removed' })).toContain('This is final');
+  });
+
+  it('connect_0004: the reason under a quest: the stored one when rejected or removed (or "none recorded"); kept on a draft withdrawn after a rejection', () => {
+    const reason = (over: Parameters<typeof questRow>[0]) => {
+      const line = questReasonLine(questRow(over));
+      if (line !== null) expectWellFormed(line);
+      return line === null ? null : say(line);
+    };
+    expect(reason({ status: 'rejected', review_reason: 'duplicate' })).toBe('It duplicates another quest.');
+    expect(reason({ status: 'removed', review_reason: 'upheld_report' })).toBe('It was removed after a report about it was upheld.');
+    expect(reason({ status: 'removed', review_reason: 'unknown' })).toBe('A reason this page does not know.');
+    for (const status of ['rejected', 'removed'] as const) expect(reason({ status, review_reason: null })).toBe('No reason was recorded for this decision.');
+    expect(reason({ status: 'rejected', review_reason: 'source_not_official' })).toBe('The source link is not an official page, or it does not open.');
+    expect(reason({ status: 'draft', review_reason: 'fee_or_upfront_payment' })).toBe('It charges a fee or asks students to pay first.');
+    for (const status of ['draft', 'in_review', 'published'] as const) expect(reason({ status, review_reason: null }), status).toBeNull();
+    // Every stored quest reason, and an unknown one, has its own sentence.
+    for (const value of [...QUEST_REASONS, 'unknown'] as const) {
+      expect(Object.prototype.hasOwnProperty.call(CONNECT_CLOUD_MESSAGES, QUEST_REASON_KEYS[value]), value).toBe(true);
+    }
+    expect(new Set(QUEST_REASONS.map((r) => QUEST_REASON_KEYS[r])).size).toBe(QUEST_REASONS.length);
   });
 
   it('what can be done with each quest', () => {
@@ -357,6 +386,83 @@ describe('own quests', () => {
     expect(say(updateProblemLine('bad_response'))).toMatch(/not clear whether this was done/);
     expect(say(readProblemLine('error'))).toMatch(/Check your connection/);
     expect(say(writeProblemLine('daily_limit'))).toMatch(/today's limit/);
+  });
+
+  it('connect_0004: suspended and the draft limit have their own sentences on this page; the rest is as before', () => {
+    expect(say(publisherProblemLine('suspended'))).toBe('Your publisher profile is suspended, so this cannot be done. See your profile on this page.');
+    expect(say(publisherProblemLine('suspended'))).not.toContain('The reason is not shown here.');
+    // L3: the database's draft_limit uses the same sentence as the disabled "Write a new quest" (one sentence for one condition).
+    expect(publisherProblemLine('draft_limit')).toEqual(newDraftLine('draft_limit'));
+    expect(publisherProblemLine('draft_limit')).toEqual({
+      key: 'connect.cloud.publisher.quests.draft_limit',
+      values: { limit: CONNECT_LIMITS.drafts_per_publisher },
+    });
+    expect(say(updateProblemLine('suspended'))).toBe(say(publisherProblemLine('suspended')));
+    for (const code of ['error', 'daily_limit', 'not_verified', 'invalid_input'] as const) expect(publisherProblemLine(code), code).toEqual(writeProblemLine(code));
+  });
+
+  it('connect_0004: a new draft is refused when suspended, or at the draft limit; changing a draft is refused only when suspended', () => {
+    const limit = CONNECT_LIMITS.drafts_per_publisher;
+    expect(limit).toBe(20);
+    const ready = (drafts: number, others = 0, withdrawn = 0) => ({
+      status: 'ready' as const,
+      value: [
+        ...Array.from({ length: drafts }, () => questRow()),
+        ...Array.from({ length: others }, () => questRow({ status: 'published' })),
+        // Second round: drafts that were sent for review before and withdrawn do not count (the database counts
+        // status = 'draft' and first_submitted_at is null).
+        ...Array.from({ length: withdrawn }, () => questRow({ status: 'draft', first_submitted_at: '2026-12-02T10:00:00+00:00' })),
+      ],
+    });
+    expect(draftCountOf(ready(3, 5))).toBe(3);
+    expect(draftCountOf(ready(3, 5, 2))).toBe(3);
+    expect(draftSaveRefusal('verified', ready(limit - 1, 0, 1), null)).toBeNull();
+    expect(draftSaveRefusal('unverified', ready(0, 3, limit + 5), null)).toBeNull();
+    expect(draftSaveRefusal('unverified', ready(limit, 0, 3), null)).toBe('draft_limit');
+    expect(draftCountOf({ status: 'loading' })).toBeNull();
+    expect(draftSaveRefusal('verified', ready(limit - 1, 10), null)).toBeNull();
+    expect(draftSaveRefusal('unverified', ready(limit), null)).toBe('draft_limit');
+    expect(draftSaveRefusal('verified', ready(limit), 'q-1')).toBeNull();
+    expect(draftSaveRefusal('suspended', ready(0), null)).toBe('suspended');
+    expect(draftSaveRefusal('suspended', ready(1), 'q-1')).toBe('suspended');
+    // Not read yet: the count is not known, so only the database decides.
+    expect(draftSaveRefusal('verified', { status: 'loading' }, null)).toBeNull();
+
+    const suspended = newDraftLine('suspended');
+    const full = newDraftLine('draft_limit');
+    for (const line of [suspended, full]) expectWellFormed(line);
+    expect(say(suspended)).toBe('Your profile is suspended, so you cannot write new quests or change drafts.');
+    expect(full.values).toEqual({ limit });
+    expect(say(full)).toBe(
+      "You have reached the limit of 20 drafts that were never sent for review, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+    );
+  });
+
+  it('connect_0004: the profile reason: the stored one when not verified; "none recorded" when suspended without one; never when verified', () => {
+    const reason = (over: Parameters<typeof publisherRow>[0]) => {
+      const line = publisherReasonLine(publisherRow(over));
+      if (line !== null) expectWellFormed(line);
+      return line === null ? null : say(line);
+    };
+    expect(reason({ status: 'suspended', status_reason: 'upheld_reports' })).toBe(
+      'A review upheld what was reported about you and your quests, so your profile is suspended.',
+    );
+    expect(reason({ status: 'suspended', status_reason: 'rules_broken' })).toBe('You broke the posting rules.');
+    expect(reason({ status: 'suspended', status_reason: 'account_not_eligible' })).toBe('Your account no longer meets the conditions for publishers.');
+    expect(reason({ status: 'suspended', status_reason: 'unknown' })).toBe('A reason this page does not know.');
+    expect(reason({ status: 'suspended', status_reason: null })).toBe('No reason was recorded for this decision.');
+    expect(reason({ status: 'unverified', status_reason: 'profile_changed' })).toBe(
+      "Your profile changed, so a reviewer has to check your organization's identity again.",
+    );
+    expect(reason({ status: 'unverified', status_reason: null })).toBeNull();
+    expect(reason({ status: 'verified', status_reason: 'rules_broken' })).toBeNull();
+    for (const value of [...PUBLISHER_REASONS, 'unknown'] as const) {
+      expect(Object.prototype.hasOwnProperty.call(CONNECT_CLOUD_MESSAGES, PUBLISHER_REASON_KEYS[value]), value).toBe(true);
+    }
+    expect(new Set(PUBLISHER_REASONS.map((r) => PUBLISHER_REASON_KEYS[r])).size).toBe(PUBLISHER_REASONS.length);
+    // The profile status when suspended no longer says that the reason is not shown (the reason has its own row).
+    expect(PUBLISHER_STATUS_KEYS.suspended).toBe('connect.cloud.publisher.profile.status_suspended');
+    expect(PUBLISHER_STATUS_KEYS.verified).toBe('connect.cloud.common.publisher_status.verified');
   });
 
   it('show more, saved rows and focus requests', () => {

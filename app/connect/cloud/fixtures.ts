@@ -14,6 +14,7 @@ export function publisherRow(over: Partial<PublisherRow> = {}): PublisherRow {
     organization_url: 'https://example.org/robotics',
     description: 'A school robotics club.',
     status: 'unverified',
+    status_reason: null,
     verified_at: null,
     suspended_at: null,
     created_at: '2026-12-01T10:00:00.123456+00:00',

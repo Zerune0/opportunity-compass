@@ -92,6 +92,8 @@ const PUBLISHER_ROW: Data = {
   organization_url: 'https://lab.example.org',
   description: null,
   status: 'verified',
+  // connect_0004 加了这一列。
+  status_reason: null,
   verified_at: TS,
   suspended_at: null,
   created_at: TS,
@@ -128,6 +130,8 @@ const QUEST_ROW: Data = {
   first_submitted_at: null,
   reviewed_at: null,
   published_at: null,
+  // connect_0004 加了这一列。
+  review_reason: null,
 };
 
 const CARD_ROW: Data = {
@@ -226,9 +230,9 @@ const PROFILE: PublisherProfileInput = {
 const QUEST_COLUMNS =
   'id, publisher_id, status, title, goal, category, eligibility, format, location, schedule, start_date, end_date, ' +
   'hours_per_week, compensation, pay_usd, no_fee, no_upfront_payment, deadline, source_url, ' +
-  'created_at, updated_at, submitted_at, first_submitted_at, reviewed_at, published_at';
+  'created_at, updated_at, submitted_at, first_submitted_at, reviewed_at, published_at, review_reason';
 const PUBLISHER_COLUMNS =
-  'account_id, display_name, kind, organization_url, description, status, verified_at, suspended_at, created_at, updated_at';
+  'account_id, display_name, kind, organization_url, description, status, status_reason, verified_at, suspended_at, created_at, updated_at';
 const CARD_COLUMNS = 'share_handle, skills, interests, evidence, collaboration_note, updated_on';
 const REPORT_COLUMNS =
   'id, reporter_id, target_kind, target_id, publisher_id, quest_id, share_handle, reason, details, status, created_at, handled_at';
@@ -262,7 +266,12 @@ async function expectBad(base: Data, changes: Data[], run: (row: Data) => Promis
 
 // ───────────────────────────── 迁移里的函数参数 ─────────────────────────────
 
-const MIGRATIONS = ['connect_0001_publishers_and_quests.sql', 'connect_0002_talent_and_invitations.sql', 'connect_0003_reports.sql'];
+const MIGRATIONS = [
+  'connect_0001_publishers_and_quests.sql',
+  'connect_0002_talent_and_invitations.sql',
+  'connect_0003_reports.sql',
+  'connect_0004_reasons_and_guards.sql',
+];
 
 /** 迁移文件里每个 public.connect_* 函数的参数名（同名的取最后一次定义）。 */
 const SQL_PARAMS: Map<string, string[]> = (() => {
@@ -304,13 +313,13 @@ const RPC_CASES: RpcCase[] = [
   ],
   [
     'reviewPublisher',
-    (sb) => reviewPublisher(sb, { accountId: OTHER, decision: 'verify', note: null, seenUpdatedAt: TS }),
+    (sb) => reviewPublisher(sb, { accountId: OTHER, decision: 'verify', reason: null, note: null, seenUpdatedAt: TS }),
     'connect_review_publisher',
     null,
   ],
   [
     'reviewQuest',
-    (sb) => reviewQuest(sb, { questId: QUEST, decision: 'approve', note: null, seenSubmittedAt: TS }),
+    (sb) => reviewQuest(sb, { questId: QUEST, decision: 'approve', reason: null, note: null, seenSubmittedAt: TS }),
     'connect_review_quest',
     null,
   ],
@@ -321,7 +330,9 @@ const RPC_CASES: RpcCase[] = [
 
 describe('every database function the client calls', () => {
   it('the migration files were read', () => {
-    expect(SQL_PARAMS.get('connect_review_publisher')).toEqual(['p_account', 'p_decision', 'p_note', 'p_seen_updated_at']);
+    // connect_0004 改了这一条：审核函数多了 p_reason（第三个参数）。
+    expect(SQL_PARAMS.get('connect_review_publisher')).toEqual(['p_account', 'p_decision', 'p_reason', 'p_note', 'p_seen_updated_at']);
+    expect(SQL_PARAMS.get('connect_review_quest')).toEqual(['p_quest', 'p_decision', 'p_reason', 'p_note', 'p_seen_submitted_at']);
     expect(SQL_PARAMS.get('connect_respond_invitation')).toEqual(['p_invitation', 'p_action']);
     expect(SQL_PARAMS.get('connect_stop_sharing')).toEqual([]);
   });
@@ -1026,22 +1037,40 @@ describe('reviewer', () => {
     expect(r).toEqual(reviewed([odd, honest], broken.length));
   });
 
-  it('reviewPublisher: verify sends the seen updated_at byte for byte; other decisions send null for it', async () => {
+  // connect_0004 改了这一条：多传 p_reason；没选原因是 reason_required（以前没写说明是 note_required），说明都可以不写。
+  it('reviewPublisher: verify sends the seen updated_at byte for byte; other decisions send null for it; the reason goes as p_reason', async () => {
     const f = fakeSupabase();
-    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'verify', note: null, seenUpdatedAt: TS });
-    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'suspend', note: 'Asked for a fee.', seenUpdatedAt: TS });
-    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'reinstate', note: 'Appeal accepted.', seenUpdatedAt: null });
+    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'verify', reason: null, note: null, seenUpdatedAt: TS });
+    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'suspend', reason: 'rules_broken', note: 'Asked for a fee.', seenUpdatedAt: TS });
+    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'reinstate', reason: null, note: 'Appeal accepted.', seenUpdatedAt: null });
+    await reviewPublisher(f.sb, { accountId: OTHER, decision: 'unverify', reason: 'website_mismatch', note: '  ', seenUpdatedAt: null });
     expect(f.calls).toEqual([
-      rpcCall('connect_review_publisher', { p_account: OTHER, p_decision: 'verify', p_note: null, p_seen_updated_at: '2026-12-07T10:34:22.123456+00:00' }),
-      rpcCall('connect_review_publisher', { p_account: OTHER, p_decision: 'suspend', p_note: 'Asked for a fee.', p_seen_updated_at: null }),
-      rpcCall('connect_review_publisher', { p_account: OTHER, p_decision: 'reinstate', p_note: 'Appeal accepted.', p_seen_updated_at: null }),
+      rpcCall('connect_review_publisher', {
+        p_account: OTHER,
+        p_decision: 'verify',
+        p_reason: null,
+        p_note: null,
+        p_seen_updated_at: '2026-12-07T10:34:22.123456+00:00',
+      }),
+      rpcCall('connect_review_publisher', { p_account: OTHER, p_decision: 'suspend', p_reason: 'rules_broken', p_note: 'Asked for a fee.', p_seen_updated_at: null }),
+      rpcCall('connect_review_publisher', { p_account: OTHER, p_decision: 'reinstate', p_reason: null, p_note: 'Appeal accepted.', p_seen_updated_at: null }),
+      rpcCall('connect_review_publisher', { p_account: OTHER, p_decision: 'unverify', p_reason: 'website_mismatch', p_note: '  ', p_seen_updated_at: null }),
     ]);
     const none = fakeSupabase();
-    const base = { accountId: OTHER, decision: 'verify', note: null, seenUpdatedAt: TS } as const;
+    const base = { accountId: OTHER, decision: 'verify', reason: null, note: null, seenUpdatedAt: TS } as const;
     expect(await reviewPublisher(none.sb, { ...base, seenUpdatedAt: null })).toEqual({ ok: false, code: 'stale' });
     expect(await reviewPublisher(none.sb, { ...base, seenUpdatedAt: 'yesterday' })).toEqual({ ok: false, code: 'stale' });
-    expect(await reviewPublisher(none.sb, { ...base, decision: 'unverify', note: '   ' })).toEqual({ ok: false, code: 'note_required' });
-    expect(await reviewPublisher(none.sb, { ...base, decision: 'suspend', note: null })).toEqual({ ok: false, code: 'note_required' });
+    expect(await reviewPublisher(none.sb, { ...base, decision: 'unverify', note: '   ' })).toEqual({ ok: false, code: 'reason_required' });
+    expect(await reviewPublisher(none.sb, { ...base, decision: 'suspend', note: 'Asked for a fee.' })).toEqual({ ok: false, code: 'reason_required' });
+    // 自动原因、不认识的值都不是审核人可选的。
+    for (const reason of ['upheld_reports', 'reinstated', 'other', '']) {
+      expect(await reviewPublisher(none.sb, { ...base, decision: 'suspend', reason: reason as 'rules_broken' }), reason).toEqual({ ok: false, code: 'reason_required' });
+    }
+    expect(await reviewPublisher(none.sb, { ...base, reason: 'rules_broken' })).toEqual({ ok: false, code: 'invalid_input' });
+    expect(await reviewPublisher(none.sb, { ...base, decision: 'reinstate', reason: 'rules_broken' })).toEqual({ ok: false, code: 'invalid_input' });
+    // 顺序与数据库相同：stale → 原因 → 说明。
+    expect(await reviewPublisher(none.sb, { ...base, seenUpdatedAt: null, reason: 'rules_broken' })).toEqual({ ok: false, code: 'stale' });
+    expect(await reviewPublisher(none.sb, { ...base, decision: 'suspend', note: 'x'.repeat(1001) })).toEqual({ ok: false, code: 'reason_required' });
     expect(await reviewPublisher(none.sb, { ...base, note: 'x'.repeat(1001) })).toEqual({ ok: false, code: 'invalid_input' });
     expect(await reviewPublisher(none.sb, { ...base, decision: 'ban' as 'verify' })).toEqual({ ok: false, code: 'bad_transition' });
     expect(await reviewPublisher(none.sb, { ...base, accountId: 'p' })).toEqual({ ok: false, code: 'not_found' });
@@ -1093,21 +1122,31 @@ describe('reviewer', () => {
     );
   });
 
-  it('reviewQuest: approve / reject send the seen submitted_at byte for byte; remove sends null', async () => {
+  // connect_0004 改了这一条：多传 p_reason；没选原因是 reason_required（以前没写说明是 note_required），说明都可以不写。
+  it('reviewQuest: approve / reject send the seen submitted_at byte for byte; remove sends null; the reason goes as p_reason', async () => {
     const f = fakeSupabase();
-    await reviewQuest(f.sb, { questId: QUEST, decision: 'approve', note: null, seenSubmittedAt: TS });
-    await reviewQuest(f.sb, { questId: QUEST, decision: 'reject', note: 'Missing details.', seenSubmittedAt: TS2 });
-    await reviewQuest(f.sb, { questId: QUEST, decision: 'remove', note: 'Asks for a fee.', seenSubmittedAt: TS });
+    await reviewQuest(f.sb, { questId: QUEST, decision: 'approve', reason: null, note: null, seenSubmittedAt: TS });
+    await reviewQuest(f.sb, { questId: QUEST, decision: 'reject', reason: 'missing_information', note: 'Missing details.', seenSubmittedAt: TS2 });
+    await reviewQuest(f.sb, { questId: QUEST, decision: 'remove', reason: 'fee_or_upfront_payment', note: null, seenSubmittedAt: TS });
     expect(f.calls).toEqual([
-      rpcCall('connect_review_quest', { p_quest: QUEST, p_decision: 'approve', p_note: null, p_seen_submitted_at: TS }),
-      rpcCall('connect_review_quest', { p_quest: QUEST, p_decision: 'reject', p_note: 'Missing details.', p_seen_submitted_at: TS2 }),
-      rpcCall('connect_review_quest', { p_quest: QUEST, p_decision: 'remove', p_note: 'Asks for a fee.', p_seen_submitted_at: null }),
+      rpcCall('connect_review_quest', { p_quest: QUEST, p_decision: 'approve', p_reason: null, p_note: null, p_seen_submitted_at: TS }),
+      rpcCall('connect_review_quest', { p_quest: QUEST, p_decision: 'reject', p_reason: 'missing_information', p_note: 'Missing details.', p_seen_submitted_at: TS2 }),
+      rpcCall('connect_review_quest', { p_quest: QUEST, p_decision: 'remove', p_reason: 'fee_or_upfront_payment', p_note: null, p_seen_submitted_at: null }),
     ]);
     const none = fakeSupabase();
-    const base = { questId: QUEST, decision: 'approve', note: null, seenSubmittedAt: TS } as const;
+    const base = { questId: QUEST, decision: 'approve', reason: null, note: null, seenSubmittedAt: TS } as const;
     expect(await reviewQuest(none.sb, { ...base, seenSubmittedAt: null })).toEqual({ ok: false, code: 'stale' });
-    expect(await reviewQuest(none.sb, { ...base, decision: 'reject', note: null })).toEqual({ ok: false, code: 'note_required' });
-    expect(await reviewQuest(none.sb, { ...base, decision: 'remove', note: ' ', seenSubmittedAt: null })).toEqual({ ok: false, code: 'note_required' });
+    expect(await reviewQuest(none.sb, { ...base, decision: 'reject', note: 'Missing details.' })).toEqual({ ok: false, code: 'reason_required' });
+    expect(await reviewQuest(none.sb, { ...base, decision: 'remove', note: ' ', seenSubmittedAt: null })).toEqual({ ok: false, code: 'reason_required' });
+    for (const reason of ['upheld_report', 'other', '']) {
+      expect(await reviewQuest(none.sb, { ...base, decision: 'reject', reason: reason as 'duplicate' }), reason).toEqual({ ok: false, code: 'reason_required' });
+    }
+    expect(await reviewQuest(none.sb, { ...base, reason: 'duplicate' })).toEqual({ ok: false, code: 'invalid_input' });
+    // 顺序与数据库相同：stale → 原因 → 说明。截止日期、发布者状态只有数据库知道（not_verified、deadline_passed 照传）。
+    expect(await reviewQuest(none.sb, { ...base, seenSubmittedAt: null, reason: 'duplicate' })).toEqual({ ok: false, code: 'stale' });
+    expect(await reviewQuest(none.sb, { ...base, decision: 'reject', note: 'x'.repeat(1001) })).toEqual({ ok: false, code: 'reason_required' });
+    expect(await reviewQuest(none.sb, { ...base, note: 'x'.repeat(1001) })).toEqual({ ok: false, code: 'invalid_input' });
+    expect(await reviewQuest(fakeSupabase(() => refused('deadline_passed')).sb, base)).toEqual({ ok: false, code: 'deadline_passed' });
     expect(await reviewQuest(none.sb, { ...base, decision: 'publish' as 'approve' })).toEqual({ ok: false, code: 'bad_transition' });
     expect(await reviewQuest(none.sb, { ...base, questId: 'q' })).toEqual({ ok: false, code: 'not_found' });
     expect(none.calls).toEqual([]);
@@ -1544,5 +1583,57 @@ describe('lists are read page by page', () => {
     const r = await fetchQuestsForReview(f.sb, 'in_review');
     expect(r.ok && r.value.rows.every((q) => q.publisher?.display_name === 'Lab')).toBe(true);
     expect(f.calls.filter((c) => c.target === 'connect_publishers').map((c) => (c.filters[0].value as string[]).length)).toEqual([100, 100, 1]);
+  });
+});
+
+// ───────────────────────────── connect_0004：原因、草稿的两道关 ─────────────────────────────
+
+describe('reasons and draft guards (connect_0004)', () => {
+  it('a publisher row: the reason is passed on when the client knows it, as unknown when it does not, and a non-text reason makes the row unreadable', async () => {
+    const read = (row: Data) => fetchReviewPublisher(fakeSupabase(() => ok(row)).sb, ME);
+    const suspended = { ...PUBLISHER_ROW, status: 'suspended', verified_at: null, suspended_at: TS };
+    for (const reason of ['identity_not_confirmed', 'rules_broken', 'upheld_reports', 'account_not_eligible', 'reinstated', 'profile_changed']) {
+      expect(await read({ ...suspended, status_reason: reason }), reason).toEqual({ ok: true, value: { ...suspended, status_reason: reason } });
+    }
+    // 数据库以后加的原因（这一版的客户端还不认识）：行照样读，原因记作 unknown，页面说一句泛泛的话。
+    for (const reason of ['brand_new_reason', '', 'unknown', 'RULES_BROKEN']) {
+      expect(await read({ ...suspended, status_reason: reason }), reason).toEqual({ ok: true, value: { ...suspended, status_reason: 'unknown' } });
+    }
+    expect(await read({ ...suspended, status_reason: null })).toEqual({ ok: true, value: { ...suspended, status_reason: null } });
+    await expectBad(suspended, [{ status_reason: 42 }, { status_reason: undefined }, { status_reason: ['rules_broken'] }], read);
+    // 「我是谁」里自己的发布者行也带原因。
+    const own = { ...suspended, status_reason: 'upheld_reports' };
+    const identity = fakeSupabase(
+      byTarget({
+        accounts: { id: ME, age_band: '18_plus', roles: ['student'] },
+        connect_publishers: own,
+        connect_is_reviewer: false,
+        connect_is_active_publisher: false,
+      }),
+      { session: ME },
+    );
+    expect(await fetchIdentity(identity.sb)).toEqual({
+      ok: true,
+      value: { signedIn: true, accountId: ME, account: { ageBand: '18_plus', roles: ['student'] }, publisher: own, reviewer: false, activePublisher: false },
+    });
+  });
+
+  it('a quest row: the reason is passed on, unknown values become unknown, a non-text reason makes the row unreadable', async () => {
+    const rejected = { ...QUEST_ROW, status: 'rejected', submitted_at: TS, first_submitted_at: TS, reviewed_at: TS };
+    const mine = (row: Data) => fetchMyQuests(fakeSupabase(() => ok([row])).sb, ME);
+    for (const reason of ['missing_information', 'duplicate', 'upheld_report']) {
+      expect(await mine({ ...rejected, review_reason: reason }), reason).toEqual(listed([{ ...rejected, review_reason: reason }]));
+    }
+    expect(await mine({ ...rejected, review_reason: 'not_listed_yet' })).toEqual(listed([{ ...rejected, review_reason: 'unknown' }]));
+    // 撤回成草稿后原因还在（发布者改的时候看得到）。
+    expect(await mine({ ...QUEST_ROW, review_reason: 'eligibility_unclear' })).toEqual(listed([{ ...QUEST_ROW, review_reason: 'eligibility_unclear' }]));
+    await expectBad(rejected, [{ review_reason: 7 }, { review_reason: undefined }, { review_reason: {} }], mine);
+  });
+
+  it('insertQuestDraft / updateQuestDraft pass on the two refusals of the database triggers: suspended and draft_limit', async () => {
+    for (const code of ['suspended', 'draft_limit']) {
+      expect(await insertQuestDraft(fakeSupabase(() => refused(code)).sb, ME, CONTENT), code).toEqual({ ok: false, code });
+      expect(await updateQuestDraft(fakeSupabase(() => refused(code)).sb, QUEST, CONTENT), code).toEqual({ ok: false, code });
+    }
   });
 });

@@ -41,6 +41,7 @@ export function questRow(over: Partial<QuestRow> = {}): QuestRow {
     first_submitted_at: null,
     reviewed_at: null,
     published_at: null,
+    review_reason: null,
     ...over,
   };
 }

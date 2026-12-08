@@ -12,10 +12,13 @@
  * - 本机能判断的问题不发请求：id 不是 uuid（not_found；邀请的任务 / 句柄按数据库的代码 quest_required / nothing_shared）、
  *   发布者资料不合法（publisherProfileProblems → invalid_input）、草稿里存不进去的值（太长、超出范围、不是 https、
  *   日期不对 → invalid_input）、分享设置的形状或像联系方式的说明（validateTalentSettings）、举报的理由 / 说明 / 种类、
- *   审核的决定不认识（bad_transition）、要写的说明没写或太长、要带的「看到的那一版」不是时间戳（stale）。
+ *   审核的决定不认识（bad_transition）、审核的原因没选或不该带（reason_required / invalid_input，connect_0004）、
+ *   要写的说明没写或太长、要带的「看到的那一版」不是时间戳（stale）。
  *   标签是否在词表里交给数据库判断（数据库的词表是准的，打包的那份可能落后）。
  * - 读回来的每一行先检查（uuid、枚举、数据库自己写的时间戳、类型……），交给页面的对象是按字段重新组装的，不带多余的列。
  *   用户写得进去的列（文字、网址、日期）只查类型：数据库存得下的，客户端都收（否则一行就能让整个列表读不了）；
+ *   原因（status_reason / review_reason，connect_0004）是字符串但不在列表里时交给页面 UNKNOWN_REASON（以后数据库
+ *   加了一项，这一版照样读得出这一行），不是字符串也不是 null 时这一行读不了。
  *   网址要不要做成链接由页面决定（app/connect/cloud/safe-link.ts）。时间戳原样保留收到的字符串（审核时要原样传回，
  *   JS 的 Date 只到毫秒）。发布者和学生读的列表：任何一行不对整个调用就是 bad_response；审核人的列表：不对的行只数
  *   （ReviewRows.unreadable），队列照样能用。
@@ -33,10 +36,17 @@ import {
   CLOUD_QUEST_CONTENT_FIELDS,
   CLOUD_QUEST_FORMATS,
   CONNECT_MAX,
+  CONNECT_PUBLISHER_REASONS,
   INVITATION_RESPONSES,
   PUBLISHER_DECISIONS,
+  PUBLISHER_DECISIONS_WITH_REASON,
+  PUBLISHER_REASONS,
   PUBLISHER_STATUSES,
+  QUEST_DECISIONS_WITH_REASON,
+  QUEST_REASONS,
   QUEST_STATUSES,
+  UNKNOWN_REASON,
+  reviewerQuestReasonsFor,
   REPORT_QUEST_SNAPSHOT_FIELDS,
   REPORT_REASONS,
   REPORT_STATUSES,
@@ -72,6 +82,9 @@ import {
   type ReportTargetKind,
   type ReviewLogAction,
   type ReviewLogTargetKind,
+  type ReviewerPublisherReason,
+  type ReviewerQuestReason,
+  type UnknownReason,
 } from './rules';
 
 // ───────────────────────────── 类型（页面按这些名字写） ─────────────────────────────
@@ -155,6 +168,9 @@ export interface OwnReportRow {
 export interface ReviewPublisherInput {
   accountId: string;
   decision: PublisherDecision;
+  /** unverify / suspend：必选（CONNECT_PUBLISHER_REASONS.reviewer 里的一项）；verify / reinstate：null。 */
+  reason: ReviewerPublisherReason | null;
+  /** 说明（只有审核人读得到）：reinstate 必须写（第二轮），其余可选。 */
   note: string | null;
   /** 审核人看到的那一版的 updated_at，原样（只有 verify 用；其他决定传 null 也行，客户端一律发 null）。 */
   seenUpdatedAt: string | null;
@@ -168,6 +184,9 @@ export interface ReviewQuestRow extends QuestRow {
 export interface ReviewQuestInput {
   questId: string;
   decision: QuestReviewDecision;
+  /** reject / remove：必选（reviewerQuestReasonsFor(decision) 里的一项；deadline_passed 只有 reject 能选）；approve：null。 */
+  reason: ReviewerQuestReason | null;
+  /** 可选的说明（只有审核人读得到）。 */
   note: string | null;
   /** 审核人看到的那一版的 submitted_at，原样（approve / reject 用；remove 时客户端一律发 null）。 */
   seenSubmittedAt: string | null;
@@ -499,18 +518,30 @@ function noteRefusal(note: unknown, required: boolean): ConnectErrorCode | null 
 
 // ───────────────────────────── 行的检查 ─────────────────────────────
 
+/**
+ * 读回来的原因列（connect_0004）：null 照旧；认识的取值原样；别的文字（以后数据库加的一项）→ UNKNOWN_REASON，
+ * 这一行照样读得出来；不是文字（也不是 null）→ undefined（这一行读不懂）。
+ */
+function reasonOf<T extends string>(values: readonly T[], v: unknown): T | UnknownReason | null | undefined {
+  if (v === null) return null;
+  if (typeof v !== 'string') return undefined;
+  return (values as readonly string[]).includes(v) ? (v as T) : UNKNOWN_REASON;
+}
+
 const PUBLISHER_COLUMNS =
-  'account_id, display_name, kind, organization_url, description, status, verified_at, suspended_at, created_at, updated_at';
+  'account_id, display_name, kind, organization_url, description, status, status_reason, verified_at, suspended_at, created_at, updated_at';
 
 function parsePublisher(r: unknown): PublisherRow | null {
+  if (!isRecord(r)) return null;
+  const statusReason = reasonOf(PUBLISHER_REASONS, r.status_reason);
   if (
-    !isRecord(r) ||
     !isUuid(r.account_id) ||
     !isText(r.display_name) ||
     !isPublisherKind(r.kind) ||
     !orNull(isUrlText)(r.organization_url) ||
     !orNull(isText)(r.description) ||
     !isPublisherStatus(r.status) ||
+    statusReason === undefined ||
     !orNull(isTimestamp)(r.verified_at) ||
     !orNull(isTimestamp)(r.suspended_at) ||
     !isTimestamp(r.created_at) ||
@@ -525,6 +556,7 @@ function parsePublisher(r: unknown): PublisherRow | null {
     organization_url: r.organization_url,
     description: r.description,
     status: r.status,
+    status_reason: statusReason,
     verified_at: r.verified_at,
     suspended_at: r.suspended_at,
     created_at: r.created_at,
@@ -535,13 +567,15 @@ function parsePublisher(r: unknown): PublisherRow | null {
 const QUEST_COLUMNS =
   'id, publisher_id, status, title, goal, category, eligibility, format, location, schedule, start_date, end_date, ' +
   'hours_per_week, compensation, pay_usd, no_fee, no_upfront_payment, deadline, source_url, ' +
-  'created_at, updated_at, submitted_at, first_submitted_at, reviewed_at, published_at';
+  'created_at, updated_at, submitted_at, first_submitted_at, reviewed_at, published_at, review_reason';
 
 const QUEST_TEXT_FIELDS = ['title', 'goal', 'eligibility', 'location', 'schedule', 'compensation'] as const;
 
 function parseQuest(r: unknown): QuestRow | null {
+  if (!isRecord(r)) return null;
+  const reviewReason = reasonOf(QUEST_REASONS, r.review_reason);
   if (
-    !isRecord(r) ||
+    reviewReason === undefined ||
     !isUuid(r.id) ||
     !isUuid(r.publisher_id) ||
     !isQuestStatus(r.status) ||
@@ -591,6 +625,7 @@ function parseQuest(r: unknown): QuestRow | null {
     first_submitted_at: r.first_submitted_at,
     reviewed_at: r.reviewed_at,
     published_at: r.published_at,
+    review_reason: reviewReason,
   };
 }
 
@@ -1081,6 +1116,8 @@ function draftColumns(content: CloudQuestContent): Record<string, unknown> | nul
 /**
  * 存一份新草稿（直接写 connect_quests：publisher_id + 16 个内容列；状态、时间由数据库填），返回存下的那一行。
  * 不是发布者时数据库报外键错误（'error'）：页面先确认 identity 里有发布者资料。
+ * 数据库的触发器（connect_0004）：发布者已暂停 → suspended；已有 CONNECT_LIMITS.drafts_per_publisher 条草稿 → draft_limit
+ * （页面可以先用 saveQuestDraftRefusal 判断）。
  */
 export async function insertQuestDraft(sb: ConnectSupabase, accountId: string, content: CloudQuestContent): Promise<ConnectResult<QuestRow>> {
   if (!isUuid(accountId)) return fail('not_found');
@@ -1095,7 +1132,8 @@ export async function insertQuestDraft(sb: ConnectSupabase, accountId: string, c
 
 /**
  * 改一份草稿的内容，返回改后的那一行。只有自己的草稿改得动：任务已经不是草稿（或不是自己的）时数据库不报错、
- * 一行都不改，这里返回 bad_transition（先撤回成草稿才能改）。
+ * 一行都不改，这里返回 bad_transition（先撤回成草稿才能改）。发布者已暂停时数据库的触发器拒绝：suspended
+ * （connect_0004；改草稿不受草稿数量的上限限制）。
  */
 export async function updateQuestDraft(sb: ConnectSupabase, questId: string, content: CloudQuestContent): Promise<ConnectResult<QuestRow>> {
   if (!isUuid(questId)) return fail('not_found');
@@ -1248,7 +1286,8 @@ export async function fetchMyTalentCard(sb: ConnectSupabase): Promise<ConnectRes
  * 保存分享设置（整份替换）。settings 先由页面经过 settingsForAgeBand（13–17 岁的说明清掉）；confirmedWithAdult 只在学生
  * 这一次勾选了「已经和家长 / 监护人 / 老师谈过」时为 true（发出去的是 confirmedWithAdult === true）。
  * 形状不对（invalid_input）、说明像联系方式（contact_details）时不发请求；标签是否在词表里由数据库判断。
- * 分享正开着时要关掉，用 stopSharing（它把待回应的邀请改成已拒绝；这里存 sharing_on: false 不会）。
+ * 保存后卡片没有了（分享关着，或一项内容都没分享）时，数据库把待回应的邀请改成已拒绝，和学生自己拒绝时一样
+ * （connect_0004 的触发器；已接受的不动）。
  */
 export function saveTalentSettings(sb: ConnectSupabase, settings: CloudTalentSettings, confirmedWithAdult: boolean): Promise<ConnectResult<null>> {
   const problem = validateTalentSettings(settings);
@@ -1436,8 +1475,21 @@ export async function fetchReviewPublisher(sb: ConnectSupabase, accountId: strin
 }
 
 /**
- * 审核发布者：verify（说明可选）、unverify / suspend / reinstate（必须写说明）。verify 带上看到的那一版的 updated_at，
- * 原样传回（不是时间戳时不发请求：stale）；其他决定发 null。决定不认识时 bad_transition。
+ * 原因（connect_0004）：要原因的决定没给审核人可选的一项 → reason_required；不要原因的决定给了 → invalid_input
+ * （与数据库相同）。没有问题时为 null。
+ */
+function reasonRefusal(reason: unknown, needsReason: boolean, allowed: readonly string[]): ConnectErrorCode | null {
+  if (needsReason) return oneOf(allowed)(reason) ? null : 'reason_required';
+  return isNullish(reason) ? null : 'invalid_input';
+}
+
+/**
+ * 审核发布者（5 个参数的 connect_review_publisher，connect_0004）：unverify / suspend 必须选原因
+ * （CONNECT_PUBLISHER_REASONS.reviewer），verify / reinstate 不带原因（reinstate 的 reinstated 由数据库填）；reinstate 必须写
+ * 说明（note_required，第二轮），其余说明可选。
+ * verify 带上看到的那一版的 updated_at，原样传回（不是时间戳时不发请求：stale）；其他决定发 null。
+ * 本机先查（不发请求）：决定不认识 → bad_transition；stale；原因 → reason_required / invalid_input；reinstate 没写说明 →
+ * note_required；说明太长 → invalid_input。
  */
 export function reviewPublisher(sb: ConnectSupabase, input: ReviewPublisherInput): Promise<ConnectResult<null>> {
   if (!isRecord(input)) return Promise.resolve(fail('invalid_input'));
@@ -1445,11 +1497,14 @@ export function reviewPublisher(sb: ConnectSupabase, input: ReviewPublisherInput
   if (!oneOf(PUBLISHER_DECISIONS)(input.decision)) return Promise.resolve(fail('bad_transition'));
   const verify = input.decision === 'verify';
   if (verify && !isTimestamp(input.seenUpdatedAt)) return Promise.resolve(fail('stale'));
-  const note = noteRefusal(input.note, !verify);
+  const reason = reasonRefusal(input.reason, PUBLISHER_DECISIONS_WITH_REASON.includes(input.decision), CONNECT_PUBLISHER_REASONS.reviewer);
+  if (reason !== null) return Promise.resolve(fail(reason));
+  const note = noteRefusal(input.note, input.decision === 'reinstate');
   if (note !== null) return Promise.resolve(fail(note));
   return rpcVoid(sb, 'connect_review_publisher', {
     p_account: input.accountId,
     p_decision: input.decision,
+    p_reason: input.reason ?? null,
     p_note: input.note ?? null,
     p_seen_updated_at: verify ? input.seenUpdatedAt : null,
   });
@@ -1533,8 +1588,10 @@ export async function fetchReviewCard(sb: ConnectSupabase, shareHandle: string):
 }
 
 /**
- * 审核任务：approve（说明可选）、reject（必须写说明）带上看到的那一版的 submitted_at，原样传回（不是时间戳时不发请求：
- * stale）；remove（只对已发布的，必须写说明）发 null。决定不认识时 bad_transition。通过时数据库不看截止日期。
+ * 审核任务（5 个参数的 connect_review_quest，connect_0004）：reject / remove 必须选原因（reviewerQuestReasonsFor：
+ * deadline_passed 只有 reject 能选），approve 不带原因；说明都可选。approve / reject 带上看到的那一版的 submitted_at，原样传回（不是时间戳时不发请求：stale）；
+ * remove（只对已发布的）发 null。决定不认识时 bad_transition。原因 → reason_required / invalid_input，说明太长 → invalid_input，
+ * 都不发请求。通过时数据库检查截止日期（早于数据库的 UTC 当天 → deadline_passed；页面先用 reviewQuestRefusal 禁用按钮）。
  */
 export function reviewQuest(sb: ConnectSupabase, input: ReviewQuestInput): Promise<ConnectResult<null>> {
   if (!isRecord(input)) return Promise.resolve(fail('invalid_input'));
@@ -1543,11 +1600,14 @@ export function reviewQuest(sb: ConnectSupabase, input: ReviewQuestInput): Promi
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'remove') return Promise.resolve(fail('bad_transition'));
   const usesSeen = decision !== 'remove';
   if (usesSeen && !isTimestamp(input.seenSubmittedAt)) return Promise.resolve(fail('stale'));
-  const note = noteRefusal(input.note, decision !== 'approve');
+  const reason = reasonRefusal(input.reason, QUEST_DECISIONS_WITH_REASON.includes(decision), reviewerQuestReasonsFor(decision));
+  if (reason !== null) return Promise.resolve(fail(reason));
+  const note = noteRefusal(input.note, false);
   if (note !== null) return Promise.resolve(fail(note));
   return rpcVoid(sb, 'connect_review_quest', {
     p_quest: input.questId,
     p_decision: decision,
+    p_reason: input.reason ?? null,
     p_note: input.note ?? null,
     p_seen_submitted_at: usesSeen ? input.seenSubmittedAt : null,
   });

@@ -104,7 +104,7 @@ describe('who you are in Connect', () => {
     const name = `${FSI}Riverside Robotics Club${PDI}`;
     expect(whoLines(PUBLISHER_UNVERIFIED).map(say)).toEqual([
       `You are using Connect as the publisher ${name}.`,
-      "Not verified yet: a reviewer has not checked your organization's identity. You can write drafts, but you cannot submit quests or invite students until it is verified.",
+      "Not verified: your organization's identity is not marked as checked by a reviewer. You can write drafts, but you cannot submit quests or invite students until it is verified.",
     ]);
     expect(whoLines(PUBLISHER_VERIFIED).map(say)).toEqual([
       `You are using Connect as the publisher ${name}.`,
@@ -112,8 +112,14 @@ describe('who you are in Connect', () => {
     ]);
     expect(whoLines(PUBLISHER_SUSPENDED).map(say)).toEqual([
       `You are using Connect as the publisher ${name}.`,
-      'Suspended. You cannot change your profile, submit quests or invite students. The reason is not shown here.',
+      'Suspended. You cannot change your profile, submit quests or invite students. Your publisher page shows the reason.',
     ]);
+  });
+
+  it('connect_0004: the unverified sentence holds before the first check and after a withdrawal (no "yet", no "has not checked")', () => {
+    const text = say(whoLines(PUBLISHER_UNVERIFIED)[1]);
+    expect(text).not.toMatch(/\byet\b/);
+    expect(text).not.toMatch(/has not checked/);
   });
 
   it('roleOf and whoLines agree for every fixture', () => {
@@ -188,8 +194,10 @@ describe('error sentences', () => {
     expect(cloudErrorKey('something_new' as ConnectClientError)).toBe('connect.cloud.error.error');
   });
 
-  it('reviewer decisions are never explained: suspension and a paused card say the reason is not shown here', () => {
-    for (const code of ['suspended', 'sharing_locked'] as const) expect(formatCloudMessage(cloudErrorKey(code))).toMatch(/The reason is not shown here\.$/);
+  it('a paused card says the reason is not shown here; a suspension points to the publisher page, which shows the reason (connect_0004)', () => {
+    expect(formatCloudMessage(cloudErrorKey('sharing_locked'))).toMatch(/The reason is not shown here\.$/);
+    expect(formatCloudMessage(cloudErrorKey('suspended'))).toMatch(/Your publisher page shows the reason\.$/);
+    expect(formatCloudMessage(cloudErrorKey('suspended'))).not.toMatch(/not shown/);
     // nothing_shared also covers "the student blocked you": the sentence must not say why.
     expect(formatCloudMessage(cloudErrorKey('nothing_shared'))).not.toMatch(/block/i);
   });

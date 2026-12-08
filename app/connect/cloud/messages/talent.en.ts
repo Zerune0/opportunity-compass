@@ -192,7 +192,7 @@ export const CLOUD_TALENT_META: Record<Key, CloudMessageMeta> = {
   'connect.cloud.talent.sent.status.accepted': SENT_STATUS,
   'connect.cloud.talent.sent.status.declined': {
     sample: {},
-    note: 'The student declined, stopped sharing or deleted what they shared; these cannot be told apart, so do not pick one.',
+    note: 'The student declined, stopped sharing or deleted what they shared, or a reviewer locked the card (a pending invitation is then declined); these cannot be told apart, so do not pick one, and never hint at a lock or a report.',
   },
   'connect.cloud.talent.sent.status.blocked': SENT_STATUS,
   'connect.cloud.talent.sent.status.withdrawn': SENT_STATUS,

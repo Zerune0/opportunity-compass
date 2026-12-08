@@ -1,12 +1,14 @@
 /**
- * Connect 的三个迁移（supabase/migrations/connect_000*.sql）与 ./rules 的一致性：只读 SQL 文本，不跑数据库。
- * - connect_limit() 的四个上限 = CONNECT_LIMITS；全部 `raise exception 'connect:<code>'` 的代码集合 = CONNECT_ERROR_CODES；
+ * Connect 的四个迁移（supabase/migrations/connect_000*.sql）与 ./rules 的一致性：只读 SQL 文本，不跑数据库。
+ * - connect_limit() 的五个上限 = CONNECT_LIMITS；全部 `raise exception 'connect:<code>'` 的代码集合 = CONNECT_ERROR_CODES；
  * - 表的 CHECK 清单、函数里写死的清单 = TS 的清单（键数组按 collate "C" 的字节序写）；长度与数量上限 = CONNECT_MAX；
  *   举报 snapshot 的键（connect_file_report 的 jsonb_build_object）= REPORT_*_SNAPSHOT_FIELDS；
  * - 标签词表的种子（`-- vocabulary:begin` 与 `-- vocabulary:end` 之间）= ./vocabulary 的 CONNECT_TAG_VOCABULARY，
  *   每个词都符合表的 CHECK、已经是归一化写法、不含三个以上的数字、不像联系方式；
  * - 每张表都开 RLS 并收回 anon / authenticated 的全部权限；没有任何授权给 anon 或 public；任务表没有删除权限；
  * - 每个函数都 `set search_path = ''`，都收回 public 和 anon 的执行权限；触发器函数和内部函数连 authenticated 也收回。
+ * - connect_0004 用 create or replace 重新定义的函数：和前一版逐行比较，只改了说明里列出的那几行；原因的清单 = TS 的清单。
+ * 同一个函数定义了不止一次时（connect_0004 重新定义的），fn() 取最后一次（四个文件都跑完后生效的那一版）。
  * 失败时：要么 SQL 改了没同步 TS，要么 TS 改了没写新迁移——两边要一起改。
  */
 import { readFileSync } from 'node:fs';
@@ -26,10 +28,15 @@ import {
   CONNECT_ERROR_CODES,
   CONNECT_LIMITS,
   CONNECT_MAX,
+  CONNECT_PUBLISHER_REASONS,
+  CONNECT_QUEST_REASONS,
   INVITATION_RESPONSES,
   PUBLISHER_DECISIONS,
+  PUBLISHER_REASONS,
   PUBLISHER_STATUSES,
   QUEST_ACTIONS,
+  QUEST_REASONS,
+  QUEST_REASONS_REJECT_ONLY,
   QUEST_STATUSES,
   REPORT_CARD_SNAPSHOT_FIELDS,
   REPORT_PUBLISHER_SNAPSHOT_FIELDS,
@@ -41,6 +48,7 @@ import {
   REVIEW_LOG_TARGET_KINDS,
   isAllowedTag,
   noteLooksLikeContact,
+  reviewerQuestReasonsFor,
   type CloudTalentEvidence,
 } from './rules';
 
@@ -51,7 +59,9 @@ const FILES = [
   'connect_0001_publishers_and_quests.sql',
   'connect_0002_talent_and_invitations.sql',
   'connect_0003_reports.sql',
+  'connect_0004_reasons_and_guards.sql',
 ] as const;
+const V4 = 'connect_0004_reasons_and_guards.sql';
 
 /** 去掉 `--` 注释：注释里的示例（如 'connect:<代码>'）不算语句。SQL 的字符串里没有 `--`。 */
 const stripComments = (s: string) => s.replace(/--[^\n]*/g, '');
@@ -102,6 +112,8 @@ function columnList(table: string, col: string): string[] {
 }
 
 interface SqlFunction {
+  /** 定义在哪个文件里。 */
+  file: (typeof FILES)[number];
   name: string;
   /** 参数类型，如 ['uuid', 'text']。 */
   args: string[];
@@ -111,9 +123,9 @@ interface SqlFunction {
   returnsTrigger: boolean;
 }
 
-const FUNCTIONS: SqlFunction[] = [
-  ...SQL.matchAll(/create or replace function public\.(\w+)\(([^)]*)\)([\s\S]*?)\$\$([\s\S]*?)\$\$;/g),
-].map((m) => ({
+const FUNCTIONS: SqlFunction[] = FILES.flatMap((file) =>
+  [...stripComments(RAW[file]).matchAll(/create or replace function public\.(\w+)\(([^)]*)\)([\s\S]*?)\$\$([\s\S]*?)\$\$;/g)].map((m) => ({
+  file,
   name: m[1],
   args: m[2]
     .split(',')
@@ -123,15 +135,53 @@ const FUNCTIONS: SqlFunction[] = [
   header: m[3],
   body: m[4],
   returnsTrigger: /returns\s+trigger\b/.test(m[3]),
-}));
+})),
+);
 
-function fn(name: string): SqlFunction {
+/** 这个名字的全部定义，按文件顺序。 */
+function defs(name: string): SqlFunction[] {
   const found = FUNCTIONS.filter((f) => f.name === name);
-  if (found.length !== 1) throw new Error(`function ${name}: found ${found.length}`);
-  return found[0];
+  if (found.length === 0) throw new Error(`function ${name}: not found`);
+  return found;
 }
 
+/** 四个文件都跑完后生效的那一版（最后一次定义）。 */
+const fn = (name: string): SqlFunction => defs(name).at(-1) as SqlFunction;
+
 const signature = (f: SqlFunction) => `public.${f.name}(${f.args.join(', ')})`;
+
+/** 函数体的语句行：去掉注释、首尾空白，空白合并成一个空格，跳过空行。 */
+const bodyLines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.trim().replace(/\s+/g, ' '))
+    .filter((l) => l !== '');
+
+/** 两版逐行比较（最长公共子序列，顺序也算）：新版多出来的行、旧版去掉的行。 */
+function lineDiff(before: string[], after: string[]): { added: string[]; removed: string[] } {
+  const n = before.length;
+  const m = after.length;
+  const common = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      common[i][j] = before[i] === after[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+    }
+  }
+  const added: string[] = [];
+  const removed: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (before[i] === after[j]) {
+      i += 1;
+      j += 1;
+    } else if (common[i + 1][j] >= common[i][j + 1]) removed.push(before[i++]);
+    else added.push(after[j++]);
+  }
+  while (i < n) removed.push(before[i++]);
+  while (j < m) added.push(after[j++]);
+  return { added, removed };
+}
 
 /** 函数体里 `<prefix> not in (...)` 的清单。 */
 function inlineList(body: string, prefix: string): string[] {
@@ -211,16 +261,29 @@ describe('connect migrations: the text parses as expected', () => {
       'connect_has_account',
       'connect_publishers_suspend_quests',
       'connect_handle_report',
+      'connect_quests_block_suspended',
+      'connect_quests_draft_limit',
+      'connect_talent_cards_decline_pending',
     ]) {
       expect(() => fn(name), name).not.toThrow();
     }
   });
 
-  it('the review functions take what the reviewer saw (a timestamptz), and the old three-argument versions are dropped', () => {
-    expect(signature(fn('connect_review_publisher'))).toBe('public.connect_review_publisher(uuid, text, text, timestamptz)');
-    expect(signature(fn('connect_review_quest'))).toBe('public.connect_review_quest(uuid, text, text, timestamptz)');
-    expect(SQL).toContain('drop function if exists public.connect_review_publisher(uuid, text, text);');
-    expect(SQL).toContain('drop function if exists public.connect_review_quest(uuid, text, text);');
+  // connect_0004 改了这一条：两个审核函数现在是 5 个参数（多 p_reason），4 个参数的版本在 connect_0004 里先删掉。
+  it('the review functions take a reason and what the reviewer saw (connect_0004); the old versions are dropped before', () => {
+    expect(signature(fn('connect_review_publisher'))).toBe('public.connect_review_publisher(uuid, text, text, text, timestamptz)');
+    expect(signature(fn('connect_review_quest'))).toBe('public.connect_review_quest(uuid, text, text, text, timestamptz)');
+    expect(fn('connect_review_publisher').file).toBe(V4);
+    expect(fn('connect_review_quest').file).toBe(V4);
+    const v4 = stripComments(RAW[V4]);
+    for (const name of ['connect_review_publisher', 'connect_review_quest']) {
+      const drop = v4.indexOf(`drop function if exists public.${name}(uuid, text, text, timestamptz);`);
+      expect(drop, name).toBeGreaterThanOrEqual(0);
+      expect(drop, name).toBeLessThan(v4.indexOf(`create or replace function public.${name}(`));
+      // connect_0001 的 4 个参数的版本（它自己又删掉了更早的 3 个参数的版本）。
+      expect(signature(defs(name)[0])).toBe(`public.${name}(uuid, text, text, timestamptz)`);
+      expect(SQL).toContain(`drop function if exists public.${name}(uuid, text, text);`);
+    }
   });
 
   it('no contact exchange: no student_contact column, acceptance takes no contact, and the old versions are dropped', () => {
@@ -316,10 +379,12 @@ describe('connect_looks_like_contact uses the same constants as noteLooksLikeCon
 });
 
 describe('limits and error codes', () => {
-  it('connect_limit() returns exactly CONNECT_LIMITS, and is defined once', () => {
-    const body = fn('connect_limit').body;
-    const limits = Object.fromEntries([...body.matchAll(/when '(\w+)' then (\d+)/g)].map((m) => [m[1], Number(m[2])]));
-    expect(limits).toEqual(CONNECT_LIMITS);
+  // connect_0004 改了这一条：connect_limit 在 connect_0004 里重新定义（加 drafts_per_publisher），以前只定义一次。
+  it('connect_limit() returns exactly CONNECT_LIMITS (the connect_0004 version; the connect_0001 one had all but drafts_per_publisher)', () => {
+    const limitsOf = (f: SqlFunction) => Object.fromEntries([...f.body.matchAll(/when '(\w+)' then (\d+)/g)].map((m) => [m[1], Number(m[2])]));
+    expect(defs('connect_limit').map((f) => f.file)).toEqual(['connect_0001_publishers_and_quests.sql', V4]);
+    expect(limitsOf(fn('connect_limit'))).toEqual(CONNECT_LIMITS);
+    expect(limitsOf(defs('connect_limit')[0])).toEqual(Object.fromEntries(Object.entries(CONNECT_LIMITS).filter(([k]) => k !== 'drafts_per_publisher')));
   });
 
   it('every connect_limit(...) call names a known limit, and every limit is used', () => {
@@ -338,7 +403,7 @@ describe('limits and error codes', () => {
     for (const r of raises) expect(r).toMatch(/^raise exception 'connect:[a-z0-9_]+';$/);
   });
 
-  it('the codes raised across the three files are exactly CONNECT_ERROR_CODES', () => {
+  it('the codes raised across the four files are exactly CONNECT_ERROR_CODES', () => {
     const raised = new Set([...SQL.matchAll(/raise exception 'connect:([a-z0-9_]+)'/g)].map((m) => m[1]));
     expect([...raised].sort()).toEqual([...CONNECT_ERROR_CODES].sort());
   });
@@ -470,11 +535,15 @@ describe('length and count limits equal CONNECT_MAX', () => {
     ['connect_file_report', 'char_length(v_details) > #', [M.report_details], 1],
   ];
 
+  /** 在哪里找：表，或者这个函数的每一次定义（connect_0004 重新定义的函数，新旧两版都查）。 */
+  const textsOf = (where: string) => (FUNCTIONS.some((f) => f.name === where) ? defs(where).map((f) => f.body) : [tableBlock(where)]);
+
   it.each(CASES)('%s: %s', (where, sqlText, expected, atLeast) => {
-    const text = FUNCTIONS.some((f) => f.name === where) ? fn(where).body : tableBlock(where);
-    const found = numbersOf(text, sqlText);
-    expect(found.length, 'occurrences').toBeGreaterThanOrEqual(atLeast);
-    for (const nums of found) expect(nums).toEqual(expected);
+    for (const text of textsOf(where)) {
+      const found = numbersOf(text, sqlText);
+      expect(found.length, 'occurrences').toBeGreaterThanOrEqual(atLeast);
+      for (const nums of found) expect(nums).toEqual(expected);
+    }
   });
 
   it('every char_length comparison and every jsonb_array_length upper bound in the SQL is one of the cases above', () => {
@@ -482,9 +551,8 @@ describe('length and count limits equal CONNECT_MAX', () => {
     const total = (SQL.match(/char_length\(|jsonb_array_length\([^)]*\) > (?!0\b)\d+/g) ?? []).length;
     let matched = 0;
     for (const [where, sqlText] of CASES) {
-      const text = FUNCTIONS.some((f) => f.name === where) ? fn(where).body : tableBlock(where);
       const perMatch = (sqlText.match(/char_length\(|jsonb_array_length\(/g) ?? []).length;
-      matched += numbersOf(text, sqlText).length * perMatch;
+      for (const text of textsOf(where)) matched += numbersOf(text, sqlText).length * perMatch;
     }
     expect(matched).toBe(total);
   });
@@ -563,9 +631,16 @@ describe('row level security and grants', () => {
 });
 
 describe('functions', () => {
-  it('finds the functions', () => {
+  // connect_0004 改了这一条：以前每个名字只定义一次；现在 connect_0004 重新定义了几个（每个文件里仍然不重复）。
+  it('finds the functions; a name is defined twice only when connect_0004 redefines it', () => {
     expect(FUNCTIONS.length).toBeGreaterThan(25);
-    expect(new Set(FUNCTIONS.map((f) => f.name)).size).toBe(FUNCTIONS.length);
+    for (const file of FILES) {
+      const names = FUNCTIONS.filter((f) => f.file === file).map((f) => f.name);
+      expect(new Set(names).size, file).toBe(names.length);
+    }
+    const redefined = FUNCTIONS.filter((f) => defs(f.name)[0] !== f);
+    expect(redefined.every((f) => f.file === V4)).toBe(true);
+    expect(byteOrder(redefined.map((f) => f.name))).toEqual(byteOrder(REDEFINED_IN_V4));
   });
 
   it.each(FUNCTIONS.map((f) => [f.name, f] as const))('%s: set search_path = \'\'', (_, f) => {
@@ -590,5 +665,298 @@ describe('functions', () => {
       if (!/\bsecurity definer\b/.test(f.header) || f.returnsTrigger) continue;
       expect(f.body, f.name).toMatch(/auth\.uid\(\)|connect_is_reviewer\(\)|connect_is_active_publisher\(\)/);
     }
+  });
+});
+
+// ───────────────────────────── connect_0004 ─────────────────────────────
+
+/** connect_0004 用 create or replace 重新定义的函数（照抄旧的函数体，只改几行）。 */
+const REDEFINED_IN_V4 = [
+  'connect_accounts_minor_cleanup',
+  'connect_handle_report',
+  'connect_limit',
+  'connect_review_publisher',
+  'connect_review_quest',
+  'connect_submit_quest',
+  'connect_update_publisher',
+];
+
+describe('connect_0004: reasons and guards', () => {
+  const v4 = stripComments(RAW[V4]);
+
+  it('the two reason columns are added if missing, and their check lists equal PUBLISHER_REASONS / QUEST_REASONS (dropped first, so a rerun checks again)', () => {
+    expect(v4).toContain('alter table public.connect_publishers add column if not exists status_reason text;');
+    expect(v4).toContain('alter table public.connect_quests add column if not exists review_reason text;');
+    const check = (table: string, name: string, col: string) => {
+      const drop = v4.indexOf(`alter table public.${table} drop constraint if exists ${name};`);
+      const m = v4.match(new RegExp(`alter table public\\.${table} add constraint ${name} check \\(${col} is null or ${col} in \\(([^)]*)\\)\\);`));
+      if (!m || m.index === undefined) throw new Error(`${name} not found`);
+      expect(drop, name).toBeGreaterThanOrEqual(0);
+      expect(drop, name).toBeLessThan(m.index);
+      return literals(m[1]);
+    };
+    expect(check('connect_publishers', 'connect_publishers_status_reason_check', 'status_reason')).toEqual([...PUBLISHER_REASONS]);
+    expect(check('connect_quests', 'connect_quests_review_reason_check', 'review_reason')).toEqual([...QUEST_REASONS]);
+    // 已核验的行没有原因：别人读得到的发布者行里这一列一定为空。
+    expect(v4).toContain('alter table public.connect_publishers drop constraint if exists connect_publishers_verified_has_no_reason;');
+    expect(v4).toContain(
+      "alter table public.connect_publishers add constraint connect_publishers_verified_has_no_reason check (status <> 'verified' or status_reason is null);",
+    );
+    // 客户端不能写原因：connect_0004 不加任何表的授权。
+    expect(v4).not.toMatch(/\bgrant\b[^;]*\bon public\./);
+  });
+
+  it('the review functions accept exactly the reviewer reasons, and refuse the rest with reason_required', () => {
+    expect(inlineList(fn('connect_review_publisher').body, 'p_reason is null or p_reason')).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer]);
+    expect(inlineList(fn('connect_review_quest').body, 'p_reason is null or p_reason')).toEqual([...CONNECT_QUEST_REASONS.reviewer]);
+    for (const name of ['connect_review_publisher', 'connect_review_quest']) {
+      expect(fn(name).body, name).toContain("raise exception 'connect:reason_required';");
+    }
+    // 第二轮：remove 不能选的原因 = QUEST_REASONS_REJECT_ONLY（同 reviewerQuestReasonsFor('remove')）。
+    const rejectOnly = fn('connect_review_quest').body.match(
+      /if v_action = 'remove_quest' and p_reason in \(([^)]*)\) then\s+raise exception 'connect:reason_required';\s+end if;/,
+    );
+    expect(rejectOnly).not.toBeNull();
+    expect(literals(rejectOnly![1])).toEqual([...QUEST_REASONS_REJECT_ONLY]);
+    expect(reviewerQuestReasonsFor('remove')).toEqual(CONNECT_QUEST_REASONS.reviewer.filter((r) => !literals(rejectOnly![1]).includes(r)));
+    // 说明：任务的决定都可以不写；发布者只有 reinstate 必须写（第二轮），在原因的检查之后、说明长度之前。
+    expect(fn('connect_review_quest').body).not.toContain('note_required');
+    const pub = fn('connect_review_publisher').body;
+    const reasonCheck = pub.indexOf("raise exception 'connect:reason_required';");
+    const noteCheck = pub.search(/if v_action = 'reinstate_publisher' and v_note is null then\s+raise exception 'connect:note_required';\s+end if;/);
+    const lengthCheck = pub.indexOf('if v_note is not null and char_length(v_note) > 1000 then');
+    expect(noteCheck).toBeGreaterThan(reasonCheck);
+    expect(lengthCheck).toBeGreaterThan(noteCheck);
+    expect(pub.match(/note_required/g)).toHaveLength(1);
+  });
+
+  it('every reason literal the SQL writes is in the lists, and each automatic reason is written where the contract says', () => {
+    const written = (col: string, text: string) => [...text.matchAll(new RegExp(`${col} = '(\\w+)'`, 'g'))].map((m) => m[1]);
+    for (const r of written('status_reason', v4)) expect(PUBLISHER_REASONS, r).toContain(r);
+    for (const r of written('review_reason', v4)) expect(QUEST_REASONS, r).toContain(r);
+    expect(written('status_reason', fn('connect_update_publisher').body)).toEqual(['profile_changed']);
+    expect(written('status_reason', fn('connect_handle_report').body)).toEqual(['upheld_reports']);
+    expect(written('review_reason', fn('connect_handle_report').body)).toEqual(['upheld_report']);
+    expect(written('status_reason', fn('connect_accounts_minor_cleanup').body)).toEqual(['account_not_eligible']);
+    expect(written('status_reason', fn('connect_review_publisher').body)).toEqual(['reinstated']);
+    const automatic = [...CONNECT_PUBLISHER_REASONS.automatic, ...CONNECT_QUEST_REASONS.automatic];
+    for (const r of automatic) expect(v4, r).toMatch(new RegExp(`(status|review)_reason = '${r}'`));
+  });
+
+  it('approving checks the deadline after not_verified, with the code submitting uses', () => {
+    const body = fn('connect_review_quest').body;
+    const notVerified = body.indexOf("raise exception 'connect:not_verified';");
+    const deadline = body.indexOf('if v_deadline is null or v_deadline < v_today then');
+    expect(notVerified).toBeGreaterThan(0);
+    expect(deadline).toBeGreaterThan(notVerified);
+    expect(body.slice(deadline)).toMatch(/^if v_deadline is null or v_deadline < v_today then\s+raise exception 'connect:deadline_passed';/);
+  });
+
+  it('the suspended guard blocks only the client writing directly (current_user = authenticated, its own quest), and is not security definer', () => {
+    const f = fn('connect_quests_block_suspended');
+    expect(f.returnsTrigger).toBe(true);
+    expect(f.header).not.toMatch(/security definer/);
+    expect(f.body).toMatch(/if current_user = 'authenticated'\s+and new\.publisher_id = auth\.uid\(\)\s+and exists \(/);
+    expect(f.body).toContain("p.status = 'suspended'");
+    expect(f.body).toContain("raise exception 'connect:suspended';");
+    expect(v4).toMatch(/create trigger connect_quests_block_suspended before insert or update on public\.connect_quests\s+for each row execute function public\.connect_quests_block_suspended\(\);/);
+  });
+
+  it('the draft limit locks the publisher row before counting, only on insert of a draft, and says concurrency is checked elsewhere', () => {
+    const f = fn('connect_quests_draft_limit');
+    expect(f.returnsTrigger).toBe(true);
+    expect(f.header).toMatch(/security definer/);
+    expect(f.body).toContain("v_limit integer := public.connect_limit('drafts_per_publisher');");
+    // 登录用户替别人新建时，先放行（不锁、不数），交给行级权限拒绝。
+    const notMine = f.body.search(/if v_uid is not null and new\.publisher_id is distinct from v_uid then\s+return new;\s+end if;/);
+    const lock = f.body.indexOf(
+      'select p.status into v_pub_status from public.connect_publishers p where p.account_id = new.publisher_id for no key update;',
+    );
+    // 第二轮：加锁之后再查一次暂停（只在操作者就是发布者时；替别人的已经在上面放行了）。
+    const suspended = f.body.search(/if v_uid is not null and v_pub_status = 'suspended' then\s+raise exception 'connect:suspended';\s+end if;/);
+    // 第二轮：只数从未提交过审核的草稿。
+    const count = f.body.search(
+      /select count\(\*\) into v_drafts from public\.connect_quests q\s+where q\.publisher_id = new\.publisher_id and q\.status = 'draft' and q\.first_submitted_at is null;/,
+    );
+    expect(f.body).toContain('v_uid uuid := auth.uid();');
+    expect(notMine).toBeGreaterThan(0);
+    expect(lock).toBeGreaterThan(notMine);
+    expect(suspended).toBeGreaterThan(lock);
+    expect(count).toBeGreaterThan(suspended);
+    // 以后不得新增替别人新建任务的 security definer 函数：文件里写明了。
+    expect(RAW[V4]).toContain('以后不得新增「替别的账号新建任务」的 security definer 函数');
+    expect(f.body).toContain('if v_limit is null or v_drafts >= v_limit then');
+    expect(f.body).toContain("raise exception 'connect:draft_limit';");
+    expect(v4).toMatch(
+      /create trigger connect_quests_draft_limit before insert on public\.connect_quests\s+for each row when \(new\.status = 'draft'\) execute function public\.connect_quests_draft_limit\(\);/,
+    );
+    // 本机只有一个连接，测不了并发：文件里写明了，由主导用两个连接验证。
+    expect(RAW[V4]).toContain('本机的测试库（PGlite）只有一个连接，只能做顺序的测试；两个连接的并发由主导在 Supabase 测试项目上验证一次。');
+    // 触发器按名字的顺序执行：先 suspended，再 draft_limit，最后 connect_0001 的 connect_quests_stamp。
+    const names = ['connect_quests_block_suspended', 'connect_quests_draft_limit', 'connect_quests_stamp'];
+    expect(byteOrder(names)).toEqual(names);
+  });
+
+  it('a card that disappears declines its pending invitations exactly as a student decline does (status and responded_at)', () => {
+    const f = fn('connect_talent_cards_decline_pending');
+    expect(f.returnsTrigger).toBe(true);
+    expect(bodyLines(f.body)).toEqual([
+      'begin',
+      'update public.connect_invitations',
+      "set status = 'declined', responded_at = now()",
+      "where share_handle = old.share_handle and status = 'pending';",
+      'return null;',
+      'end;',
+    ]);
+    expect(v4).toMatch(/create trigger connect_talent_cards_decline_pending after delete on public\.connect_talent_cards\s+for each row execute function public\.connect_talent_cards_decline_pending\(\);/);
+    // connect_respond_invitation（学生自己拒绝）写的是同样的两列。
+    expect(fn('connect_respond_invitation').body).toMatch(/set status = 'declined', responded_at = now\(\)/);
+  });
+
+  it('every trigger is dropped if it exists before it is created (the file runs twice)', () => {
+    const created = [...v4.matchAll(/create trigger (\w+) [^;]* on (public\.\w+)/g)];
+    expect(created.map((m) => m[1])).toEqual(['connect_quests_block_suspended', 'connect_quests_draft_limit', 'connect_talent_cards_decline_pending']);
+    for (const m of created) {
+      const drop = v4.indexOf(`drop trigger if exists ${m[1]} on ${m[2]};`);
+      expect(drop, m[1]).toBeGreaterThanOrEqual(0);
+      expect(drop, m[1]).toBeLessThan(m.index ?? 0);
+    }
+  });
+
+  it('old rows: only rows still without a reason are filled in, so a rerun changes nothing', () => {
+    expect(v4).toContain('where p.status_reason is null and p.status <> \'verified\'');
+    expect(v4).toMatch(/update public\.connect_quests q\s+set review_reason = 'upheld_report'\s+where q\.status = 'removed'\s+and q\.review_reason is null/);
+    // 任务只认同一个事务写的两条审核记录（xmin），uphold_report 在前、时间相同；不再只比时间。
+    expect(v4).toMatch(/and m\.xmin = u\.xmin\s+and m\.id > u\.id\s+and m\.created_at = u\.created_at\s+\);/);
+    expect(v4).not.toContain('r.handled_at = q.reviewed_at');
+  });
+
+  it('old invitations (second round): pending ones to a student without a card are declined like the trigger does, after the trigger exists', () => {
+    const backfill = v4.search(
+      /update public\.connect_invitations i\s+set status = 'declined', responded_at = now\(\)\s+where i\.status = 'pending'\s+and not exists \(select 1 from public\.connect_talent_cards c where c\.share_handle = i\.share_handle\);/,
+    );
+    const trigger = v4.indexOf('create trigger connect_talent_cards_decline_pending after delete on public.connect_talent_cards');
+    expect(trigger).toBeGreaterThan(0);
+    expect(backfill).toBeGreaterThan(trigger);
+  });
+
+  /**
+   * 重新定义的函数和前一版逐行比较：只多了 / 少了下面这些行（顺序也对得上）。其余每一行照抄——行为不变的另一半证据是
+   * 已有的数据库测试照样通过。审核函数的签名变了（多 p_reason），其余函数的参数和函数头一字不差。
+   */
+  const EXPECTED_CHANGES: Record<string, { added: string[]; removed: string[] }> = {
+    connect_limit: { added: ["when 'drafts_per_publisher' then 20"], removed: [] },
+    connect_update_publisher: {
+      added: ["status = 'unverified', status_reason = 'profile_changed', verified_at = null, updated_at = now()"],
+      removed: ["status = 'unverified', verified_at = null, updated_at = now()"],
+    },
+    connect_review_publisher: {
+      added: [
+        "if v_action in ('unverify_publisher', 'suspend_publisher') then",
+        'if p_reason is null or p_reason not in (',
+        "'identity_not_confirmed', 'website_mismatch', 'email_domain_mismatch', 'contact_person_unclear', 'rules_broken'",
+        ') then',
+        "raise exception 'connect:reason_required';",
+        'end if;',
+        'elsif p_reason is not null then',
+        "raise exception 'connect:invalid_input';",
+        'end if;',
+        "if v_action = 'reinstate_publisher' and v_note is null then",
+        "update public.connect_publishers set status = 'verified', status_reason = null, verified_at = now() where account_id = p_account;",
+        "update public.connect_publishers set status = 'unverified', status_reason = p_reason, verified_at = null where account_id = p_account;",
+        "update public.connect_publishers set status = 'suspended', status_reason = p_reason, suspended_at = now() where account_id = p_account;",
+        'update public.connect_publishers',
+        "set status = 'unverified', status_reason = 'reinstated', verified_at = null, suspended_at = null",
+        'where account_id = p_account;',
+        "values (v_uid, v_action, 'publisher', p_account::text,",
+        "case when p_reason is null then v_note else '[' || p_reason || ']' || coalesce(' ' || v_note, '') end);",
+      ],
+      removed: [
+        "if v_action <> 'verify_publisher' and v_note is null then",
+        "update public.connect_publishers set status = 'verified', verified_at = now() where account_id = p_account;",
+        "update public.connect_publishers set status = 'unverified', verified_at = null where account_id = p_account;",
+        "update public.connect_publishers set status = 'suspended', suspended_at = now() where account_id = p_account;",
+        "update public.connect_publishers set status = 'unverified', verified_at = null, suspended_at = null where account_id = p_account;",
+        "values (v_uid, v_action, 'publisher', p_account::text, v_note);",
+      ],
+    },
+    connect_submit_quest: {
+      added: ['reviewed_at = null, published_at = null, review_reason = null'],
+      removed: ['reviewed_at = null, published_at = null'],
+    },
+    connect_review_quest: {
+      added: [
+        "v_today date := (now() at time zone 'utc')::date;",
+        'v_deadline date;',
+        'select q.status, q.publisher_id, q.submitted_at, q.deadline into v_status, v_publisher, v_submitted_at, v_deadline',
+        "if v_action in ('reject_quest', 'remove_quest') then",
+        'if p_reason is null or p_reason not in (',
+        "'missing_information', 'fee_or_upfront_payment', 'source_not_official', 'eligibility_unclear',",
+        "'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate', 'deadline_passed'",
+        ') then',
+        "raise exception 'connect:reason_required';",
+        "if v_action = 'remove_quest' and p_reason in ('deadline_passed') then",
+        "raise exception 'connect:reason_required';",
+        'end if;',
+        'elsif p_reason is not null then',
+        "raise exception 'connect:invalid_input';",
+        'end if;',
+        'if v_deadline is null or v_deadline < v_today then',
+        "raise exception 'connect:deadline_passed';",
+        'end if;',
+        "set status = 'published', review_reason = null, reviewed_at = now(), published_at = now()",
+        "update public.connect_quests set status = 'rejected', review_reason = p_reason, reviewed_at = now() where id = p_quest;",
+        "update public.connect_quests set status = 'removed', review_reason = p_reason, reviewed_at = now() where id = p_quest;",
+        "values (v_uid, v_action, 'quest', p_quest::text,",
+        "case when p_reason is null then v_note else '[' || p_reason || ']' || coalesce(' ' || v_note, '') end);",
+      ],
+      removed: [
+        'select q.status, q.publisher_id, q.submitted_at into v_status, v_publisher, v_submitted_at',
+        "if v_action <> 'approve_quest' and v_note is null then",
+        "raise exception 'connect:note_required';",
+        "set status = 'published', reviewed_at = now(), published_at = now()",
+        "update public.connect_quests set status = 'rejected', reviewed_at = now() where id = p_quest;",
+        "update public.connect_quests set status = 'removed', reviewed_at = now() where id = p_quest;",
+        "values (v_uid, v_action, 'quest', p_quest::text, v_note);",
+      ],
+    },
+    connect_handle_report: {
+      added: [
+        "set status = 'removed', review_reason = 'upheld_report', reviewed_at = now()",
+        "set status = 'suspended', status_reason = 'upheld_reports', suspended_at = now()",
+      ],
+      removed: ["set status = 'removed', reviewed_at = now()", "set status = 'suspended', suspended_at = now()"],
+    },
+    connect_accounts_minor_cleanup: {
+      added: ["set status = 'suspended', status_reason = 'account_not_eligible', suspended_at = now()"],
+      removed: ["set status = 'suspended', suspended_at = now()"],
+    },
+  };
+
+  it('the list of changes covers exactly the redefined functions', () => {
+    expect(byteOrder(Object.keys(EXPECTED_CHANGES))).toEqual(byteOrder(REDEFINED_IN_V4));
+  });
+
+  it.each(REDEFINED_IN_V4)('%s: only the listed lines differ from the previous version; the header is the same', (name) => {
+    const all = defs(name);
+    expect(all).toHaveLength(2);
+    const [before, after] = all;
+    expect(after.file).toBe(V4);
+    expect(bodyLines(after.header).join(' ')).toBe(bodyLines(before.header).join(' '));
+    const signatureChanged = name === 'connect_review_publisher' || name === 'connect_review_quest';
+    if (signatureChanged) {
+      // 第三个参数是新加的 p_reason text，其余参数不变。
+      expect([...after.args.slice(0, 2), ...after.args.slice(3)]).toEqual(before.args);
+      expect(after.args[2]).toBe('text');
+    } else {
+      expect(after.args).toEqual(before.args);
+    }
+    expect(lineDiff(bodyLines(before.body), bodyLines(after.body))).toEqual(EXPECTED_CHANGES[name]);
+    // 签名不变的函数：重新定义后照旧收回 public / anon，客户端函数照旧授权给 authenticated。
+    const sig = signature(after);
+    expect(v4).toContain(`revoke all on function ${sig} from public;`);
+    expect(v4).toContain(`revoke all on function ${sig} from anon;`);
+    if (after.returnsTrigger || INTERNAL.has(name)) expect(v4).toContain(`revoke all on function ${sig} from authenticated;`);
+    else expect(v4).toContain(`grant execute on function ${sig} to authenticated;`);
   });
 });

@@ -16,8 +16,11 @@
  *   举报的决定重读举报和它的证据（「Now」变了也算变了，B9）；确认举报的决定时发送之前再重读一次（数据库不看
  *   「看到的那一版」，维持会做什么却取决于「Now」）：变了 → 说「变了」，这一次不发送。
  *   这一行不在了 / 状态变了 → 关掉面板，在那一节说一句；变了 → 面板里说一句，焦点移过去。确认之前用 ./present 的
- *   decisionRefusal（rules 的 reviewPublisherRefusal / reviewQuestRefusal，说明必须写的检查）；数据库说 stale →
- *   再重读、再显示、说一句；own_record / not_found / bad_transition → 关掉面板、说一句、重读；其余问题留在面板里。
+ *   decisionRefusal（rules 的 reviewPublisherRefusal / reviewQuestRefusal：原因必须选、批准时截止日期没过；举报和解锁的
+ *   说明必须写）：不能做 → 什么都不发；截止日期已过的任务连批准的面板都不打开（decisionBlocked）；数据库说 stale →
+ *   再重读、再显示、说一句；own_record / not_found / bad_transition / deadline_passed → 关掉面板、说一句、重读；
+ *   其余问题留在面板里（原因、说明的问题在改了那个控件之后不再显示）。
+ *   今天（cloudToday）在读任务、打开决定、重读任务和发送之前各取一次：页面过了 UTC 午夜还开着时，批准照样按今天判断。
  *   做成了 → 那一节说一句，重读全部。一次只做一件写的事（busy）。看到的那一版原样取自重读到的字符串。
  *   举报的「Now」还在读时不能打开维持 / 驳回（审核 R2-6）；举报的版本只含会改变维持结果的东西（审核 R2-7）。
  *   发送之前和收到回答之后都看浏览器里登录的人还是不是这位审核人（../same-account，审核 R2-1）：换了人就不发、不显示。
@@ -61,6 +64,8 @@ import {
   decisionChangedId,
   decisionName,
   decisionProblemId,
+  decisionBlocked,
+  decisionBlockedId,
   decisionQuestionId,
   decisionRefusal,
   doneLine,
@@ -80,8 +85,10 @@ import {
   nowIds,
   nowOf,
   openDecision,
+  problemField,
   publisherKeys,
   publisherListsOf,
+  questAnchor,
   questListsOf,
   recheckOutcome,
   refusalLine,
@@ -91,6 +98,8 @@ import {
   SHOWN_START,
   showMore as showMoreOf,
   PAGE_SIZE,
+  publisherReasonToSend,
+  questReasonToSend,
   valueOf,
   withoutGone,
   type DecisionState,
@@ -309,6 +318,8 @@ function ReviewArea({ identity, onRetry }: { identity: IdentityState; onRetry: (
       fresh = { ...fresh, publishers: valueOf(p) };
       problem = firstError(p);
     } else if (target.kind === "quest") {
+      // 今天也重新取（connect_0004：批准看截止日期；页面可能是昨天打开的）。
+      setToday(cloudToday());
       const q = await readQuests(sb).catch(failed<QuestLists>);
       setQuests(q);
       fresh = { ...fresh, quests: valueOf(q) };
@@ -349,6 +360,14 @@ function ReviewArea({ identity, onRetry }: { identity: IdentityState; onRetry: (
     if (busyRef.current || me === null) return;
     // R2-6：这条举报的「Now」还在读：还不能打开维持 / 驳回（按钮是灰的，旁边说为什么）。
     if (target.kind === "report" && reportNowLoading(lists.evidence, target.id)) return;
+    // connect_0004：截止日期已过的任务不能批准（按钮是灰的，旁边说为什么）。今天在这里重新取：页面可能是昨天打开的，
+    // 过了 UTC 午夜，按钮在这次重新显示之后才变灰；焦点移到为什么那一句。
+    const day = cloudToday();
+    setToday(day);
+    if (decisionBlocked(target, lists, day)) {
+      if (target.kind === "quest") moveFocus(decisionBlockedId(questAnchor(target.id)));
+      return;
+    }
     const now = currentRow(target, lists);
     if (now === null) return;
     const d = openDecision(target, now);
@@ -365,18 +384,36 @@ function ReviewArea({ identity, onRetry }: { identity: IdentityState; onRetry: (
     moveFocus(decisionButtonId(d.anchor, decisionName(d.target)));
   };
 
+  // 改了说明或原因：关于它的那一句问题不再显示（别的问题留着）。
   const note = (text: string) => {
     const d = decisionRef.current;
-    if (d !== null) putDecision({ ...d, note: text });
+    if (d !== null) putDecision({ ...d, note: text, problem: problemField(d.problem) === "note" ? null : d.problem });
+  };
+
+  const reason = (value: string) => {
+    const d = decisionRef.current;
+    if (d !== null) putDecision({ ...d, reason: value, problem: problemField(d.problem) === "reason" ? null : d.problem });
   };
 
   const send = (sb: ConnectSupabase, d: DecisionState): Promise<ConnectResult<null>> => {
     const target = d.target;
     switch (target.kind) {
       case "publisher":
-        return reviewPublisher(sb, { accountId: target.id, decision: target.decision, note: noteToSend(d.note), seenUpdatedAt: d.seen });
+        return reviewPublisher(sb, {
+          accountId: target.id,
+          decision: target.decision,
+          reason: publisherReasonToSend(target.decision, d.reason),
+          note: noteToSend(d.note),
+          seenUpdatedAt: d.seen,
+        });
       case "quest":
-        return reviewQuest(sb, { questId: target.id, decision: target.decision, note: noteToSend(d.note), seenSubmittedAt: d.seen });
+        return reviewQuest(sb, {
+          questId: target.id,
+          decision: target.decision,
+          reason: questReasonToSend(target.decision, d.reason),
+          note: noteToSend(d.note),
+          seenSubmittedAt: d.seen,
+        });
       case "report":
         return handleReport(sb, { reportId: target.id, decision: target.decision, note: d.note });
       case "unlock":
@@ -396,7 +433,10 @@ function ReviewArea({ identity, onRetry }: { identity: IdentityState; onRetry: (
     const opened = decisionRef.current;
     if (opened === null || opened.phase !== "ready" || busyRef.current || me === null) return;
     let d = opened;
-    const refusal = decisionRefusal(d, me, lists);
+    // 今天在发送之前重新取（connect_0004：批准看截止日期）。
+    const day = cloudToday();
+    setToday(day);
+    const refusal = decisionRefusal(d, me, lists, day);
     if (refusal === "stale") {
       const again: DecisionState = { ...d, phase: "checking", problem: null };
       putDecision(again);
@@ -523,6 +563,7 @@ function ReviewArea({ identity, onRetry }: { identity: IdentityState; onRetry: (
     openEvidence: (reportId) => void openEvidence(reportId),
     closeEvidence,
     ask,
+    reason,
     note,
     cancel,
     decide: () => void decide(),

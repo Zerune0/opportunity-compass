@@ -8,7 +8,8 @@
  *    自己发的举报不能处理（只有一句说明）。读证据时 own_record 与 not_found 同一句（第 24 条）。
  * 6. 锁定的卡片（从审核记录推出来）：锁定的时间、锁定时写的说明（读到的记录里有时）、unlock（必须写说明；
  *    解锁后分享仍然关着）。卡片只按 A、B……编号，不显示 share_handle；DOM id 用容器给的号（RowKeys）。
- * 7. 审核记录：动作、对象种类（读到的发布者名称 / 任务标题）、时间、说明、谁（你 / 另一位审核人 / 自动），不显示审核人 id。
+ * 7. 审核记录：动作、对象种类（读到的发布者名称 / 任务标题）、时间、谁（你 / 另一位审核人 / 自动）、原因（connect_0004：
+ *    取消核验、暂停、拒绝、移除的说明前面的 [代码]，用词说出来，./present 的 logNoteParts）和说明，不显示审核人 id。
  */
 import type { ReactNode } from "react";
 import type { ConnectClientError, LockedHandle, ReportSnapshotValue, ReviewLogRow, ReviewReportRow } from "@/lib/connect/cloud/client";
@@ -29,6 +30,7 @@ import {
   logAnchor,
   logByKey,
   logIntroLine,
+  logNoteParts,
   logTargetName,
   paged,
   PUBLISHER_STATUS_KEYS,
@@ -463,6 +465,8 @@ function LogList({ rows, me, data, actions }: { rows: readonly ReviewLogRow[]; m
       <ul className="space-y-2">
         {page.items.map((row) => {
           const name = logTargetName(row, publishers, quests);
+          // connect_0004：数据库把原因写在说明前面（[代码]）：拆开，原因用词说出来，说明单独显示。
+          const parts = logNoteParts(row);
           return (
             <li key={row.id} id={logAnchor(row)} tabIndex={-1} className="space-y-1 rounded border border-gray-300 p-2">
               <p className="font-semibold">
@@ -478,8 +482,13 @@ function LogList({ rows, me, data, actions }: { rows: readonly ReviewLogRow[]; m
                 <KeyField label="connect.cloud.review.log.field.by">
                   <CloudT id={logByKey(row, me.accountId)} />
                 </KeyField>
+                {parts.reason !== null && (
+                  <KeyField label="connect.cloud.review.field.reason">
+                    <CloudT id={parts.reason} />
+                  </KeyField>
+                )}
                 <KeyField label="connect.cloud.review.log.field.note">
-                  <MaybeText text={row.note} none="connect.cloud.review.log.note_none" />
+                  <MaybeText text={parts.note} none="connect.cloud.review.log.note_none" />
                 </KeyField>
               </dl>
             </li>

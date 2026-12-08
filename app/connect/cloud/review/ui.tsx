@@ -10,7 +10,9 @@
  *   结果在 role="status"，问题在 role="alert"，都可以聚焦；
  * - ShowMore：「Showing 20 of 45.」和「Show more …」按钮（决定 11）；
  * - DecisionButtons / DecisionPanel：卡片上的决定按钮，和就地展开的确认面板（决定 10：面板在这一行的卡片里，
- *   上面就是刚重读到的这一行；会怎样、说明框（要写时标明必须写）、不要写学生名字或联系方式的提醒、确认 / 取消）。
+ *   上面就是刚重读到的这一行；会怎样、原因下拉（connect_0004：要原因的决定才有，必须选）、说明框（要写时标明必须写）、
+ *   不要写学生名字或联系方式的提醒、确认 / 取消）。不能做的决定（截止日期已过的批准）按钮是灰的，上方说为什么
+ *   （BlockedLine，面板开着时也在）。原因或说明的问题：那个控件 aria-invalid，并用 aria-describedby 指向问题那一行。
  */
 import { useEffect, type ReactNode } from "react";
 import type { ConnectClientError } from "@/lib/connect/cloud/client";
@@ -20,12 +22,14 @@ import { cloudErrorKey } from "../errors";
 import type { CloudMessageKey } from "../messages";
 import { safeHttpsUrl } from "../safe-link";
 import type { CloudLine } from "../text";
+import { useCloudLang, useCloudText } from "../use-cloud-text";
 import {
   addressLine,
   countLine,
   DECISION_BUTTON_KEYS,
   DECISION_EFFECT_KEYS,
   DECISION_YES_KEYS,
+  decisionBlockedId,
   decisionButtonId,
   decisionChangedId,
   decisionFormId,
@@ -37,10 +41,13 @@ import {
   noteHintLine,
   noteRequired,
   noticeId,
+  problemField,
   questionLine,
+  reasonOptions,
   sameItem,
   SECTION_IDS,
   type DecisionActions,
+  type DecisionName,
   type DecisionState,
   type DecisionTarget,
   type FocusRequest,
@@ -252,6 +259,8 @@ export function Section({
 /**
  * 卡片上的决定按钮。这张卡片的面板开着时不显示（面板里有确认和取消）。
  * wait：还不能决定的原因（举报的「Now」还在读，审核 R2-6）：按钮是灰的，原因写在按钮上方，按钮用 aria-describedby 指向它。
+ * blocked：不能做的那一个决定（connect_0004：截止日期已过的批准）：只有它是灰的，用 aria-describedby 指向为什么。
+ * 那一句由卡片自己显示（BlockedLine，id 为 decisionBlockedId），所以开着别的决定的面板、按钮不显示时它也还在。
  */
 export function DecisionButtons({
   anchor,
@@ -260,6 +269,7 @@ export function DecisionButtons({
   busy,
   onAsk,
   wait = null,
+  blocked = null,
 }: {
   anchor: string;
   targets: readonly DecisionTarget[];
@@ -267,22 +277,26 @@ export function DecisionButtons({
   busy: boolean;
   onAsk: (target: DecisionTarget) => void;
   wait?: CloudMessageKey | null;
+  blocked?: DecisionName | null;
 }) {
   if (targets.length === 0) return null;
   if (decision !== null && targets.some((t) => sameItem(t, decision.target))) return null;
   const waitId = decisionWaitId(anchor);
+  const blockedId = decisionBlockedId(anchor);
   const buttons = (
     <div className={BUTTON_ROW}>
       {targets.map((t) => {
         const name = decisionName(t);
+        const isBlocked = blocked === name;
+        const describedBy = [wait === null ? null : waitId, isBlocked ? blockedId : null].filter((x) => x !== null).join(" ");
         return (
           <button
             key={name}
             id={decisionButtonId(anchor, name)}
             type="button"
             className={SECONDARY}
-            disabled={busy || wait !== null}
-            aria-describedby={wait === null ? undefined : waitId}
+            disabled={busy || wait !== null || isBlocked}
+            aria-describedby={describedBy === "" ? undefined : describedBy}
             onClick={() => onAsk(t)}
           >
             <CloudT id={DECISION_BUTTON_KEYS[name]} />
@@ -291,14 +305,25 @@ export function DecisionButtons({
       })}
     </div>
   );
-  if (wait === null) return buttons;
   return (
     <>
-      <p id={waitId} role="status" className="text-sm">
-        <CloudT id={wait} />
-      </p>
+      {wait !== null && (
+        <p id={waitId} role="status" className="text-sm">
+          <CloudT id={wait} />
+        </p>
+      )}
       {buttons}
     </>
+  );
+}
+
+/** 一个决定为什么不能做（connect_0004：截止日期已过的批准），在卡片上、按钮之前；DecisionButtons 的 blocked 指向它。 */
+export function BlockedLine({ anchor, line }: { anchor: string; line: CloudLine | null }) {
+  if (line === null) return null;
+  return (
+    <p id={decisionBlockedId(anchor)} tabIndex={-1} className={WARNING_BOX}>
+      <Warning /> <CloudLineT line={line} />
+    </p>
   );
 }
 
@@ -323,7 +348,17 @@ export function DecisionPanel({
   const id = decisionFormId(anchor);
   const decisionKey = decisionName(decision.target);
   const required = noteRequired(decision.target);
+  const reasons = reasonOptions(decision.target);
+  // <option> 里只能放文字（不能放 <span lang>）：取成字符串，语言标在 option 上。
+  const cloudT = useCloudText();
+  const cloudLang = useCloudLang();
   const checking = decision.phase === "checking";
+  // 问题说的是原因或说明时，那个控件标 aria-invalid，并指向问题那一行。
+  const invalid = problemField(decision.problem);
+  const problemId = decisionProblemId(anchor);
+  const describedBy = (base: string, field: "reason" | "note") => (invalid === field ? `${base} ${problemId}` : base);
+  // 关着的下拉显示选中的那一项：语言跟着它。
+  const chosen = reasons.find((r) => r.value === decision.reason)?.label ?? "connect.cloud.review.reason.choose";
   return (
     <form
       id={id}
@@ -356,6 +391,36 @@ export function DecisionPanel({
           <CloudT id="connect.cloud.review.panel.changed" />
         </p>
       )}
+      {reasons.length > 0 && (
+        <div className="space-y-1">
+          <label htmlFor={`${id}-reason`} className="block font-medium">
+            <CloudT id="connect.cloud.review.reason.label" />
+          </label>
+          <select
+            id={`${id}-reason`}
+            value={decision.reason}
+            disabled={busy}
+            lang={cloudLang(chosen)}
+            aria-required={true}
+            aria-invalid={invalid === "reason" ? true : undefined}
+            aria-describedby={describedBy(`${id}-reason-hint`, "reason")}
+            onChange={(event) => actions.reason(event.target.value)}
+            className="min-h-11 w-full max-w-full rounded border border-gray-400 px-2"
+          >
+            <option value="" lang={cloudLang("connect.cloud.review.reason.choose")}>
+              {cloudT("connect.cloud.review.reason.choose")}
+            </option>
+            {reasons.map((r) => (
+              <option key={r.value} value={r.value} lang={cloudLang(r.label)}>
+                {cloudT(r.label)}
+              </option>
+            ))}
+          </select>
+          <p id={`${id}-reason-hint`} className="text-sm">
+            <CloudT id="connect.cloud.review.reason.hint" />
+          </p>
+        </div>
+      )}
       <div className="space-y-1">
         <label htmlFor={`${id}-note`} className="block font-medium">
           <CloudT id={required ? "connect.cloud.review.note.label_required" : "connect.cloud.review.note.label_optional"} />
@@ -367,7 +432,8 @@ export function DecisionPanel({
           value={decision.note}
           disabled={busy}
           aria-required={required}
-          aria-describedby={`${id}-note-warning ${id}-note-hint`}
+          aria-invalid={invalid === "note" ? true : undefined}
+          aria-describedby={describedBy(`${id}-note-warning ${id}-note-hint`, "note")}
           onChange={(event) => actions.note(event.target.value)}
           className="w-full max-w-full rounded border border-gray-400 px-2 py-1"
         />
@@ -378,7 +444,7 @@ export function DecisionPanel({
           <CloudLineT line={noteHintLine()} />
         </p>
       </div>
-      {decision.problem !== null && <FormProblem id={decisionProblemId(anchor)} line={decision.problem} />}
+      {decision.problem !== null && <FormProblem id={problemId} line={decision.problem} />}
       <div className={BUTTON_ROW}>
         <button type="submit" className={PRIMARY} disabled={busy || checking}>
           <CloudT id={DECISION_YES_KEYS[decisionKey]} />

@@ -12,7 +12,7 @@ import type { PublisherRow } from '@/lib/connect/cloud/client';
 import { fakeSupabase, type Answer, type QueryCall } from '@/lib/connect/cloud/client-fixtures';
 import { CONNECT_LIMITS } from '@/lib/connect/cloud/rules';
 import type { ReadyIdentity } from '../access';
-import { ME, PUBLISHER_UNVERIFIED, PUBLISHER_VERIFIED, publisherRow, STUDENT_18_PLUS } from '../fixtures';
+import { ME, PUBLISHER_SUSPENDED, PUBLISHER_UNVERIFIED, PUBLISHER_VERIFIED, publisherRow, STUDENT_18_PLUS } from '../fixtures';
 import { answerFrom, newRuntime, renderPage, settle, type Runtime, type TableDb } from '../review/container-harness';
 import { questRow, TODAY } from './fixtures';
 import { FOCUS_IDS, type PublisherActions, type PublisherPageState } from './present';
@@ -49,6 +49,10 @@ let identityFails: boolean;
 let session: { session: string | null };
 /** An rpc waits for this before it is answered. */
 let gates: Record<string, Promise<void>>;
+/** How many times the browser client's session was read (the page reads it just before every write). */
+let sessionReads: () => number;
+/** How the database answers a draft written straight into connect_quests (insert or update); null = not used in this test. */
+let draftAnswer: ((call: QueryCall) => Answer) | null;
 
 const SOMEONE_ELSE = '00000000-0000-4000-8000-0000000000e9';
 const WRITE_RPCS = ['connect_register_publisher', 'connect_update_publisher', 'connect_submit_quest', 'connect_withdraw_quest', 'connect_delete_quest'];
@@ -120,14 +124,17 @@ beforeEach(() => {
   };
   session = { session: ME };
   gates = {};
+  draftAnswer = null;
   const answer = answerFrom(db);
   const fake = fakeSupabase(async (call) => {
     const gate = call.kind === 'rpc' ? gates[call.target] : undefined;
     if (gate !== undefined) await gate;
+    if ((call.kind === 'insert' || call.kind === 'update') && draftAnswer !== null) return draftAnswer(call);
     return answer(call);
   }, session);
   h.sb = fake.sb;
   calls = fake.calls;
+  sessionReads = fake.sessionReads;
   vi.stubGlobal('window', { setTimeout: (fn: () => void) => rt.timers.push(fn), clearTimeout: () => {} });
 });
 
@@ -363,5 +370,182 @@ describe('T-1: a link students and reviewers would not see is refused before any
     p = await settled();
     expect(writes()).toEqual([]);
     expect(p.state.profile.problems).toEqual([{ field: 'organization_url', code: 'link_not_exact' }]);
+  });
+});
+
+describe('connect_0004: a suspended publisher cannot start or save a draft; nothing is sent', () => {
+  const SUSPENDED_ROW = publisherRow({ status: 'suspended', suspended_at: '2026-12-03T10:00:00+00:00', status_reason: 'rules_broken' });
+  const SUSPENDED: ReadyIdentity = { ...PUBLISHER_SUSPENDED, publisher: SUSPENDED_ROW };
+  const refused = { tone: 'problem', lines: [{ key: 'connect.cloud.publisher.suspended_refused', values: {} }] };
+
+  it('"Write a new quest" opens no form; it says why instead', async () => {
+    tables.connect_publishers = [SUSPENDED_ROW];
+    tables.connect_quests = [{ ...questRow() }];
+    let p = await load(SUSPENDED);
+    const sessions = sessionReads();
+    p.actions.questNew();
+    p = await settled();
+    expect(p.state.editor).toBeNull();
+    expect(p.state.questNotice).toEqual({ tone: 'problem', lines: [{ key: 'connect.cloud.publisher.quests.suspended', values: {} }] });
+    expect(p.state.focus?.target).toBe(FOCUS_IDS.questStatus);
+    expect(writes()).toEqual([]);
+    expect(sessionReads()).toBe(sessions);
+  });
+
+  it('suspended while a form is open (a new quest, or a draft being changed): saving sends nothing, not even a session read', async () => {
+    const draft = questRow();
+    tables.connect_publishers = [VERIFIED_ROW()];
+    tables.connect_quests = [{ ...draft }];
+    for (const open of [(v: Props) => v.actions.questNew(), (v: Props) => v.actions.questEdit(draft.id)]) {
+      h.identity = { kind: 'ready', identity: PUBLISHER_VERIFIED };
+      let p = await settled();
+      open(p);
+      p = render();
+      p.actions.questChange('title', 'Robot club open day');
+      p = render();
+      expect(p.state.editor?.form.title).toBe('Robot club open day');
+
+      // The identity is read again and says suspended.
+      tables.connect_publishers = [SUSPENDED_ROW];
+      h.identity = { kind: 'ready', identity: SUSPENDED };
+      p = await settled();
+      const sessions = sessionReads();
+      for (const press of [() => p.actions.questSaveDraft(), () => p.actions.questSaveAndSubmit()]) {
+        press();
+        p = await settled();
+        expect(writes()).toEqual([]);
+        expect(sessionReads()).toBe(sessions);
+        expect(p.state.questNotice).toEqual(refused);
+        expect(p.state.focus?.target).toBe(FOCUS_IDS.questStatus);
+      }
+      p.actions.questClose();
+      p = render();
+      expect(p.state.focus?.target).toBe(FOCUS_IDS.questNewUnavailable);
+      tables.connect_publishers = [VERIFIED_ROW()];
+    }
+  });
+
+  it('the database says suspended (the page did not know yet): its sentence, and the identity is read again', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    draftAnswer = () => ({ data: null, error: { message: 'connect:suspended' } });
+    let p = await load(PUBLISHER_VERIFIED);
+    p.actions.questNew();
+    p = render();
+    p.actions.questChange('title', 'Robot club open day');
+    p = render();
+    const refreshes = h.refreshes;
+    p.actions.questSaveDraft();
+    p = await settled();
+    expect(writes().map((c) => c.kind)).toEqual(['insert']);
+    expect(p.state.questNotice).toEqual(refused);
+    expect(h.refreshes).toBeGreaterThan(refreshes);
+    // L7: the form and what was typed stay (the view shows it read-only once the identity says suspended).
+    expect(p.state.editor?.form.title).toBe('Robot club open day');
+  });
+});
+
+describe('connect_0004: at most 20 drafts per publisher', () => {
+  const LIMIT = CONNECT_LIMITS.drafts_per_publisher;
+  const full = { tone: 'problem', lines: [{ key: 'connect.cloud.publisher.quests.draft_limit', values: { limit: LIMIT } }] };
+
+  it('at the limit, "Write a new quest" opens no form and says why; nothing is sent', async () => {
+    expect(LIMIT).toBe(20);
+    tables.connect_publishers = [VERIFIED_ROW()];
+    tables.connect_quests = Array.from({ length: LIMIT }, () => ({ ...questRow() }));
+    let p = await load(PUBLISHER_VERIFIED);
+    expect(p.state.quests.status === 'ready' ? p.state.quests.value.length : -1).toBe(LIMIT);
+    const sessions = sessionReads();
+    p.actions.questNew();
+    p = await settled();
+    expect(p.state.editor).toBeNull();
+    expect(p.state.questNotice).toEqual(full);
+    expect(writes()).toEqual([]);
+    expect(sessionReads()).toBe(sessions);
+  });
+
+  // 第二轮改了这一条：撤回成草稿的不算进上限（同数据库：只数 first_submitted_at 为空的草稿）。
+  it('a draft withdrawn after it was sent for review does not count toward the limit (as in the database): 19 + 5 withdrawn still opens a new one', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    const withdrawn = questRow({ status: 'draft', first_submitted_at: '2026-12-02T10:00:00+00:00' });
+    tables.connect_quests = [...Array.from({ length: LIMIT - 1 }, () => ({ ...questRow() })), ...Array.from({ length: 5 }, () => ({ ...withdrawn }))];
+    let p = await load(PUBLISHER_VERIFIED);
+    p.actions.questNew();
+    p = await settled();
+    expect(p.state.editor).not.toBeNull();
+    expect(p.state.questNotice).not.toEqual(full);
+  });
+
+  it('20 drafts never sent for review block a new one, with or without withdrawn drafts besides', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    const withdrawn = questRow({ status: 'draft', first_submitted_at: '2026-12-02T10:00:00+00:00' });
+    tables.connect_quests = [...Array.from({ length: LIMIT }, () => ({ ...questRow() })), { ...withdrawn }];
+    let p = await load(PUBLISHER_VERIFIED);
+    const sessions = sessionReads();
+    p.actions.questNew();
+    p = await settled();
+    expect(p.state.editor).toBeNull();
+    expect(p.state.questNotice).toEqual(full);
+    expect(writes()).toEqual([]);
+    expect(sessionReads()).toBe(sessions);
+  });
+
+  it('a new quest opened at 19 drafts, saved after the list shows 20: not sent, not even a session read; a posted quest does not count', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    const posted = questRow({ status: 'published', first_submitted_at: '2026-12-02T10:00:00+00:00' });
+    tables.connect_quests = [...Array.from({ length: LIMIT - 1 }, () => ({ ...questRow() })), { ...posted }];
+    let p = await load(PUBLISHER_VERIFIED);
+    p.actions.questNew();
+    p = render();
+    expect(p.state.editor).not.toBeNull();
+    p.actions.questChange('title', 'Robot club open day');
+    p = render();
+
+    // Another draft was saved meanwhile (another tab): the list read again has 20.
+    tables.connect_quests.push({ ...questRow() });
+    p.actions.retryData();
+    p = await settled();
+    expect(p.state.editor?.form.title).toBe('Robot club open day');
+    const sessions = sessionReads();
+    for (const press of [() => p.actions.questSaveDraft(), () => p.actions.questSaveAndSubmit()]) {
+      press();
+      p = await settled();
+      expect(writes()).toEqual([]);
+      expect(sessionReads()).toBe(sessions);
+      // L3: the same sentence as above the disabled "Write a new quest".
+      expect(p.state.questNotice).toEqual(full);
+      // The form stays, with what was typed.
+      expect(p.state.editor?.form.title).toBe('Robot club open day');
+    }
+  });
+
+  it('at the limit, a draft that already exists can still be changed and saved', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    const drafts = Array.from({ length: LIMIT }, () => questRow());
+    tables.connect_quests = drafts.map((d) => ({ ...d }));
+    draftAnswer = (call) => ({ data: call.kind === 'update' ? [{ ...drafts[0], title: 'Robot club open day' }] : null, error: null });
+    let p = await load(PUBLISHER_VERIFIED);
+    p.actions.questEdit(drafts[0].id);
+    p = render();
+    p.actions.questChange('title', 'Robot club open day');
+    p = render();
+    p.actions.questSaveDraft();
+    p = await settled();
+    expect(writes().map((c) => c.kind)).toEqual(['update']);
+    expect(p.state.questNotice).toEqual({ tone: 'done', lines: [{ key: 'connect.cloud.publisher.done.saved', values: {} }] });
+  });
+
+  it('the database refuses a new draft at the limit (the page could not count them all): the same draft-limit sentence; the form and the text stay', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    draftAnswer = () => ({ data: null, error: { message: 'connect:draft_limit' } });
+    let p = await load(PUBLISHER_VERIFIED);
+    p.actions.questNew();
+    p = render();
+    p.actions.questChange('title', 'Robot club open day');
+    p = render();
+    p.actions.questSaveDraft();
+    p = await settled();
+    expect(writes().map((c) => c.kind)).toEqual(['insert']);
+    expect(p.state.questNotice).toEqual(full);
+    expect(p.state.editor?.form.title).toBe('Robot club open day');
   });
 });

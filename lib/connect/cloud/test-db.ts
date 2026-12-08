@@ -32,6 +32,7 @@ export const CONNECT_MIGRATIONS: readonly string[] = [
   'connect_0001_publishers_and_quests.sql',
   'connect_0002_talent_and_invitations.sql',
   'connect_0003_reports.sql',
+  'connect_0004_reasons_and_guards.sql',
 ];
 
 export function migrationSql(file: string): string {
@@ -92,7 +93,7 @@ export interface TestDb {
   close(): Promise<void>;
 }
 
-/** 建一个空数据库并依次执行给定的迁移文件（缺省 = 主导的三个 + Connect 的三个）。 */
+/** 建一个空数据库并依次执行给定的迁移文件（缺省 = 主导的三个 + Connect 的全部，见 CONNECT_MIGRATIONS）。 */
 export async function createTestDb(
   migrations: readonly string[] = [...BASE_MIGRATIONS, ...CONNECT_MIGRATIONS],
 ): Promise<TestDb> {

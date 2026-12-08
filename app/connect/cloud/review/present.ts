@@ -5,8 +5,12 @@
  * - 审核的决定（DecisionState）：打开时先重读这一行（决定 10、接口说明第 7 节第 25 条：除了 verify，数据库不看
  *   「看到的那一版」），面板里显示的就是重读到的这一行；recheckOutcome 判断它还在不在、变没变。「看到的那一版」
  *   （updated_at / submitted_at）原样取自重读到的字符串，从不经过 Date（第 1 条）。
- * - 发送之前的检查：rules 的 reviewPublisherRefusal / reviewQuestRefusal，举报与解锁只查说明（必须写、最多 1000 个字符，
- *   去掉首尾空格的方式同 SQL 的 btrim：只去空格）。
+ * - 发送之前的检查：rules 的 reviewPublisherRefusal / reviewQuestRefusal（connect_0004：原因、批准时的截止日期），
+ *   举报与解锁只查说明（必须写、最多 1000 个字符，去掉首尾空格的方式同 SQL 的 btrim：只去空格）。
+ * - 原因（connect_0004）：取消核验、暂停、拒绝、移除必须从审核人可选的原因里选一项（下拉），说明变成可选；核验、批准、
+ *   恢复没有原因。发布者现在的原因（包括自动写的、本页不认识的）显示在那一行上；审核记录里的原因由 logNoteParts
+ *   从说明前面的 `[代码]` 拆出来，用同样的说法。截止日期已过的审核中任务不能批准：按钮是灰的，卡片上说为什么
+ *   （approveBlockedLine，代替了以前的警告；开着别的决定时也说）。today 由容器在读任务、打开决定、发送之前各取一次。
  * - own_record 与 not_found 用同一句（第 24 条）；解锁时 bad_transition 说「已经解锁了」。
  * - 举报：举报人只按列表里第一次出现的顺序编号（Reporter A、B……），不显示账号 id；「维持」会做什么按种类说
  *   （下架任务 / 锁定卡片 / 可能暂停发布者——upheldReportCounts 与 suspensionDue 只用来说「可能」，从不许诺）。
@@ -34,22 +38,30 @@ import type {
 import {
   CONNECT_LIMITS,
   CONNECT_MAX,
+  CONNECT_PUBLISHER_REASONS,
   paymentFlags,
+  PUBLISHER_DECISIONS_WITH_REASON,
   publisherTransition,
+  QUEST_DECISIONS_WITH_REASON,
   questTransition,
   reviewPublisherRefusal,
   reviewQuestRefusal,
+  reviewerQuestReasonsFor,
   suspensionDue,
   upheldReportCounts,
   type CloudQuestContentField,
   type ConnectErrorCode,
   type PublisherDecision,
+  type PublisherReason,
   type PublisherStatus,
   type QuestReviewDecision,
   type ReportReason,
   type ReportTargetKind,
+  type ReviewerPublisherReason,
+  type ReviewerQuestReason,
   type ReviewLogAction,
   type ReviewLogTargetKind,
+  type UnknownReason,
 } from '@/lib/connect/cloud/rules';
 import { isStrictISODate } from '@/lib/validation';
 import type { ReadyIdentity } from '../access';
@@ -207,7 +219,7 @@ export function timeLine(timestamp: string): CloudLine {
   return cloudLine('connect.cloud.review.time_offset', { date, time, offset: zone });
 }
 
-/** 截止日期早于今天（UTC）。两个都要是合法的日期；today 还不知道时不说过期（数据库自己不看截止日期，见第 11 条）。 */
+/** 截止日期早于今天（UTC）。两个都要是合法的日期；today 还不知道时不说过期（批准时数据库自己再查，connect_0004）。 */
 export function deadlinePassed(deadline: string | null | undefined, today: string | null | undefined): boolean {
   return isStrictISODate(deadline) && isStrictISODate(today) && deadline < today;
 }
@@ -331,10 +343,72 @@ export function paymentLines(quest: ReviewQuestRow): CloudLine[] {
   });
 }
 
-/** 截止日期已过的警告（第 11 条：通过之后任务是 published，学生却永远看不到）。 */
+/** 截止日期已过、所以不能批准（connect_0004：数据库同样拒绝，deadline_passed）。 */
 export const deadlineWarningLine = (deadline: string): CloudLine => cloudLine('connect.cloud.review.quest.deadline_passed', { deadline });
 /** 已发布、截止日期已过：学生的列表里已经没有它了。 */
 export const deadlinePostedLine = (deadline: string): CloudLine => cloudLine('connect.cloud.review.quest.deadline_passed_posted', { deadline });
+
+/**
+ * 截止日期已过的审核中任务不能批准（connect_0004，数据库同样拒绝）：批准按钮是灰的，按钮上方是这一句（代替了以前的警告）。
+ * 没有截止日期、today 还不知道（容器在读任务之前就取了今天）、或不是审核中时为 null。拒绝和移除不看截止日期。
+ */
+export function approveBlockedLine(quest: Pick<ReviewQuestRow, 'status' | 'deadline'>, today: string | null): CloudLine | null {
+  return quest.status === 'in_review' && quest.deadline !== null && deadlinePassed(quest.deadline, today) ? deadlineWarningLine(quest.deadline) : null;
+}
+
+// ───────────────────────────── 原因（connect_0004） ─────────────────────────────
+
+/** 发布者现在的原因（status_reason）在审核人页面上的说法：审核人可选的、自动写的，和本页不认识的。 */
+export const PUBLISHER_REASON_KEYS: Readonly<Record<PublisherReason | UnknownReason, CloudMessageKey>> = {
+  identity_not_confirmed: 'connect.cloud.review.reason.publisher.identity_not_confirmed',
+  website_mismatch: 'connect.cloud.review.reason.publisher.website_mismatch',
+  email_domain_mismatch: 'connect.cloud.review.reason.publisher.email_domain_mismatch',
+  contact_person_unclear: 'connect.cloud.review.reason.publisher.contact_person_unclear',
+  rules_broken: 'connect.cloud.review.reason.publisher.rules_broken',
+  profile_changed: 'connect.cloud.review.reason.publisher.profile_changed',
+  upheld_reports: 'connect.cloud.review.reason.publisher.upheld_reports',
+  account_not_eligible: 'connect.cloud.review.reason.publisher.account_not_eligible',
+  reinstated: 'connect.cloud.review.reason.publisher.reinstated',
+  unknown: 'connect.cloud.review.reason.unknown',
+};
+
+/**
+ * 任务的原因在审核人页面上的说法：下拉里审核人可选的，和审核记录里本页不认识的。任务现在的原因（review_reason）
+ * 本页不显示：审核人只看得到审核中和已发布的任务，送审和批准都会清空它（自动写的 upheld_report 只在被移除的任务上）。
+ */
+export const QUEST_REASON_KEYS: Readonly<Record<ReviewerQuestReason | UnknownReason, CloudMessageKey>> = {
+  missing_information: 'connect.cloud.review.reason.quest.missing_information',
+  fee_or_upfront_payment: 'connect.cloud.review.reason.quest.fee_or_upfront_payment',
+  source_not_official: 'connect.cloud.review.reason.quest.source_not_official',
+  eligibility_unclear: 'connect.cloud.review.reason.quest.eligibility_unclear',
+  not_an_opportunity: 'connect.cloud.review.reason.quest.not_an_opportunity',
+  unsafe_or_inappropriate: 'connect.cloud.review.reason.quest.unsafe_or_inappropriate',
+  duplicate: 'connect.cloud.review.reason.quest.duplicate',
+  deadline_passed: 'connect.cloud.review.reason.quest.deadline_passed',
+  unknown: 'connect.cloud.review.reason.unknown',
+};
+
+/** 审核记录里带原因的四种决定，和它们的原因各用哪一组说法。 */
+const LOG_REASON_KEYS: Partial<Record<ReviewLogAction, Readonly<Record<string, CloudMessageKey>>>> = {
+  unverify_publisher: PUBLISHER_REASON_KEYS,
+  suspend_publisher: PUBLISHER_REASON_KEYS,
+  reject_quest: QUEST_REASON_KEYS,
+  remove_quest: QUEST_REASON_KEYS,
+};
+
+/**
+ * 审核记录的一条说明拆成原因和说明（connect_0004：数据库把原因写在说明前面，`[原因代码]` 或 `[原因代码] 说明`）。
+ * - 只看取消核验、暂停、拒绝、移除这四种（别的决定的说明原样显示，就算以 `[` 开头）；
+ * - 认识的代码 → 那一句；不认识的代码 → 「本页不认识的原因」；只有原因、没有说明 → note 为 null（显示「No note」）；
+ * - 不是这个样子（例如举报维持之后自动移除任务时写的说明）→ 没有原因，说明原样。
+ */
+export function logNoteParts(row: Pick<ReviewLogRow, 'action' | 'note'>): { reason: CloudMessageKey | null; note: string | null } {
+  const keys = LOG_REASON_KEYS[row.action];
+  const m = keys === undefined || row.note === null ? null : /^\[([a-z_]+)\](?: ([\s\S]*))?$/.exec(row.note);
+  if (keys === undefined || m === null) return { reason: null, note: row.note };
+  const reason = Object.prototype.hasOwnProperty.call(keys, m[1]) && m[1] !== 'unknown' ? keys[m[1]] : 'connect.cloud.review.reason.unknown';
+  return { reason, note: m[2] ?? null };
+}
 
 // ───────────────────────────── 举报 ─────────────────────────────
 
@@ -435,7 +509,7 @@ export interface UpholdContext {
 
 /**
  * 「What upholding does」：按种类说维持会做什么（B9：说的是「如果决定时还是这样」，从不说一定）。
- * - talent_card：锁定卡片（已经发出的邀请照旧）；不影响任何发布者。
+ * - talent_card：锁定卡片（还没回答的邀请被拒绝，已经接受的照旧）；不影响任何发布者。
  * - quest：任务现在已发布 → 「如果决定时还发布着就下架」（之后不能再发布）；现在没发布 → 「现在没发布，不会下架」；
  *   不知道 → 「如果发布着就下架」。
  * - invitation：邀请本身不变。
@@ -595,6 +669,8 @@ export interface DecisionState {
   seen: string | null;
   /** 重读后发现和打开时不一样，或者数据库说 stale：面板里说一句，请审核人再看一遍。 */
   changed: boolean;
+  /** 下拉里选的原因（connect_0004）；还没选、或这个决定不要原因时为 ''。 */
+  reason: string;
   note: string;
   problem: CloudLine | null;
 }
@@ -719,14 +795,64 @@ function goneLine(target: DecisionTarget, lists: ReviewLists): CloudLine {
 
 /** 打开一个决定：先是 checking（容器接着重读这一行）。 */
 export function openDecision(target: DecisionTarget, now: CurrentRow): DecisionState {
-  return { target, anchor: now.anchor, version: now.version, phase: 'checking', seen: null, changed: false, note: '', problem: null };
+  return { target, anchor: now.anchor, version: now.version, phase: 'checking', seen: null, changed: false, reason: '', note: '', problem: null };
 }
 
-/** 这个决定要不要写说明（同数据库：verify、approve 可以不写，其余都要）。 */
-export const noteRequired = (target: DecisionTarget): boolean => {
-  const name = decisionName(target);
-  return name !== 'verify' && name !== 'approve';
-};
+/**
+ * 这个决定要不要写说明（同数据库，connect_0004 起）：恢复发布者（reinstate，第二轮：没有原因代码，说明是唯一的理由记录）、
+ * 举报的维持 / 驳回和解锁必须写；发布者和任务的其余决定都可以不写（要原因的那几个选原因）。
+ */
+export const noteRequired = (target: DecisionTarget): boolean =>
+  target.kind === 'report' || target.kind === 'unlock' || (target.kind === 'publisher' && target.decision === 'reinstate');
+
+/** 原因下拉里的一项：发给数据库的值和它的说法。 */
+export interface ReasonOption {
+  value: string;
+  label: CloudMessageKey;
+}
+
+/**
+ * 这个决定的原因下拉（connect_0004）：取消核验、暂停（发布者）和拒绝、移除（任务）是审核人可选的那几项，按 rules 的顺序
+ * （任务按 reviewerQuestReasonsFor：deadline_passed 只在拒绝的下拉里）；自动写的原因不在里面。别的决定不要原因：空的。
+ */
+export function reasonOptions(target: DecisionTarget): readonly ReasonOption[] {
+  if (target.kind === 'publisher' && PUBLISHER_DECISIONS_WITH_REASON.includes(target.decision)) {
+    return CONNECT_PUBLISHER_REASONS.reviewer.map((value) => ({ value, label: PUBLISHER_REASON_KEYS[value] }));
+  }
+  if (target.kind === 'quest' && QUEST_DECISIONS_WITH_REASON.includes(target.decision)) {
+    return reviewerQuestReasonsFor(target.decision).map((value) => ({ value, label: QUEST_REASON_KEYS[value] }));
+  }
+  return [];
+}
+
+/** 这个决定必须选原因（下拉出现、标明必须选）。 */
+export const reasonRequired = (target: DecisionTarget): boolean => reasonOptions(target).length > 0;
+
+/**
+ * 面板里的问题说的是哪个控件：原因没选 → reason；说明没写、太长 → note；别的问题（例如不知道做没做成）→ null。
+ * 那个控件标 aria-invalid；改了那个控件之后，这一句问题不再显示（容器）。
+ */
+export function problemField(problem: CloudLine | null): 'reason' | 'note' | null {
+  switch (problem?.key) {
+    case 'connect.cloud.error.reason_required':
+      return 'reason';
+    case 'connect.cloud.review.note.required':
+    case 'connect.cloud.review.note.too_long':
+      return 'note';
+    default:
+      return null;
+  }
+}
+
+const pick = <T extends string>(list: readonly T[], value: string): T | null => ((list as readonly string[]).includes(value) ? (value as T) : null);
+
+/** 发给数据库的发布者原因：要原因的决定发选中的那一项（还没选 → null，发送之前的检查说 reason_required）；别的决定发 null。 */
+export const publisherReasonToSend = (decision: PublisherDecision, reason: string): ReviewerPublisherReason | null =>
+  PUBLISHER_DECISIONS_WITH_REASON.includes(decision) ? pick(CONNECT_PUBLISHER_REASONS.reviewer, reason) : null;
+
+/** 发给数据库的任务原因（同上：拒绝、移除发选中的那一项，批准发 null；移除不能选的 deadline_passed 也发 null）。 */
+export const questReasonToSend = (decision: QuestReviewDecision, reason: string): ReviewerQuestReason | null =>
+  QUEST_DECISIONS_WITH_REASON.includes(decision) ? pick(reviewerQuestReasonsFor(decision), reason) : null;
 
 /** Postgres btrim：只去首尾空格。 */
 const btrim = (s: string): string => s.replace(/^ +| +$/g, '');
@@ -743,12 +869,14 @@ function noteRefusal(note: string, required: boolean): ConnectErrorCode | null {
 
 /**
  * 发送之前的检查（与数据库同一套规则，数据库再查一次）。不会被拒绝时为 null。
- * - 发布者：rules 的 reviewPublisherRefusal（重读到的这一行、看到的 updated_at）。审核人读不到别人账号的年龄段，
- *   所以这里按成年传入：这一步永远不会说 adults_only，由数据库判断。
- * - 任务：rules 的 reviewQuestRefusal（重读到的这一行、看到的 submitted_at、发布者现在的状态）。
+ * - 发布者：rules 的 reviewPublisherRefusal（重读到的这一行、看到的 updated_at、选的原因）。审核人读不到别人账号的
+ *   年龄段，所以这里按成年传入：这一步永远不会说 adults_only，由数据库判断。
+ * - 任务：rules 的 reviewQuestRefusal（重读到的这一行、看到的 submitted_at、选的原因、发布者现在的状态、截止日期和
+ *   today）。today 为 null 时（还没读任务，也就不会有打开的任务决定）按数据库的规则拒绝批准。
+ * - 要原因的决定没选原因 → reason_required：什么都不发。
  * - 举报：自己发的不能处理（own_record）；说明必须写。解锁：说明必须写。
  */
-export function decisionRefusal(decision: DecisionState, me: ReadyIdentity, lists: ReviewLists): ConnectErrorCode | null {
+export function decisionRefusal(decision: DecisionState, me: ReadyIdentity, lists: ReviewLists, today: string | null): ConnectErrorCode | null {
   const target = decision.target;
   switch (target.kind) {
     case 'publisher': {
@@ -759,6 +887,7 @@ export function decisionRefusal(decision: DecisionState, me: ReadyIdentity, list
         publisher: row === null ? null : { status: row.status, updated_at: row.updated_at },
         ageBand: '18_plus',
         decision: target.decision,
+        reason: publisherReasonToSend(target.decision, decision.reason),
         note: noteToSend(decision.note),
         seenUpdatedAt: decision.seen,
       });
@@ -770,9 +899,12 @@ export function decisionRefusal(decision: DecisionState, me: ReadyIdentity, list
         quest: row === null ? null : { status: row.status, submitted_at: row.submitted_at },
         ownRecord: row !== null && row.publisher_id === me.accountId,
         decision: target.decision,
+        reason: questReasonToSend(target.decision, decision.reason),
         note: noteToSend(decision.note),
         seenSubmittedAt: decision.seen,
         publisherStatus: row?.publisher?.status ?? null,
+        deadline: row?.deadline ?? null,
+        today: today ?? '',
       });
     }
     case 'report': {
@@ -813,9 +945,21 @@ export function refusalLine(code: ConnectClientError, target: DecisionTarget): C
   }
 }
 
-/** 这些代码说明这一行已经不是面板上那样了：关掉面板，在那一节说一句，重读。 */
+/**
+ * 打开这个决定之前就知道不能做：截止日期已过的审核中任务不能批准（按钮是灰的，approveBlockedLine；容器同样不打开）。
+ */
+export function decisionBlocked(target: DecisionTarget, lists: ReviewLists, today: string | null): boolean {
+  if (target.kind !== 'quest' || target.decision !== 'approve') return false;
+  const row = findQuest(lists.quests, target.id);
+  return row !== null && approveBlockedLine(row, today) !== null;
+}
+
+/**
+ * 这些代码说明这一行已经不是面板上那样了：关掉面板，在那一节说一句，重读。deadline_passed（connect_0004：批准时
+ * 截止日期已经过了，页面自己的检查或数据库）也一样：重读之后卡片上批准是灰的，旁边说为什么。
+ */
 export const closesDecision = (code: ConnectClientError): boolean =>
-  code === 'own_record' || code === 'not_found' || code === 'bad_transition';
+  code === 'own_record' || code === 'not_found' || code === 'bad_transition' || code === 'deadline_passed';
 
 /** 解锁时数据库说 not_found：这张卡片不存在了，容器把它记进 gone（withoutGone）。 */
 export const cardGone = (code: ConnectClientError, target: DecisionTarget): boolean => code === 'not_found' && target.kind === 'unlock';
@@ -910,6 +1054,8 @@ export const decisionProblemId = (anchor: string): string => `${decisionFormId(a
 export const decisionChangedId = (anchor: string): string => `${decisionFormId(anchor)}-changed`;
 /** 决定按钮还不能按的原因（R2-6）。 */
 export const decisionWaitId = (anchor: string): string => `${anchor}-decision-wait`;
+/** 不能做的那个决定的原因（connect_0004：截止日期已过的批准）。 */
+export const decisionBlockedId = (anchor: string): string => `${anchor}-decision-blocked`;
 
 /** 举报「Look at the evidence」的按钮和展开的那一块。 */
 export const evidenceButtonId = (anchor: string): string => `${anchor}-evidence-open`;
@@ -993,6 +1139,8 @@ export type ReloadArea = 'publishers' | 'quests' | 'reports' | 'locked' | 'log';
 /** 决定面板的操作。 */
 export interface DecisionActions {
   ask: (target: DecisionTarget) => void;
+  /** 原因下拉选了一项（connect_0004）。 */
+  reason: (value: string) => void;
   note: (text: string) => void;
   cancel: () => void;
   /** 确认（面板的提交按钮）。不叫 confirm：../source.test.ts 不许源码里出现 confirm(（window.confirm）。 */

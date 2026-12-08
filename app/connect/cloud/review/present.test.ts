@@ -5,7 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONNECT_LIMITS,
+  CONNECT_PUBLISHER_REASONS,
+  CONNECT_QUEST_REASONS,
   PUBLISHER_DECISIONS,
+  PUBLISHER_REASONS,
+  QUEST_REASONS,
   PUBLISHER_STATUSES,
   publisherTransition,
   REPORT_REASONS,
@@ -13,7 +17,7 @@ import {
   REVIEW_LOG_ACTIONS,
   REVIEW_LOG_TARGET_KINDS,
 } from '@/lib/connect/cloud/rules';
-import type { ReviewRows } from '@/lib/connect/cloud/client';
+import type { ReviewLogRow, ReviewRows } from '@/lib/connect/cloud/client';
 import { ME, REVIEWER } from '../fixtures';
 import { CLOUD_REVIEW_MESSAGES } from '../messages/review.en';
 import {
@@ -48,6 +52,7 @@ import {
 } from './fixtures';
 import {
   addressLine,
+  approveBlockedLine,
   cardGone,
   cardKeys,
   closesDecision,
@@ -56,6 +61,7 @@ import {
   DECISION_BUTTON_KEYS,
   DECISION_EFFECT_KEYS,
   DECISION_YES_KEYS,
+  decisionBlocked,
   decisionButtonId,
   decisionChangedId,
   decisionFormId,
@@ -86,6 +92,7 @@ import {
   logByKey,
   logLoaded,
   logIntroLine,
+  logNoteParts,
   logTargetName,
   lookupMatches,
   matchesLine,
@@ -101,13 +108,20 @@ import {
   PAGE_SIZE,
   paged,
   paymentLines,
+  problemField,
   PUBLISHER_DECISIONS_BY_STATUS,
   publisherAnchor,
+  PUBLISHER_REASON_KEYS,
+  publisherReasonToSend,
   publisherKeys,
   publisherListsOf,
   questAnchor,
   questionLine,
   questListsOf,
+  QUEST_REASON_KEYS,
+  questReasonToSend,
+  reasonOptions,
+  reasonRequired,
   recheckOutcome,
   refusalLine,
   REPORT_KIND_KEYS,
@@ -135,6 +149,8 @@ import {
 } from './present';
 
 const english = (key: keyof typeof CLOUD_REVIEW_MESSAGES): string => CLOUD_REVIEW_MESSAGES[key];
+/** 容器取到的今天（UTC）。 */
+const TODAY = '2026-12-07';
 /** report() 的「Now」：发布者已核实、任务已发布。 */
 const NOW_POSTED: NowRows = { publisher: verifiedPublisher(), quest: postedQuest(), card: null };
 const evidenceWith = (now: NowRows, reportId = REPORT_1): Evidence => ({ reportId, snapshot: { kind: 'ready', value: null }, now: { kind: 'ready', value: now } });
@@ -577,7 +593,7 @@ describe('decisions', () => {
 
   it('openDecision starts by reading the row again', () => {
     const d = openDecision(VERIFY, currentRow(VERIFY, lists())!);
-    expect(d).toEqual({ target: VERIFY, anchor: 'review-waiting-1', version: 'unverified|2026-12-01T10:00:00.123456+00:00', phase: 'checking', seen: null, changed: false, note: '', problem: null });
+    expect(d).toEqual({ target: VERIFY, anchor: 'review-waiting-1', version: 'unverified|2026-12-01T10:00:00.123456+00:00', phase: 'checking', seen: null, changed: false, note: '', reason: '', problem: null });
   });
 
   describe('recheckOutcome (decision 10, trap 25)', () => {
@@ -664,18 +680,92 @@ describe('decisions', () => {
     });
   });
 
-  it('which notes are required (same as the database)', () => {
+  it('which notes are required (same as the database, connect_0004 second round): reports, unlocking and reinstating; the other publisher and quest notes are optional', () => {
     expect([VERIFY, SUSPEND, UNVERIFY, APPROVE, REJECT, REMOVE, UPHOLD, { ...UPHOLD, decision: 'dismiss' as const }, UNLOCK].map(noteRequired)).toEqual([
       false,
-      true,
-      true,
       false,
-      true,
-      true,
+      false,
+      false,
+      false,
+      false,
       true,
       true,
       true,
     ]);
+    expect(noteRequired({ ...VERIFY, decision: 'reinstate' })).toBe(true);
+  });
+
+  it('which decisions need a reason (connect_0004): unverify, suspend, reject, remove; only the reviewer reasons are offered', () => {
+    const REINSTATE: DecisionTarget = { ...SUSPEND, section: 'lookup', id: PUB_C, decision: 'reinstate' };
+    expect([VERIFY, SUSPEND, UNVERIFY, REINSTATE, APPROVE, REJECT, REMOVE, UPHOLD, UNLOCK].map(reasonRequired)).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    const values = (t: DecisionTarget) => reasonOptions(t).map((o) => o.value);
+    expect(values(SUSPEND)).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer]);
+    expect(values(UNVERIFY)).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer]);
+    expect(values(REJECT)).toEqual([...CONNECT_QUEST_REASONS.reviewer]);
+    // 第二轮：deadline_passed 只用于拒绝，移除的下拉里没有。
+    expect(values(REJECT)).toContain('deadline_passed');
+    expect(values(REMOVE)).toEqual(CONNECT_QUEST_REASONS.reviewer.filter((r) => r !== 'deadline_passed'));
+    expect(reasonOptions(REJECT).at(-1)).toEqual({ value: 'deadline_passed', label: 'connect.cloud.review.reason.quest.deadline_passed' });
+    for (const t of [VERIFY, REINSTATE, APPROVE, UPHOLD, UNLOCK]) expect(reasonOptions(t), decisionName(t)).toEqual([]);
+    // Automatic reasons are never offered.
+    for (const t of [SUSPEND, REJECT]) {
+      for (const auto of [...CONNECT_PUBLISHER_REASONS.automatic, ...CONNECT_QUEST_REASONS.automatic]) expect(values(t)).not.toContain(auto);
+    }
+    expect(reasonOptions(SUSPEND)[0]).toEqual({ value: 'identity_not_confirmed', label: 'connect.cloud.review.reason.publisher.identity_not_confirmed' });
+    expect(reasonOptions(REJECT)[1]).toEqual({ value: 'fee_or_upfront_payment', label: 'connect.cloud.review.reason.quest.fee_or_upfront_payment' });
+  });
+
+  it('every stored publisher reason, every reason a reviewer can choose for a quest, and an unknown one, has a sentence', () => {
+    expect(Object.keys(PUBLISHER_REASON_KEYS).sort()).toEqual([...PUBLISHER_REASONS, 'unknown'].sort());
+    // L9: a quest's stored reason is never on this page (only quests in review or posted are shown, and their reason is
+    // always empty); quest reasons appear only in the list and in the review log, where only the reviewer ones are written.
+    expect(Object.keys(QUEST_REASON_KEYS).sort()).toEqual([...CONNECT_QUEST_REASONS.reviewer, 'unknown'].sort());
+    expect(QUEST_REASONS.filter((r) => !(CONNECT_QUEST_REASONS.reviewer as readonly string[]).includes(r))).toEqual(['upheld_report']);
+    expect(PUBLISHER_REASON_KEYS.unknown).toBe('connect.cloud.review.reason.unknown');
+    expect(QUEST_REASON_KEYS.unknown).toBe('connect.cloud.review.reason.unknown');
+  });
+
+  it('the reason sent: the chosen one for decisions that need one (nothing chosen = null), always null for the others', () => {
+    expect(publisherReasonToSend('suspend', 'rules_broken')).toBe('rules_broken');
+    expect(publisherReasonToSend('unverify', 'website_mismatch')).toBe('website_mismatch');
+    expect(publisherReasonToSend('suspend', '')).toBeNull();
+    expect(publisherReasonToSend('suspend', 'upheld_reports')).toBeNull();
+    expect(publisherReasonToSend('suspend', 'duplicate')).toBeNull();
+    expect(publisherReasonToSend('verify', 'rules_broken')).toBeNull();
+    expect(publisherReasonToSend('reinstate', 'rules_broken')).toBeNull();
+    expect(questReasonToSend('reject', 'duplicate')).toBe('duplicate');
+    expect(questReasonToSend('remove', 'unsafe_or_inappropriate')).toBe('unsafe_or_inappropriate');
+    expect(questReasonToSend('reject', '')).toBeNull();
+    expect(questReasonToSend('remove', 'upheld_report')).toBeNull();
+    expect(questReasonToSend('approve', 'duplicate')).toBeNull();
+    // 第二轮：deadline_passed 只用于拒绝；移除时留在状态里的这一项不发（发送之前的检查说 reason_required）。
+    expect(questReasonToSend('reject', 'deadline_passed')).toBe('deadline_passed');
+    expect(questReasonToSend('remove', 'deadline_passed')).toBeNull();
+  });
+
+  it('approve is blocked once the deadline has passed (connect_0004); reject and posted quests are not', () => {
+    const late = reviewQuest({ deadline: '2026-12-06' });
+    expect(approveBlockedLine(late, TODAY)).toEqual({ key: 'connect.cloud.review.quest.deadline_passed', values: { deadline: '2026-12-06' } });
+    expect(approveBlockedLine(reviewQuest({ deadline: TODAY }), TODAY)).toBeNull();
+    expect(approveBlockedLine(late, null)).toBeNull();
+    expect(approveBlockedLine({ ...late, status: 'published' }, TODAY)).toBeNull();
+    expect(approveBlockedLine({ ...late, deadline: null }, TODAY)).toBeNull();
+    const l = lists({ quests: { ...QUESTS, inReview: [late] } });
+    expect(decisionBlocked(APPROVE, l, TODAY)).toBe(true);
+    expect(decisionBlocked(REJECT, l, TODAY)).toBe(false);
+    expect(decisionBlocked(APPROVE, lists(), TODAY)).toBe(false);
+    expect(decisionBlocked(APPROVE, l, null)).toBe(false);
+    expect(decisionBlocked(VERIFY, l, TODAY)).toBe(false);
   });
 
   it('noteToSend: only spaces is no note (like SQL btrim); otherwise exactly as written', () => {
@@ -687,44 +777,62 @@ describe('decisions', () => {
 
   describe('decisionRefusal: the same checks as the database, before sending', () => {
     const me = REVIEWER;
-    it('publishers', () => {
-      expect(decisionRefusal(opened(VERIFY), me, lists())).toBeNull();
-      expect(decisionRefusal(opened(SUSPEND), me, lists())).toBe('note_required');
-      expect(decisionRefusal(opened(SUSPEND, lists(), { note: '   ' }), me, lists())).toBe('note_required');
-      expect(decisionRefusal(opened(SUSPEND, lists(), { note: 'Fake organization.' }), me, lists())).toBeNull();
-      expect(decisionRefusal(opened(SUSPEND, lists(), { note: 'x'.repeat(1001) }), me, lists())).toBe('invalid_input');
+    it('publishers: unverify and suspend need a reviewer reason (connect_0004); the note is optional', () => {
+      expect(decisionRefusal(opened(VERIFY), me, lists(), TODAY)).toBeNull();
+      expect(decisionRefusal(opened(SUSPEND), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(SUSPEND, lists(), { note: 'Fake organization.' }), me, lists(), TODAY)).toBe('reason_required');
+      // An automatic reason, or one from the quest list, cannot be chosen.
+      expect(decisionRefusal(opened(SUSPEND, lists(), { reason: 'upheld_reports' }), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(SUSPEND, lists(), { reason: 'duplicate' }), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(SUSPEND, lists(), { reason: 'rules_broken' }), me, lists(), TODAY)).toBeNull();
+      expect(decisionRefusal(opened(SUSPEND, lists(), { reason: 'rules_broken', note: 'x'.repeat(1001) }), me, lists(), TODAY)).toBe('invalid_input');
+      expect(decisionRefusal(opened(UNVERIFY), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(UNVERIFY, lists(), { reason: 'website_mismatch' }), me, lists(), TODAY)).toBeNull();
+      // A reason left in the state for verify is never sent: not refused.
+      expect(decisionRefusal(opened(VERIFY, lists(), { reason: 'rules_broken' }), me, lists(), TODAY)).toBeNull();
       // The seen value no longer matches the row on the page: stale (read again).
-      expect(decisionRefusal(opened(VERIFY, lists(), { seen: '2026-12-01T10:00:00+00:00' }), me, lists())).toBe('stale');
-      expect(decisionRefusal(opened(VERIFY), me, lists({ publishers: { ...PUBLISHERS, unverified: [] } }))).toBe('not_found');
-      expect(decisionRefusal(opened(VERIFY), { ...me, reviewer: false }, lists())).toBe('not_reviewer');
+      expect(decisionRefusal(opened(VERIFY, lists(), { seen: '2026-12-01T10:00:00+00:00' }), me, lists(), TODAY)).toBe('stale');
+      expect(decisionRefusal(opened(VERIFY), me, lists({ publishers: { ...PUBLISHERS, unverified: [] } }), TODAY)).toBe('not_found');
+      expect(decisionRefusal(opened(VERIFY), { ...me, reviewer: false }, lists(), TODAY)).toBe('not_reviewer');
     });
 
-    it('quests: approve needs a verified publisher; reject and remove need a note', () => {
-      expect(decisionRefusal(opened(APPROVE), me, lists())).toBeNull();
+    it('quests: approve needs a verified publisher and a deadline not passed; reject and remove need a reviewer reason', () => {
+      expect(decisionRefusal(opened(APPROVE), me, lists(), TODAY)).toBeNull();
       const suspended = lists({ quests: { ...QUESTS, inReview: [reviewQuest({ publisher: { display_name: 'H', kind: 'research_group', status: 'suspended' } })] } });
-      expect(decisionRefusal(opened(APPROVE, suspended), me, suspended)).toBe('not_verified');
-      expect(decisionRefusal(opened(REJECT), me, lists())).toBe('note_required');
-      expect(decisionRefusal(opened(REJECT, lists(), { note: 'Asks for a deposit.' }), me, lists())).toBeNull();
-      expect(decisionRefusal(opened(REMOVE), me, lists())).toBe('note_required');
-      expect(decisionRefusal(opened(APPROVE, lists(), { seen: null }), me, lists())).toBe('stale');
-      // Trap 11: an expired deadline is not refused here (the database does not check it either); the page warns instead.
-      const late = lists({ quests: { ...QUESTS, inReview: [reviewQuest({ deadline: '2020-01-01' })] } });
-      expect(decisionRefusal(opened(APPROVE, late), me, late)).toBeNull();
+      expect(decisionRefusal(opened(APPROVE, suspended), me, suspended, TODAY)).toBe('not_verified');
+      expect(decisionRefusal(opened(REJECT), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(REJECT, lists(), { note: 'Asks for a deposit.' }), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(REJECT, lists(), { reason: 'fee_or_upfront_payment' }), me, lists(), TODAY)).toBeNull();
+      expect(decisionRefusal(opened(REJECT, lists(), { reason: 'upheld_report' }), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(REMOVE), me, lists(), TODAY)).toBe('reason_required');
+      expect(decisionRefusal(opened(REMOVE, lists(), { reason: 'duplicate' }), me, lists(), TODAY)).toBeNull();
+      expect(decisionRefusal(opened(APPROVE, lists(), { seen: null }), me, lists(), TODAY)).toBe('stale');
+      // connect_0004 (was trap 11): approving a quest whose deadline has passed is refused, as the database does.
+      const late = lists({ quests: { ...QUESTS, inReview: [reviewQuest({ deadline: '2026-12-06' })] } });
+      expect(decisionRefusal(opened(APPROVE, late), me, late, TODAY)).toBe('deadline_passed');
+      expect(decisionRefusal(opened(APPROVE, late), me, late, '2026-12-06')).toBeNull();
+      // Rejecting does not look at the deadline.
+      expect(decisionRefusal(opened(REJECT, late, { reason: 'missing_information' }), me, late, TODAY)).toBeNull();
+      // A publisher that is not verified is said first (same order as the database).
+      const both = lists({
+        quests: { ...QUESTS, inReview: [reviewQuest({ deadline: '2026-12-06', publisher: { display_name: 'H', kind: 'research_group', status: 'unverified' } })] },
+      });
+      expect(decisionRefusal(opened(APPROVE, both), me, both, TODAY)).toBe('not_verified');
     });
 
     it('reports: not your own; a note is required', () => {
-      expect(decisionRefusal(opened(UPHOLD), me, lists())).toBe('note_required');
-      expect(decisionRefusal(opened(UPHOLD, lists(), { note: 'Confirmed.' }), me, lists())).toBeNull();
+      expect(decisionRefusal(opened(UPHOLD), me, lists(), TODAY)).toBe('note_required');
+      expect(decisionRefusal(opened(UPHOLD, lists(), { note: 'Confirmed.' }), me, lists(), TODAY)).toBeNull();
       const own = lists({ reports: [report({ reporter_id: ME })] });
-      expect(decisionRefusal(opened(UPHOLD, own, { note: 'x' }), me, own)).toBe('own_record');
-      expect(decisionRefusal(opened(UPHOLD, lists(), { note: 'x' }), me, lists({ reports: [] }))).toBe('not_found');
-      expect(decisionRefusal(opened(UPHOLD, lists(), { note: 'y'.repeat(1001) }), me, lists())).toBe('invalid_input');
+      expect(decisionRefusal(opened(UPHOLD, own, { note: 'x' }), me, own, TODAY)).toBe('own_record');
+      expect(decisionRefusal(opened(UPHOLD, lists(), { note: 'x' }), me, lists({ reports: [] }), TODAY)).toBe('not_found');
+      expect(decisionRefusal(opened(UPHOLD, lists(), { note: 'y'.repeat(1001) }), me, lists(), TODAY)).toBe('invalid_input');
     });
 
     it('unlock: a note is required', () => {
-      expect(decisionRefusal(opened(UNLOCK), me, lists())).toBe('note_required');
-      expect(decisionRefusal(opened(UNLOCK, lists(), { note: 'Card fixed.' }), me, lists())).toBeNull();
-      expect(decisionRefusal(opened(UNLOCK, lists(), { note: 'Card fixed.' }), { ...me, reviewer: false }, lists())).toBe('not_reviewer');
+      expect(decisionRefusal(opened(UNLOCK), me, lists(), TODAY)).toBe('note_required');
+      expect(decisionRefusal(opened(UNLOCK, lists(), { note: 'Card fixed.' }), me, lists(), TODAY)).toBeNull();
+      expect(decisionRefusal(opened(UNLOCK, lists(), { note: 'Card fixed.' }), { ...me, reviewer: false }, lists(), TODAY)).toBe('not_reviewer');
     });
   });
 
@@ -747,9 +855,60 @@ describe('decisions', () => {
     expect(refusalLine('bad_response', APPROVE).key).toBe('connect.cloud.error.bad_response_write');
     expect(refusalLine('not_reviewer', APPROVE).key).toBe('connect.cloud.error.not_reviewer');
     expect(refusalLine('adults_only', VERIFY).key).toBe('connect.cloud.error.adults_only');
+    // connect_0004: no reason chosen, and approving after the deadline, use the common sentences.
+    expect(refusalLine('reason_required', REJECT).key).toBe('connect.cloud.error.reason_required');
+    expect(refusalLine('deadline_passed', APPROVE).key).toBe('connect.cloud.error.deadline_passed');
+    expect(closesDecision('reason_required')).toBe(false);
+    // A passed deadline closes the panel (the card then shows Approve disabled, with why).
+    expect(closesDecision('deadline_passed')).toBe(true);
     expect(['own_record', 'not_found', 'bad_transition'].every((c) => closesDecision(c as 'own_record'))).toBe(true);
     expect(closesDecision('stale')).toBe(false);
     expect(closesDecision('error')).toBe(false);
+  });
+
+  it('problemField (L1): which control a panel problem is about; other problems are about none', () => {
+    expect(problemField(refusalLine('reason_required', REJECT))).toBe('reason');
+    expect(problemField(refusalLine('note_required', UPHOLD))).toBe('note');
+    expect(problemField(refusalLine('invalid_input', UPHOLD))).toBe('note');
+    for (const code of ['error', 'bad_response', 'not_verified', 'not_reviewer', 'deadline_passed'] as const) {
+      expect(problemField(refusalLine(code, APPROVE)), code).toBeNull();
+    }
+    expect(problemField(null)).toBeNull();
+  });
+
+  describe('logNoteParts (M5): the reason the database puts in front of the note', () => {
+    const row = (action: ReviewLogRow['action'], note: string | null) => ({ action, note });
+    it('the four decisions with a reason: the reason in words, the rest is the note ("No note" when only the reason was stored)', () => {
+      expect(logNoteParts(row('suspend_publisher', '[rules_broken] Fake site'))).toEqual({
+        reason: 'connect.cloud.review.reason.publisher.rules_broken',
+        note: 'Fake site',
+      });
+      expect(logNoteParts(row('unverify_publisher', '[website_mismatch]'))).toEqual({
+        reason: 'connect.cloud.review.reason.publisher.website_mismatch',
+        note: null,
+      });
+      expect(logNoteParts(row('reject_quest', '[duplicate]'))).toEqual({ reason: 'connect.cloud.review.reason.quest.duplicate', note: null });
+      expect(logNoteParts(row('remove_quest', '[unsafe_or_inappropriate] Line one\n[two]'))).toEqual({
+        reason: 'connect.cloud.review.reason.quest.unsafe_or_inappropriate',
+        note: 'Line one\n[two]',
+      });
+      // A publisher reason on a quest decision (and the reverse), "unknown" itself, or a code this page does not know:
+      // the neutral sentence.
+      for (const r of [row('reject_quest', '[rules_broken] x'), row('suspend_publisher', '[duplicate]'), row('remove_quest', '[some_new_code] x'), row('suspend_publisher', '[unknown]')]) {
+        expect(logNoteParts(r).reason, r.note ?? '').toBe('connect.cloud.review.reason.unknown');
+      }
+      expect(logNoteParts(row('remove_quest', '[some_new_code] x')).note).toBe('x');
+    });
+
+    it('anything else is the note as it is: no prefix, other actions (even when they start with "["), no note', () => {
+      expect(logNoteParts(row('remove_quest', 'Removed after an upheld report.'))).toEqual({ reason: null, note: 'Removed after an upheld report.' });
+      expect(logNoteParts(row('suspend_publisher', null))).toEqual({ reason: null, note: null });
+      expect(logNoteParts(row('reject_quest', '[Duplicate] x'))).toEqual({ reason: null, note: '[Duplicate] x' });
+      expect(logNoteParts(row('reject_quest', '[duplicate]x'))).toEqual({ reason: null, note: '[duplicate]x' });
+      for (const action of ['verify_publisher', 'approve_quest', 'uphold_report', 'dismiss_report', 'lock_talent', 'unlock_talent', 'auto_suspend_publisher'] as const) {
+        expect(logNoteParts(row(action, '[duplicate] text')), action).toEqual({ reason: null, note: '[duplicate] text' });
+      }
+    });
   });
 
   it('questions and results name publishers and quests (isolated), never reports or cards', () => {
