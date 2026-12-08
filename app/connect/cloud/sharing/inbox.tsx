@@ -19,7 +19,6 @@ import { T } from "@/components/rpg/translation";
 import { INVITATION_STATUS_KEYS, PUBLISHER_KIND_KEYS } from "../../text";
 import type { ReadyIdentity } from "../access";
 import { CloudLineT, CloudT } from "../cloud-t";
-import { CloudInfo } from "../step-flow";
 import { headingId, paged, type ReportTarget } from "../quests/present";
 import {
   BUTTON_ROW,
@@ -202,14 +201,12 @@ export function Blocks({ data, actions }: { data: SharingData; actions: SharingA
   const asking = blocks.kind === "ready" ? openUnblock(data.unblocking, blocks.value) : null;
   return (
     <section id={BLOCKS_ID} aria-labelledby={headingId(BLOCKS_ID)} className={SECTION}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id={headingId(BLOCKS_ID)} tabIndex={-1} className="text-lg font-semibold">
-          <CloudT id="connect.cloud.sharing.blocks.heading" />
-        </h2>
-        <CloudInfo topic="connect.cloud.sharing.blocks.heading">
-          <CloudT id="connect.cloud.sharing.blocks.intro" />
-        </CloudInfo>
-      </div>
+      <h2 id={headingId(BLOCKS_ID)} tabIndex={-1} className="text-lg font-semibold">
+        <CloudT id="connect.cloud.sharing.blocks.heading" />
+      </h2>
+      <p className="text-sm">
+        <CloudT id="connect.cloud.sharing.blocks.intro" />
+      </p>
       {blocks.kind === "loading" ? (
         <p role="status">
           <CloudT id="connect.cloud.sharing.blocks.loading" />

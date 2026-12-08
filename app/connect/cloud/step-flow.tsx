@@ -54,6 +54,48 @@ export function stepOfHash<K extends string>(hash: string, prefix: string, keys:
   return (keys as readonly string[]).includes(key) ? (key as K) : null;
 }
 
+/**
+ * 现在显示哪一块：选的那一块已经不在（例如读设置失败后「Choose what to share」没了）或还不能去（表单关了）时，退回 fallback。
+ */
+export function currentStep<K extends string>(steps: readonly CloudStepDef<K>[], chosen: K, fallback: K): K {
+  const def = steps.find((s) => s.key === chosen);
+  return !def || def.locked ? fallback : chosen;
+}
+
+/**
+ * hash 指向什么：
+ * - none：没有 hash，或者不是这个页面的；
+ * - step：#<prefix>-<块>；
+ * - element：某一块里的元素（例如 #invitation-…），step 是那一块；
+ * - wait：一个 id，但页面上还没有它（例如邀请还在读）：数据读到之后再看一次。
+ * ownerOfId：元素 id → 它所在的块（不在任何块里、或不存在时为 null）。
+ */
+export type HashTarget<K extends string> =
+  | { kind: "none" }
+  | { kind: "step"; step: K }
+  | { kind: "element"; step: K; id: string }
+  | { kind: "wait"; id: string };
+
+export function hashTarget<K extends string>(
+  hash: string,
+  prefix: string,
+  keys: readonly K[],
+  ownerOfId: (id: string) => string | null,
+): HashTarget<K> {
+  const step = stepOfHash(hash, prefix, keys);
+  if (step !== null) return { kind: "step", step };
+  let id: string;
+  try {
+    id = decodeURIComponent(hash.replace(/^#/, ""));
+  } catch {
+    return { kind: "none" };
+  }
+  if (id === "" || id.startsWith(`${prefix}-`)) return { kind: "none" };
+  const owner = ownerOfId(id);
+  if (owner === null) return { kind: "wait", id };
+  return (keys as readonly string[]).includes(owner) ? { kind: "element", step: owner as K, id } : { kind: "none" };
+}
+
 const panelAttr = (prefix: string) => `data-cloud-step-${prefix}`;
 
 /** 元素 id 在哪一块里（onlyHidden：只在那一块藏着时才给）；不在任何块里时为 null。 */
@@ -78,6 +120,7 @@ export function useCloudSteps<K extends string>({
   focusTarget,
   focusRequest,
   ordered,
+  recheck,
 }: {
   prefix: string;
   steps: readonly CloudStepDef<K>[];
@@ -86,49 +129,71 @@ export function useCloudSteps<K extends string>({
   focusTarget: string | null;
   focusRequest: unknown;
   ordered: boolean;
+  /** 变了就再看一次还没找到的 hash 元素（例如邀请列表读到之后的 #invitation-…）。 */
+  recheck?: unknown;
 }) {
   const keyList = steps.map((s) => s.key).join(" ");
   const [chosen, setChosen] = useState<K>(initial);
-  const lockedNow = steps.find((s) => s.key === chosen)?.locked === true;
-  const current: K = lockedNow ? fallback : chosen;
+  const current: K = currentStep(steps, chosen, fallback);
   const [headingRequest, setHeadingRequest] = useState(0);
   /** 切块之后要移焦点（focus）或滚到眼前（scroll）的元素；revealRequest 加一时、渲染之后处理。 */
   const pending = useRef<{ id: string; focus: boolean } | null>(null);
   const [revealRequest, setRevealRequest] = useState(0);
   const baseTitle = useRef<string | null>(null);
 
-  // 打开页面时的 hash，与浏览器的「后退 / 前进」。
-  useEffect(() => {
-    const keys = keyList.split(" ") as K[];
-    const sync = (moveFocus: boolean) => {
-      const hash = window.location.hash;
-      const key = stepOfHash(hash, prefix, keys);
-      if (key !== null) {
-        setChosen(key);
+  /** 打开页面时的 hash 还没处理完（指向的元素还不在页面上）：recheck 变了再看。 */
+  const hashWaiting = useRef(true);
+  const syncHash = useCallback(
+    (moveFocus: boolean) => {
+      const keys = keyList.split(" ") as K[];
+      const target = hashTarget(window.location.hash, prefix, keys, (id) => ownerOf(prefix, id));
+      hashWaiting.current = target.kind === "wait";
+      if (target.kind === "step") {
+        setChosen(target.step);
         if (moveFocus) setHeadingRequest((n) => n + 1);
-        return;
-      }
-      // 块里的某个元素（例如 #invitation-…）：切到那一块，再把它滚到眼前。
-      const id = decodeURIComponent(hash.replace(/^#/, ""));
-      const owner = id === "" ? null : ownerOf(prefix, id);
-      if (owner !== null && (keys as readonly string[]).includes(owner)) {
-        setChosen(owner as K);
-        pending.current = { id, focus: false };
+      } else if (target.kind === "element") {
+        // 块里的某个元素（例如 #invitation-…）：切到那一块，再把它滚到眼前。
+        setChosen(target.step);
+        pending.current = { id: target.id, focus: false };
         setRevealRequest((n) => n + 1);
       }
-    };
+    },
+    [keyList, prefix],
+  );
+
+  // 打开页面时的 hash，与浏览器的「后退 / 前进」。
+  useEffect(() => {
     // 挂载之后才看 hash（服务器渲染与第一次客户端渲染一样，用 initial）。不用计时器：页面读数据的计时器才是「挂载之后的事」。
     let alive = true;
     queueMicrotask(() => {
-      if (alive) sync(false);
+      if (alive) syncHash(false);
     });
-    const onPop = () => sync(true);
+    const onPop = () => syncHash(true);
     window.addEventListener("popstate", onPop);
     return () => {
       alive = false;
       window.removeEventListener("popstate", onPop);
     };
-  }, [prefix, keyList]);
+  }, [syncHash]);
+
+  // 数据读到之后：hash 指向的元素现在可能在了（只在还没找到时再看）。
+  useEffect(() => {
+    if (!hashWaiting.current) return;
+    let alive = true;
+    queueMicrotask(() => {
+      if (alive && hashWaiting.current) syncHash(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [recheck, syncHash]);
+
+  // 选的那一块没了或还不能去（例如表单关了）：退回 fallback，URL 的 hash 也换成它（不多一条历史）。
+  useEffect(() => {
+    if (current === chosen) return;
+    if (window.location.hash === `#${prefix}-${chosen}`) window.history.replaceState(null, "", `#${prefix}-${current}`);
+    queueMicrotask(() => setChosen(current));
+  }, [current, chosen, prefix]);
 
   // 焦点请求的目标在藏着的块里：先切过去，渲染之后再移焦点。
   useEffect(() => {

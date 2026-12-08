@@ -185,6 +185,8 @@ function SharingBody({ me, data, actions }: { me: ReadyIdentity; data: SharingDa
     focusTarget: data.focus?.id ?? null,
     focusRequest: data.focus,
     ordered: false,
+    // #invitation-… 的链接：邀请读到之后再找一次那个元素。
+    recheck: data.invitations.kind,
   });
   return (
     <>

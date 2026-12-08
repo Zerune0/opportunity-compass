@@ -7,8 +7,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { PUBLISHER_VERIFIED, STUDENT_18_PLUS } from './fixtures';
-import { cloudStepStates, stepOfHash, type CloudStepDef } from './step-flow';
+import { PUBLISHER_SUSPENDED, PUBLISHER_VERIFIED, STUDENT_18_PLUS } from './fixtures';
+import { cloudStepStates, currentStep, hashTarget, stepOfHash, type CloudStepDef } from './step-flow';
 
 vi.mock('@/lib/connect/cloud/gate', () => ({ connectCloudOpen: () => true }));
 
@@ -37,6 +37,33 @@ describe('stepOfHash', () => {
     expect(stepOfHash('#publisher-nope', 'publisher', ['profile', 'quests'])).toBeNull();
     expect(stepOfHash('#sharing-now', 'publisher', ['profile', 'quests'])).toBeNull();
     expect(stepOfHash('', 'publisher', ['profile'])).toBeNull();
+  });
+});
+
+describe('currentStep', () => {
+  it('falls back when the chosen step is gone (the settings could not be read) or locked (the form closed)', () => {
+    expect(currentStep(STEPS, 'b', 'b')).toBe('b');
+    expect(currentStep(STEPS, 'c', 'b')).toBe('b'); // locked
+    expect(currentStep(STEPS.filter((x) => x.key !== 'a'), 'a', 'b')).toBe('b'); // no longer in the list: never a blank page
+  });
+});
+
+describe('hashTarget', () => {
+  const owners: Record<string, string> = { 'invitation-1': 'invitations' };
+  const ownerOfId = (id: string) => owners[id] ?? null;
+  const keys = ['now', 'choose', 'invitations', 'reports'] as const;
+
+  it('a step, an element inside a step, or "wait" while the element is not in the page yet', () => {
+    expect(hashTarget('#sharing-choose', 'sharing', keys, ownerOfId)).toEqual({ kind: 'step', step: 'choose' });
+    expect(hashTarget('#invitation-1', 'sharing', keys, ownerOfId)).toEqual({ kind: 'element', step: 'invitations', id: 'invitation-1' });
+    // The invitations are still loading: look again once they are read (the page passes recheck).
+    expect(hashTarget('#invitation-2', 'sharing', keys, ownerOfId)).toEqual({ kind: 'wait', id: 'invitation-2' });
+  });
+
+  it('nothing for no hash, another step name of this page, or a broken escape', () => {
+    expect(hashTarget('', 'sharing', keys, ownerOfId)).toEqual({ kind: 'none' });
+    expect(hashTarget('#sharing-nope', 'sharing', keys, ownerOfId)).toEqual({ kind: 'none' });
+    expect(hashTarget('#%E0%A4%A', 'sharing', keys, ownerOfId)).toEqual({ kind: 'none' });
   });
 });
 
@@ -85,6 +112,18 @@ describe('the publisher page', () => {
     const html = render({ editor: { questId: null, form: emptyQuestForm(), problems: [], heading: null } });
     expect(panels(html, 'publisher')).toEqual({ profile: false, quests: false, editor: true });
     expect((bar(html, 'publisher').match(/<button/g) ?? []).length).toBe(3);
+  });
+
+  it('a suspended publisher starts on the profile, which says what they can still do', () => {
+    const html = renderToStaticMarkup(
+      createElement(PublisherView, {
+        identity: { kind: 'ready', identity: PUBLISHER_SUSPENDED },
+        onRetry: () => {},
+        state: { ...initialPublisherState(), ...quests },
+        actions: IDLE_PUBLISHER_ACTIONS,
+      }),
+    );
+    expect(panels(html, 'publisher')).toEqual({ profile: true, quests: false, editor: false });
   });
 
   it('editing the profile opens on the profile', () => {

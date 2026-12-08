@@ -124,7 +124,7 @@ function PublisherBody({ me, state, actions }: { me: ReadyIdentity; state: Publi
 
 /**
  * 有发布者资料时分三步（./step-flow）：资料 → 自己的任务 → 写任务的表单。
- * 默认在「任务」：资料收成一行摘要（状态、名称）和「Change」。表单只有打开时才能去（「Write a new quest」或「Edit」打开，
+ * 默认在「任务」（暂停时在「资料」）：资料收成一行摘要（状态、名称）和「Change」。表单只有打开时才能去（「Write a new quest」或「Edit」打开，
  * 焦点请求会把页面带到表单；关掉或保存之后焦点回到任务列表，页面也跟着回去）。
  */
 function PublisherSteps({ publisher, state, actions }: { publisher: PublisherRow; state: PublisherPageState; actions: PublisherActions }) {
@@ -141,7 +141,8 @@ function PublisherSteps({ publisher, state, actions }: { publisher: PublisherRow
   const flow = useCloudSteps<PublisherStep>({
     prefix: STEP_PREFIX,
     steps,
-    initial: editorOpen ? "editor" : state.profile.editing ? "profile" : "quests",
+    // 暂停时从资料开始：那里写着暂停之后还能做什么、不能做什么（profile.suspended）和记下的原因。
+    initial: editorOpen ? "editor" : state.profile.editing || publisher.status === "suspended" ? "profile" : "quests",
     fallback: "quests",
     focusTarget: state.focus?.target ?? null,
     focusRequest: state.focus,
@@ -188,18 +189,16 @@ function SignUp({ state, actions }: { state: PublisherPageState; actions: Publis
         <CloudT id="connect.cloud.publisher.signup.heading" />
       </h2>
       <p>
-        <CloudT id="connect.cloud.publisher.signup.what" />{" "}
+        <CloudT id="connect.cloud.publisher.signup.what" />
+      </p>
+      <p>
+        <CloudT id="connect.cloud.publisher.signup.unverified" />{" "}
         <CloudInfo topic="connect.cloud.publisher.signup.heading">
-          <span className="block">
-            <CloudT id="connect.cloud.publisher.signup.checks" />
-          </span>
-          <span className="mt-2 block">
-            <CloudT id="connect.cloud.publisher.signup.verified_means" />
-          </span>
+          <CloudT id="connect.cloud.publisher.signup.checks" />
         </CloudInfo>
       </p>
       <p>
-        <CloudT id="connect.cloud.publisher.signup.unverified" />
+        <CloudT id="connect.cloud.publisher.signup.verified_means" />
       </p>
       {done ? (
         <div id={FOCUS_IDS.signupStatus} tabIndex={-1} role="status" className="space-y-1 font-medium">
