@@ -905,6 +905,97 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 - **隐私政策**已写明这项分享（`app/legal/privacy`，`PRIVACY_VERSION` 改为 `2026-11-30-draft-3`；2026-12-07 写明主办方只看到分档的整月总数、只计入月初之前的账号，以及「撤回会删除你的提交，它们不计入还没发布的月份；已经发布的月份统计不会重新计算」，改为 `2026-11-30-draft-4`）；政策里开关名写作「愿意匿名分享结果」/ "Share my results anonymously"，B5 的界面文字请保持一致。
 - **B5 接入流程**：已登录 → `fetchShareOutcomesConsent` 决定开关状态（`null` 显示「暂时无法读取」）→ 打开开关：用 `anonymizeOutcomeSummary(summary, { consent: true, today })` 生成对象并原样显示为预览 → 学生确认 → `giveShareOutcomesConsent`，成功后 `submitOutcomeSummary(同一个对象)`；`fetchMySubmissions` 显示「已分享 2026-11」→ 关闭开关：`withdrawShareOutcomesConsent`。未登录：开关不可用，旁边注明「登录后才能分享」；本机的「我的结果」照常可用。
 
+### Connect：原因与防护（`connect_0004`，2026-12-07 用户批准，**待实现**）
+
+状态：契约已定，代码还没写（Charles）。全部改动放在新文件 `supabase/migrations/connect_0004_reasons_and_guards.sql`（排在 `connect_0003` 之后，可重复执行）；已经跑过的 `connect_0001`–`0003` 不改。`lib/connect/cloud/` 的规则、客户端和四个页面同步改。
+
+#### 1　发布者能看到的固定原因
+
+新增列（`alter table … add column if not exists`）：
+
+| 表 | 列 | 说明 |
+|---|---|---|
+| `connect_publishers` | `status_reason` text，可空 | 发布者当前不是「已核验」的原因。只有本人和审核人读得到这一行；`status = 'verified'` 时必须为空（表约束），所以别人能读的已核验行里这一列一定是空 |
+| `connect_quests` | `review_reason` text，可空 | 任务被拒绝或移除的原因。任务表本来就只有发布者本人和审核人能读；`connect_published_quests()` 不返回这一列 |
+
+表约束：取值必须在下面的列表里。没有「其他」；自由文字的备注仍然只有审核人能读，列表不够用时由主导加一项。
+
+**发布者（`status_reason`）**
+
+| 取值 | 给发布者看的意思 | 谁写入 |
+|---|---|---|
+| `identity_not_confirmed` | 组织身份无法确认 | 审核人：unverify / suspend |
+| `website_mismatch` | 官网和填写的信息对不上 | 审核人 |
+| `email_domain_mismatch` | 邮箱域名和组织对不上 | 审核人 |
+| `contact_person_unclear` | 负责人不明确 | 审核人 |
+| `rules_broken` | 违反发布规则 | 审核人 |
+| `profile_changed` | 资料改过，需要重新核验 | 自动：已核验的发布者改了资料（`connect_update_publisher`） |
+| `upheld_reports` | 经审核确认的举报，账号已暂停（**不透露次数**） | 自动：举报成立后的自动暂停 |
+| `account_not_eligible` | 账号不再符合发布者条件（泛泛的说法，不说是哪条） | 自动：年龄段触发器 |
+| `reinstated` | 已恢复，等待重新核验 | 审核人 reinstate 时自动填，不用选 |
+
+**任务（`review_reason`）**
+
+| 取值 | 给发布者看的意思 | 谁写入 |
+|---|---|---|
+| `missing_information` | 必填信息不完整或不清楚 | 审核人：reject / remove |
+| `fee_or_upfront_payment` | 收费或要求学生先付款 | 审核人 |
+| `source_not_official` | 来源链接不是官方页面或打不开 | 审核人 |
+| `eligibility_unclear` | 资格要求不清楚 | 审核人 |
+| `not_an_opportunity` | 不是面向学生的机会 | 审核人 |
+| `unsafe_or_inappropriate` | 内容不安全或不合适 | 审核人 |
+| `duplicate` | 和已有任务重复 | 审核人 |
+| `upheld_report` | 举报成立后被移除 | 自动：举报成立移除任务 |
+
+**函数签名的变化**（新迁移 `drop function` 旧的 4 参数版本，建 5 参数版本；所有参数必填，不用的传 null）：
+
+```
+connect_review_publisher(p_account uuid, p_decision text, p_reason text, p_note text, p_seen_updated_at timestamptz) → void
+connect_review_quest(p_quest uuid, p_decision text, p_reason text, p_note text, p_seen_submitted_at timestamptz) → void
+```
+
+- unverify / suspend / reject / remove：`p_reason` 必填，且在对应列表里「审核人可选」的那几项中，否则 `reason_required`（新错误码）。备注改为可选。
+- verify / approve / reinstate：`p_reason` 必须为 null，否则 `invalid_input`。
+- 两个新函数：`security definer`、`set search_path = ''`，`revoke all … from public` 后只 `grant execute` 给 `authenticated`；`anon` 不能执行。
+- 原因什么时候清空：发布者被核验时清空 `status_reason`；任务被撤回成草稿后保留 `review_reason`（发布者改的时候还看得到），重新提交时清空。
+- `connect_handle_report`（签名不变）成立时：移除任务写 `upheld_report`，自动暂停写 `upheld_reports`。
+- 审核日志不加列：原因代码写在备注前面（`[reason] 备注`）。
+
+#### 2　批准任务时检查截止日期
+
+`connect_review_quest(…, 'approve', …)`：任务的 `deadline` 早于数据库的 UTC 当天时拒绝，错误码 `deadline_passed`（提交任务时用的同一个）。检查顺序：`not_reviewer` → `not_found` → `own_record` → `bad_transition` → `stale` → `not_verified` → `deadline_passed`。拒绝和移除不受影响。
+
+#### 3　卡片消失时拒绝待处理的邀请
+
+`connect_talent_settings` 上的触发器：卡片从有到无时（`connect_save_talent_settings` 保存后 `sharing_on` 变成 false 或一项内容都没有了，**或者审核人锁定卡片**），和 `connect_stop_sharing` 一样，把这位学生所有 `pending` 的邀请改成 `declined`；已接受的不动。不重写 `connect_0002` 里的函数。
+
+- **不能区分**：「学生自己拒绝」「保存时关掉分享」「被锁定」三种情况下，发布者读到的邀请行除 id 和时间外逐列相同，不新增任何状态或列（有测试）。
+
+#### 4　被暂停的发布者不能写草稿
+
+`connect_quests` 上加 `before insert or update` 触发器：**只拦客户端直接写表**——`current_user = 'authenticated'`、操作者（`auth.uid()`）是这条任务的发布者、且发布者状态是 `suspended` 时拒绝，返回 `connect:suspended`。`security definer` 函数里 `current_user` 是函数属主，所以撤回、删除（`connect_withdraw_quest` / `connect_delete_quest`）和暂停时把任务退回审核都不受影响：被暂停的发布者仍然可以把自己的东西收回或删掉。
+
+#### 5　每个发布者最多 20 条草稿
+
+- `connect_limit('drafts_per_publisher')` = 20（`connect_limit` 用 `create or replace` 加一项；TS 的 `CONNECT_LIMITS` 同步）。
+- `connect_quests` 的 `before insert` 触发器：先 `select … for update` 锁住这个发布者在 `connect_publishers` 的那一行，再数 `status = 'draft'` 的任务；已有 20 条时拒绝，新错误码 `draft_limit`。并发靠这把行锁（本机测试库只有一个连接，只有顺序测试；主导在测试项目上用两个连接验证一次）。
+- 只在新建时检查：撤回任务回到草稿不受这个上限限制（否则发布者收不回已发布的任务）。
+
+#### 6　新增和变化一览
+
+- **新错误码**：`reason_required`、`draft_limit`。其余用已有的（`deadline_passed`、`suspended`、`invalid_input`）。
+- **新列**：`connect_publishers.status_reason`、`connect_quests.review_reason`。
+- **签名变了的函数**：`connect_review_publisher`、`connect_review_quest`（各多一个 `p_reason`）。
+- **行为变了、签名没变**：`connect_save_talent_settings`、`connect_handle_report`、`connect_update_publisher`（写 `profile_changed`）、`connect_limit`。
+- **TypeScript**：`CONNECT_PUBLISHER_REASONS`、`CONNECT_QUEST_REASONS`（各分「审核人可选」和「自动」两组）、`CONNECT_LIMITS.drafts_per_publisher`、两个新错误码；`reviewPublisherRefusal` / `reviewQuestRefusal` 加原因和截止日期；`saveQuestDraftRefusal`（暂停、草稿上限）。客户端 `reviewPublisher` / `reviewQuest` 的输入多一个 `reason`；`PublisherRow` / `QuestRow` 多一列。
+- **页面**：审核人页面在拒绝、移除、取消核验、暂停时出现原因下拉（必选），备注变可选；发布者页面把「原因不在这里显示」换成列表里的那句话；过期任务的批准按钮禁用并说明；草稿到上限时说明。
+- **文案**：新增约 30 条 `connect.cloud.*`，原来说「原因不显示」的几条改写；清单交主导翻译（三语）。
+- **测试**：迁移文本对照 TS 列表；每个新错误码；原因只有本人和审核人读得到；已核验的行原因为空；过期任务批准被拒；关掉分享 / 锁定后邀请变 `declined` 且三种情况逐列相同；被暂停的发布者直接 insert / update 被拒、调用撤回和删除函数成功；第 20 条草稿成功、第 21 条被拒、撤回不受限。
+
+#### 7　上线顺序
+
+main 上现有页面调用的是 4 参数版本，所以**迁移、客户端和页面改动在同一个 PR 里**。上线：先合并代码，再在 Supabase 跑 `connect_0004`；Connect 云端开关（`NEXT_PUBLIC_CONNECT_CLOUD`）在这期间一直保持关闭。`docs/backend-setup.md` 的迁移顺序同步加上 `connect_0004`。
+
 ### 证据审核（B6 后端，2026-12-07 用户批准，**待实现**）
 
 状态：契约已定，代码还没写。Charles 在 C5 第二部分之后实现；实现之前 B 按这里的签名用 mock 接 Passport（草稿 PR #145 只是界面审阅稿）。
@@ -963,7 +1054,7 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 - **权限**：新表开 RLS，**不建任何策略**；`anon` 和 `authenticated` 对它没有任何直接权限（先 `revoke all`，不授任何表权限），所有读写都经函数。函数全部 `security definer`、`set search_path = ''`、对象名写全限定名；先 `revoke all … from public`，再只把下面列出的函数 `grant execute` 给 `authenticated`，`anon` 不能执行任何一个。
 - **删除账号**：`on delete set null` 只清账号 id，不改状态、不清文字，所以另有 `public.accounts` 上的 `before delete` 触发器：先把这个账号的所有 `pending` 申请改成 `withdrawn` 并清空快照，然后外键才把 `account_id` 置空。
 - **审核日志**（已有的 `connect_review_log`）：每个决定写一行，action `review_evidence`，target_kind `evidence_request`，target_id = 申请 id，`reviewer_id` = 做决定的审核人，`note` = 备注（最多 1000 字符）。`target_kind = 'evidence_request'` 的行**不能直接读表**：新迁移把现有的「审核人读全部」策略换成排除这一类的策略；这些行只能通过 `evidence_review_log()` 读，而且读不到**读取者自己提交的申请**的那些行——既是审核人又提交过证据的人，查不到是谁审了自己、写了什么备注。
-- **迁移**：已经跑过的 `connect_0001`–`0003` 不改。新迁移排在 `connect_0003` 之后（`docs/backend-setup.md` 的顺序同步），用 `alter table` 放宽 `connect_review_log.action` / `target_kind` 和 `connect_daily_counts.kind` 的取值检查，并替换上面那条读取策略。
+- **迁移**：已经跑过的 `connect_0001`–`0003` 不改。新迁移排在 `connect_0004` 之后（2026-12-07 定：先做 `connect_0004`；`docs/backend-setup.md` 的顺序同步），用 `alter table` 放宽 `connect_review_log.action` / `target_kind` 和 `connect_daily_counts.kind` 的取值检查，并替换上面那条读取策略。
 
 #### 函数
 
@@ -1193,3 +1284,4 @@ B 的界面读 `reviewStateOf` 的结果来显示。
 - 2026-12-01（上线版 C1 / C2 契约，Charles 提出、用户批准）：**`Scenario.is_sample` 从字面量 `true` 放宽为 `boolean`**（依赖字面量类型的代码——如把 `scenario.is_sample` 赋给 `true` 类型的字段——可能需要加判断）；新增可选字段 `Scenario.origin?: 'sample' | 'imported'`（缺省 = `'sample'`）和 `scenarioOrigin()`；新增类型 `OrganizerImportRecord`；`lib/store.ts` 新增存储键 `organizer_import` 及 `loadOrganizerImport` / `saveOrganizerImport` / `clearOrganizerImport`（不同步、不进备份、`clearAll` 会清掉）；`OrganizerImportRow.row` 的注释写明是电子表格行号（表头 = 第 1 行）。首页 /organizer 链接在正式模式下改为「Organizer: import a student list」。规则见「⑧ 主办方导入的名单」。
 - 2026-12-07（C6 隐私修正，用户批准，PR #140）：`OutcomeAggregate` 的数字改为档位（新增类型 `BandedCount`，`MaybeSuppressed` 保留）：`aggregateOutcomeSummaries` 的记录数、`rejected`、每个给出的格子都是 `bandCount` 档位，并加互补规则（1–9 条记录没有贡献的格子压制）；`organizer_0002` 同样改，并新增每月只算一次的快照表 `organizer_outcome_month_snapshots`、只计入月初之前建立且月初之前同意分享的账号。云端汇总的标题只有主人读得到（`organizer_summaries.title` 不给客户端列权限，新增 `organizer_my_summary_titles()`），队友看到固定字段生成的标签；成员离开或失去主办方身份时自动换邀请码。目录归属补记 `lib/organizer-cloud/` 归 Charles。`PRIVACY_VERSION` 改为 `2026-11-30-draft-4`。规则见「⑧ 主办方导入的名单」「⑧ 自愿结果汇总」。
 - 2026-12-07（B6 证据审核后端契约，Charles 提出、用户批准，**待实现**）：新增「⑧ 证据审核」一节——一张表 `evidence_review_requests`、八个函数、`lib/evidence-review/` 的纯函数和客户端；只对 `18_plus` 开放；指纹只认服务端算的；学生端只显示固定标签「Opportunity Compass reviewer」，审核人 id 和备注只在审核日志，`evidence_request` 日志行只能经 `evidence_review_log()` 读且排除读取者自己的申请；快照只在 `pending` 时存在。`lib/types.ts` 不变。目录归属补记 `lib/evidence-review/`、`supabase/migrations/evidence_review_*` 归 Charles。
+- 2026-12-07（Connect `connect_0004` 契约，Charles 提出、用户批准，**待实现**）：新增「⑧ Connect：原因与防护」一节——发布者 / 任务的固定原因（`status_reason` / `review_reason`，发布者本人可见）、`connect_review_publisher` / `connect_review_quest` 改为 5 参数（多 `p_reason`，旧版本 drop）、批准时拒绝过期任务、卡片消失（关掉分享或被锁定）时拒绝待处理邀请、被暂停的发布者不能直接写任务表、每个发布者最多 20 条草稿；新错误码 `reason_required`、`draft_limit`。证据审核的迁移改为排在 `connect_0004` 之后。**调用 `connect_review_*` 的代码需要改**（同一个 PR 里由 Charles 改）。
