@@ -30,7 +30,7 @@ const english = (key: CloudMessageKey) => CLOUD_STUDENT_MESSAGES[key as keyof ty
 
 /** P2 keys that are not in messages/ yet (or whose English changed after they were translated), in catalog order. */
 /** New with the parts of the sharing page (../step-flow.tsx): not translated yet. */
-const PENDING_STUDENT = ['connect.cloud.sharing.steps.invitations', 'connect.cloud.sharing.steps.invitations_waiting'] as const;
+const PENDING_STUDENT = [] as const;
 
 /** The P2 source files (not tests, not fixtures) that name its keys. */
 const P2_FILES = [

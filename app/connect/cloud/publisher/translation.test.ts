@@ -32,7 +32,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * profile.suspended, status.rejected and status.removed were reworded (they no longer say that the reason is not shown).
  */
 /** New with the step flow of the publisher page (../step-flow.tsx): not translated yet. */
-const PENDING_PUBLISHER = ['connect.cloud.publisher.steps.to_quests'] as const;
+const PENDING_PUBLISHER = [] as const;
 
 /** The source files of this package (both pages: the talent page reuses one publisher key). */
 const FILES = [

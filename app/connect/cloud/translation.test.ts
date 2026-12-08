@@ -28,15 +28,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * the verification); publisher_status.suspended and error.suspended point to the publisher page, which shows the reason.
  * error.reason_required and error.draft_limit are new.
  */
-const PENDING_F2 = [
-  // The step bar and (i) buttons of the long Connect pages (./step-flow.tsx): new, not translated yet.
-  'connect.cloud.common.steps_label',
-  'connect.cloud.common.step_state.completed',
-  'connect.cloud.common.step_state.upcoming',
-  'connect.cloud.common.step_title',
-  'connect.cloud.common.change',
-  'connect.cloud.common.more_about',
-] as const;
+const PENDING_F2 = [] as const;
 
 /** The F2 source files that name its keys. */
 const F2_FILES = ['./access.ts', './errors.ts', './shell.tsx', './hub-view.tsx', './page.tsx', './step-flow.tsx'];

@@ -19,7 +19,7 @@ import {
 } from "@/lib/backup";
 import { clearAll } from "@/lib/store";
 import { clearOfflineCaches, offlineQuestIds, syncSavedQuestCache } from "@/lib/pwa-cache";
-import { cloudConfigured } from "@/lib/auth/supabase";
+import { cloudConfigured } from "@/lib/auth/cloud-config";
 import Link from "next/link";
 
 /** Local calendar date as YYYY-MM-DD. */

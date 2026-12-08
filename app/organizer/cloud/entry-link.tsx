@@ -5,7 +5,7 @@
  */
 import Link from "next/link";
 import { useTranslation } from "@/components/rpg/translation";
-import { cloudConfigured } from "@/lib/auth/supabase";
+import { cloudConfigured } from "@/lib/auth/cloud-config";
 import { isImportKeyTranslated } from "../import/text";
 import { useImportText } from "../import/use-import-text";
 

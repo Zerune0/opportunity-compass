@@ -3769,5 +3769,14 @@
   "data.dangerZone": "Zona de peligro",
   "organizer.ui.advanced": "Configuración avanzada",
   "organizer.ui.budgetUsed": "Presupuesto utilizado: {used} de {budget}",
-  "organizer.ui.budgetMeter": "Presupuesto utilizado"
+  "organizer.ui.budgetMeter": "Presupuesto utilizado",
+  "connect.cloud.common.steps_label": "Partes de esta página",
+  "connect.cloud.common.step_state.completed": "Completado",
+  "connect.cloud.common.step_state.upcoming": "Aún no disponible",
+  "connect.cloud.common.step_title": "Paso {step} de {count}: {label}",
+  "connect.cloud.common.change": "Cambiar",
+  "connect.cloud.common.more_about": "Más sobre: {topic}",
+  "connect.cloud.publisher.steps.to_quests": "Continuar a tus misiones",
+  "connect.cloud.sharing.steps.invitations": "Invitaciones",
+  "connect.cloud.sharing.steps.invitations_waiting": "Invitaciones (por responder: {count})"
 }

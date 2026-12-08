@@ -3769,5 +3769,14 @@
   "data.dangerZone": "危险操作",
   "organizer.ui.advanced": "高级设置",
   "organizer.ui.budgetUsed": "已用预算：{used} / {budget}",
-  "organizer.ui.budgetMeter": "已用预算"
+  "organizer.ui.budgetMeter": "已用预算",
+  "connect.cloud.common.steps_label": "本页的几个部分",
+  "connect.cloud.common.step_state.completed": "已完成",
+  "connect.cloud.common.step_state.upcoming": "暂不可用",
+  "connect.cloud.common.step_title": "第 {step} 步，共 {count} 步：{label}",
+  "connect.cloud.common.change": "修改",
+  "connect.cloud.common.more_about": "了解更多：{topic}",
+  "connect.cloud.publisher.steps.to_quests": "继续查看你的任务",
+  "connect.cloud.sharing.steps.invitations": "邀请",
+  "connect.cloud.sharing.steps.invitations_waiting": "邀请（{count} 条待回复）"
 }
