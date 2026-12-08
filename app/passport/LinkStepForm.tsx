@@ -7,7 +7,7 @@ import { evidenceTitle } from "@/components/rpg/profile-labels";
 import { useState, type FormEvent } from "react";
 import { RpgButton } from "@/components/rpg";
 import { catalogOpportunities } from "@/lib/data";
-import { planRoutes } from "@/lib/path";
+import { classifyEvidenceLink, planRoutes } from "@/lib/path";
 import { latestPlanSnapshot, linkEvidenceToPrep, loadProfile, prepLinkKey, pushPlanSnapshot } from "@/lib/store";
 import type { EvidenceItem, Opportunity, StudentProfile } from "@/lib/types";
 import { evidenceLinkSnapshots } from "@/app/map/evidence-link-snapshots";
@@ -29,20 +29,20 @@ const catalog = catalogOpportunities();
 
 export function plannerVerdict(before: StudentProfile | null, profile: StudentProfile, opp: Opportunity, prepId: string, today: string): LinkNotice {
   const plan = planRoutes(profile, opp, { today, catalog });
-  if (plan.status === "blocked") {
-    const reason = plan.reasons[0] ?? "A required eligibility condition is not met.";
-    return { key: "Linked, but the planner shows no routes for this opportunity.", detail: reason };
-  }
-  const steps = plan.routes.flatMap((route) => route.steps).filter((step) => step.prep_item_id === prepId);
-  if (steps.length === 0) return { key: "Linked. The planner does not show this step in any route, so there is nothing to skip." };
-  if (steps.some((step) => step.skipped)) {
+  const earlier = before ? planRoutes(before, opp, { today, catalog }) : null;
+  switch (classifyEvidenceLink(earlier, plan, prepId)) {
+    case "blocked":
+      return { key: "Linked, but the planner shows no routes for this opportunity.", detail: plan.status === "blocked" ? plan.reasons[0] ?? "A required eligibility condition is not met." : undefined };
+    case "not_in_routes":
+      return { key: "Linked. The planner does not show this step in any route, so there is nothing to skip." };
     // Do not say "now" when other evidence already covered this step: the routes did not change.
-    const earlier = before ? planRoutes(before, opp, { today, catalog }) : null;
-    const wasSkipped = earlier?.status === "routes"
-      && earlier.routes.flatMap((route) => route.steps).some((step) => step.prep_item_id === prepId && step.skipped);
-    return wasSkipped ? { key: "passport.link.alreadyCovered" } : { key: "The planner now treats this step as covered." };
+    case "already_covered":
+      return { key: "passport.link.alreadyCovered" };
+    case "now_covered":
+      return { key: "The planner now treats this step as covered." };
+    case "still_listed":
+      return { key: "Linked, but the planner still lists this step." };
   }
-  return { key: "Linked, but the planner still lists this step." };
 }
 
 export function LinkStepForm({ id, item, ctx, onLinked }: Props) {

@@ -3785,9 +3785,11 @@
   "map.replay.link.notInRoutes": "This evidence is linked to a step that is not in any current route, so there was nothing to skip and the routes did not change.",
   "map.replay.link.blocked": "This opportunity has no routes right now (a required eligibility condition is not met), so the link could not change them.",
   "passport.link.alreadyCovered": "Linked. Your evidence already covered this step, so the planner already skipped it and the routes did not change.",
-  "map.step.material.resume": "Resume — add it in Quest Journal → Materials (not a Skill Passport evidence type)",
-  "map.step.material.transcript": "Transcript — add it in Quest Journal → Materials (not a Skill Passport evidence type)",
-  "map.step.material.personal_statement": "Personal statement — add it in Quest Journal → Materials (not a Skill Passport evidence type)",
-  "map.step.material.essay": "Essay — add it in Quest Journal → Materials (not a Skill Passport evidence type)",
-  "map.step.openJournalMaterials": "Open Quest Journal → Materials"
+  "map.step.material.resume": "Resume (Quest Journal → Materials)",
+  "map.step.material.transcript": "Transcript (Quest Journal → Materials)",
+  "map.step.material.personal_statement": "Personal statement (Quest Journal → Materials)",
+  "map.step.material.essay": "Essay (Quest Journal → Materials)",
+  "map.step.openJournalMaterials": "Open Quest Journal → Materials",
+  "map.step.materialNote": "Prepare this material in Quest Journal → Materials. The map's routes change only with Skill Passport evidence, so a ready material does not skip this step.",
+  "map.step.materialNoteLabel": "Where to prepare this material"
 }

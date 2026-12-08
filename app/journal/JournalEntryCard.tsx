@@ -5,6 +5,7 @@ import { useTranslation } from "@/components/rpg/translation";
 import Link from "next/link";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { evidenceCoveringTask, resolveRecordDate } from "@/lib/journal";
+import { alreadyCoveredReason } from "@/lib/path";
 import { recordJournalEvent, removeJournalEntry, toggleJournalTask } from "@/lib/store";
 import { journalOfficialUrl } from "@/lib/official-link";
 import { CONNECT_POST_TAG, ORGANIZER_DEMO_JOURNAL_NOTE, ORGANIZER_DEMO_TAG, sampleOrigin } from "@/lib/sample-origin";
@@ -111,10 +112,8 @@ export function JournalEntryCard({ entry, opportunity, profileId, profile, today
           <ul className="rpg-list">
             {entry.tasks.map((task) => {
               const covering = opportunity ? evidenceCoveringTask(profile, opportunity, task) : [];
-              // Same wording as the map's skip reason (lib/path/plan.ts), translated the same way.
-              const coveredText = covering.length > 0
-                ? translateEngineText(locale, `Already covered by ${covering.map((item) => `"${item.title}"`).join(", ")}`)
-                : null;
+              // The map's own skip reason (lib/path alreadyCoveredReason), translated the same way.
+              const coveredText = covering.length > 0 ? translateEngineText(locale, alreadyCoveredReason(covering)) : null;
               return (
                 <li key={task.id} data-covered={coveredText ? "true" : undefined}>
                   <label className="rpg-check">

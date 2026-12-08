@@ -1,10 +1,14 @@
-import { planRoutes } from "@/lib/path";
+import { classifyEvidenceLink, planRoutes } from "@/lib/path";
 import type { Opportunity, PlanResult, PlanSnapshot, StudentProfile } from "@/lib/types";
 import { nextSnapshot, planChanged, safeDiff } from "./plan-snapshots";
 
 /**
  * Why linking existing evidence left the routes unchanged. Stored in English as the last line of the link snapshot's
- * trigger_detail (like every other replay line) and translated at display time (messages/engine.ts).
+ * trigger_detail (like every other replay line); RecommendationReplay.tsx shows it under Why, translated through its
+ * LINK_NO_CHANGE_KEYS table (map.replay.link.*), not through messages/engine.ts.
+ *
+ * These sentences are already stored in snapshots in students' browsers: never change or remove one (old snapshots
+ * would stop being recognised); only add new ones, with a new key in LINK_NO_CHANGE_KEYS.
  */
 export const LINK_NO_CHANGE_REASONS = {
   already_covered: "No route change: this step was already covered by your evidence before the link, so it was already skipped.",
@@ -23,15 +27,12 @@ export function linkNoChangeReason(triggerDetail: unknown): LinkNoChangeReason |
   return (line as LinkNoChangeReason | undefined) ?? null;
 }
 
-/** When the plan did not change, say why, from the plan before the link (null when it did change). */
+/** When the plan did not change, the stored sentence for why (classification: lib/path classifyEvidenceLink). */
 function unchangedReason(before: PlanResult, after: PlanResult, prepId: string): LinkNoChangeReason | null {
   const diff = safeDiff(before, after);
   if (!diff || planChanged(before, after, diff)) return null;
-  if (before.status === "blocked") return LINK_NO_CHANGE_REASONS.blocked;
-  const steps = before.routes.flatMap((route) => route.steps).filter((step) => step.prep_item_id === prepId);
-  if (steps.length === 0) return LINK_NO_CHANGE_REASONS.not_in_routes;
-  if (steps.every((step) => step.skipped)) return LINK_NO_CHANGE_REASONS.already_covered;
-  return null;
+  const outcome = classifyEvidenceLink(before, after, prepId);
+  return outcome === "blocked" || outcome === "not_in_routes" || outcome === "already_covered" ? LINK_NO_CHANGE_REASONS[outcome] : null;
 }
 
 /** Build snapshots from a successful explicit link action, without guessing its cause later. */

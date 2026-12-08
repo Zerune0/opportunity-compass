@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyJournalEvent, evidenceCoveringTask, isJournalEvent, journalHeadline, resolveRecordDate, sortJournalHistory } from './journal';
+import { RESERVED_STEP_IDS } from './path/shared';
 import { JOURNAL_EVENTS, type EvidenceItem, type JournalEntry, type Opportunity, type StudentProfile } from './types';
 
 function entry(over: Partial<JournalEntry> = {}): JournalEntry {
@@ -221,5 +222,24 @@ describe('evidenceCoveringTask (same rule as the planner\'s skipped steps)', () 
     expect(evidenceCoveringTask(profile([ev({})]), opp, task('prep-missing'))).toEqual([]);
     expect(evidenceCoveringTask(null, opp, task('prep-a'))).toEqual([]);
     expect(evidenceCoveringTask(profile([ev({})]), { id: 'o1' } as unknown as Opportunity, task('prep-a'))).toEqual([]);
+  });
+});
+
+describe('evidenceCoveringTask ignores preparation ids the planner ignores', () => {
+  it('returns nothing for a task whose prep id clashes with a fixed route step (RESERVED_STEP_IDS)', () => {
+    const opp = {
+      id: 'o1',
+      preparation: [
+        { id: 'submit-application', title: 'Clash', skill: null, evidence_kind: null },
+        { id: 'find-partner', title: 'Clash 2', skill: null, evidence_kind: null },
+      ],
+    } as unknown as Opportunity;
+    const linkedToAll = {
+      id: 'p1',
+      evidence: [{ id: 'e1', title: 'E', kind: 'project', skills: [], status: 'self_reported', added_on: '2026-11-01', prep_item_ids: ['o1:submit-application', 'o1:find-partner'] }],
+    } as unknown as StudentProfile;
+    for (const id of RESERVED_STEP_IDS) {
+      expect(evidenceCoveringTask(linkedToAll, opp, { id: 't', title: 'T', prep_item_id: id, done: false })).toEqual([]);
+    }
   });
 });

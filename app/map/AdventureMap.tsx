@@ -12,7 +12,7 @@ import { InfoTip } from "@/components/rpg/InfoTip";
 import { SourceText } from "@/components/rpg/SourceText";
 import { useViewPreference } from "@/components/rpg/view-preference";
 import { alternativeQuestHref } from "./alternative-links";
-import { recordTarget, splitOfficial, stepFields } from "./step-details";
+import { MATERIAL_NOTE_KEY, MATERIAL_NOTE_LABEL_KEY, recordTarget, splitOfficial, stepFields } from "./step-details";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fitText, fontsReady, textMeasurers } from "./fit-text";
@@ -188,6 +188,9 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   const passport = `/passport?opp=${encodeURIComponent(opportunity.id)}`;
   // The map's "Open Skill Passport" buttons are about adding evidence for a step, so they open the Evidence tab.
   const passportEvidence = `${passport}&tab=evidence`;
+  // A material step (e.g. a personal statement) is prepared in Journal → Materials; a ready material does not skip it.
+  const materialNote = (step: RouteStep) => recordTarget(step.evidence_needed) === "journal_materials"
+    ? <> <InfoTip label={t(MATERIAL_NOTE_LABEL_KEY)}>{t(MATERIAL_NOTE_KEY)}</InfoTip></> : null;
 
   const alternatives = profile && context
     ? findAlternatives(profile, opportunity, catalog, { today: context.today, grants: context.grants })
@@ -388,7 +391,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                 setFocusedNode(index + 1);
               }}>{route.steps.map(step => <option key={step.id} value={step.id}>{stepTitle(step)}</option>)}</select></label>
               <dl className="rpg-facts map-step-facts">{stepFields(selectedStep, selectedPrep).map(([key, value]) =>
-                <div key={key}><dt>{ui(key)}</dt><dd>{key === "Why this step" ? translateEngineText(locale, value) : key === "Official requirement?" ? ui(splitOfficial(value).label) : ui(value)}</dd></div>,
+                <div key={key}><dt>{ui(key)}</dt><dd>{key === "Why this step" ? translateEngineText(locale, value) : key === "Official requirement?" ? ui(splitOfficial(value).label) : ui(value)}{key === "Evidence you can record" && materialNote(selectedStep)}</dd></div>,
               )}
               <div><dt>{t("Depends on")}</dt><dd>{selectedStep.depends_on.length ? selectedStep.depends_on.map(id => {
                 const dependency = route.steps.find(step => step.id === id);
@@ -447,7 +450,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                             <ul className="rpg-list">{item.dependencyTitles.map((title) => <li key={title}>{title}</li>)}</ul>
                           </DetailDialog>
                         </td>;
-                        if (label !== "Official requirement?") return <td data-label={ui(label)} key={label}>{label === "Evidence you can record" || value === "None" ? ui(value) : value}</td>;
+                        if (label !== "Official requirement?") return <td data-label={ui(label)} key={label}>{label === "Evidence you can record" || value === "None" ? ui(value) : value}{label === "Evidence you can record" && materialNote(item.step)}</td>;
                         const official = splitOfficial(value);
                         return <td data-label={ui(label)} key={label}>
                           <span style={{ display: "block" }}>{ui(official.label)}</span>
@@ -477,7 +480,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                               {why !== "Not recorded" && <p className="rpg-step-panel__why">{translateEngineText(locale, why)}</p>}
                               <dl className="rpg-step-panel__facts">
                                 <div><dt>{t("Time and cost")}</dt><dd>{value("Time and cost")}</dd></div>
-                                <div><dt>{t("Evidence you can record")}</dt><dd>{ui(value("Evidence you can record"))}</dd></div>
+                                <div><dt>{t("Evidence you can record")}</dt><dd>{ui(value("Evidence you can record"))}{materialNote(item.step)}</dd></div>
                                 <div><dt>{t("Depends on")}</dt><dd>{item.dependencyTitles.length === 0 ? t("None")
                                   : item.dependencyTitles.length === 1 ? item.dependencyTitles[0]
                                   : <>{t("{count} earlier steps", { count: item.dependencyTitles.length })}<ul className="rpg-step-panel__deps">{item.dependencyTitles.map((title) => <li key={title}>{title}</li>)}</ul></>}</dd></div>

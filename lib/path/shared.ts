@@ -27,6 +27,15 @@ export const SUBMIT_STEP_ID = 'submit-application';
 export const PARTNER_STEP_ID = 'find-partner';
 export const RESERVED_STEP_IDS: readonly string[] = [SUBMIT_STEP_ID, PARTNER_STEP_ID];
 
+/**
+ * 步骤被证据覆盖时的原因句（RouteStep.skip_reason），如 `Already covered by "My notebook", "Course"`。
+ * planRoutes 和 Journal（app/journal/JournalEntryCard.tsx）共用，保证两边措辞一致；
+ * 显示时由 messages/engine.ts 的 /^Already covered by (.+)$/ 模板翻译，改格式时要同时改那条模板。
+ */
+export function alreadyCoveredReason(evidence: readonly { title: string }[]): string {
+  return `Already covered by ${evidence.map((e) => `"${e.title}"`).join(', ')}`;
+}
+
 /** 报名费未写清时路线上的提醒；plan 生成、diff 用它判断「未写清 ↔ 有数字」。 */
 export const FEE_UNKNOWN_WARNING = 'The application fee is not clear on the official site and is not counted in the cost. Confirm with the organizer.';
 

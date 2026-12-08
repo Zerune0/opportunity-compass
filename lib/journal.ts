@@ -4,6 +4,7 @@
  * JournalEntry 的 application / eligibility_confirmation / decision / participated 四项互相独立，
  * 页面必须分开显示。journalHeadline 只是给列表用的一句话摘要，不能代替这四项的分开显示。
  */
+import { RESERVED_STEP_IDS } from './path/shared';
 import { findCoveringEvidence } from './reachability/coverage';
 import {
   JOURNAL_EVENTS,
@@ -147,9 +148,12 @@ export function resolveRecordDate(input: string | null | undefined, today: ISODa
  * 这条 Journal 任务是否已被学生的证据覆盖：返回覆盖它的证据（保持档案顺序），没有为 []。
  *
  * 用的是路线规划同一条规则（lib/reachability/coverage.ts 的 findCoveringEvidence；planRoutes 据此把步骤标为
- * skipped），所以 Journal 与 Adventure Map 对「哪一步已由证据完成」的判断始终一致，不另写一套。
+ * skipped），并且和 planRoutes 一样忽略 id 与固定步骤冲突的准备项（RESERVED_STEP_IDS，planRoutes 不为它们生成步骤），
+ * 所以有路线时，Journal 与 Adventure Map 对「哪一步已由证据完成」的判断一致。
+ * 机会为 blocked（硬性资格不满足，地图上没有路线）时这里照样只按证据判断：任务是否已由证据完成与资格无关。
  * 任务没有 prep_item_id（学生自己加的）、机会里找不到该准备项、或没有档案 / 证据 → []（照常当作待办）。
  * 不看 task.done：学生自己勾的「完成」是另一回事，由页面分开显示。
+ * 只看技能护照里的证据，不看 Journal 材料（Material）的状态：与地图路线一致（材料就绪不会让路线跳过步骤）。
  */
 export function evidenceCoveringTask(
   profile: StudentProfile | null | undefined,
@@ -157,6 +161,7 @@ export function evidenceCoveringTask(
   task: JournalTask,
 ): EvidenceItem[] {
   if (!profile || !Array.isArray(profile.evidence) || !task.prep_item_id) return [];
+  if (RESERVED_STEP_IDS.includes(task.prep_item_id)) return [];
   const preps = Array.isArray(opportunity.preparation) ? opportunity.preparation : [];
   const prep = preps.find((item) => item && item.id === task.prep_item_id);
   return prep ? findCoveringEvidence(profile, opportunity, prep) : [];

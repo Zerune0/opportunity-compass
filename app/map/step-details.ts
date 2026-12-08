@@ -17,7 +17,9 @@ const evidenceLabels: Record<EvidenceKind | MaterialKind, string> = {
  * (MaterialKind) before its evidence_kind (EvidenceKind), so it can be a material such as "personal_statement" that the
  * Skill Passport's evidence type list does not offer. Those are recorded in Quest Journal → Materials (Material.kind);
  * a code the Passport list offers (including portfolio / recommendation_letter / other, which are both) stays Passport
- * evidence. null = the step records nothing.
+ * evidence. null = the step records nothing. A ready material does not make planRoutes skip the step (only Passport
+ * evidence does; the Journal's own cross-quest plan counts ready materials), so the map adds MATERIAL_NOTE_KEY behind
+ * an info button next to a material value.
  */
 export type RecordTarget = "passport_evidence" | "journal_materials";
 
@@ -25,6 +27,10 @@ export function recordTarget(kind: RouteStep["evidence_needed"]): RecordTarget |
   if (kind == null) return null;
   return (passportEvidenceKinds as readonly string[]).includes(kind) ? "passport_evidence" : "journal_materials";
 }
+
+/** The longer note for a material step: where to prepare it, and that a ready material does not skip the step. */
+export const MATERIAL_NOTE_KEY: MessageKey = "map.step.materialNote";
+export const MATERIAL_NOTE_LABEL_KEY: MessageKey = "map.step.materialNoteLabel";
 
 /** Material-only kinds, with text that says where to record them (message keys; the page translates them). */
 const journalMaterialLabels: Partial<Record<MaterialKind, MessageKey>> = {

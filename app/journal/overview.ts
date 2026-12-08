@@ -11,8 +11,10 @@ export type OverviewTask = OverviewItem & { task: JournalTask };
  * come from this one list, earliest deadline first (no deadline last). The Applications tab still shows every entry.
  *
  * Current tasks and the next action are the tasks still to do: not ticked done, and (when the profile is given) not
- * already covered by the student's evidence. Coverage uses the planner's own rule (evidenceCoveringTask), so a step the
- * Adventure Map shows as skipped is never listed here as a to-do.
+ * already covered by the student's Skill Passport evidence. Coverage uses the planner's own rule (evidenceCoveringTask),
+ * so a step the Adventure Map shows as skipped is never listed here as a to-do. When the opportunity is blocked (the
+ * map shows no routes) coverage is still judged from the evidence alone. Ready Journal materials do not count, as on
+ * the map.
  */
 export function journalOverview(
   entries: readonly JournalEntry[],
