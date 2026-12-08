@@ -240,8 +240,8 @@ const SNAPSHOT_KEYS = ['description', 'kind', 'skills', 'title', 'url'] as const
  * - 不是正好 5 个键的对象（值为 undefined 的键也算有问题：JSON 里会丢掉）→ 只有一条 { field: 'snapshot' }。
  * - title：不是 1–120 个字符或是空白 → invalid_input；否则像联系方式 → contact_in_title。
  * - kind：不在 EVIDENCE_REVIEW_KINDS 里 → invalid_input。
- * - skills：不是字符串数组、去重后超过 20 项、某项不是 1–60 个字符或是空白、某项像联系方式 → invalid_input
- *   （契约说「像联系方式的内容直接拒绝」，技能没有单独的代码，用 invalid_input）。
+ * - skills：不是字符串数组、去重后超过 20 项、某项不是 1–60 个字符或是空白 → invalid_input。不查像不像联系方式
+ *   （2026-12-08 用户决定：ASP.NET、Socket.IO 这类技能名会被误判成网址）。
  * - url：不是 null 也不是合格的链接（urlProblem）→ invalid_input。
  * - description：不是 null 也不是字符串、或去掉空白不算超过 1000 个字符 → invalid_input；空白按 null（没有问题）；
  *   否则像联系方式 → contact_in_description。
@@ -283,7 +283,7 @@ function problemsOf(snapshot: unknown, contact: boolean): SnapshotProblem[] {
     const list = canonicalSkills(skills);
     if (
       list.length > EVIDENCE_REVIEW_MAX.skills ||
-      list.some((s) => !between(charLength(s), 1, EVIDENCE_REVIEW_MAX.skill) || isBlankText(s) || (contact && noteLooksLikeContact(s)))
+      list.some((s) => !between(charLength(s), 1, EVIDENCE_REVIEW_MAX.skill) || isBlankText(s))
     ) {
       out.push({ field: 'skills', code: 'invalid_input' });
     }

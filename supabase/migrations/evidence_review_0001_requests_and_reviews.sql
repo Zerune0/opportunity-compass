@@ -2,6 +2,8 @@
 -- 契约见 CONTRACT.md「证据审核（B6 后端…）」。TS 一侧的同一套规则在 lib/evidence-review/（rules.ts、fingerprint.ts），
 -- 测试逐条比对（lib/evidence-review/migration.test.ts 比文本，*.db.test.ts 在 PGlite 里真正执行本文件）。
 -- 含义：reviewed 只表示「一位审核人打开看过，内容和链接对得上」，不是技能认证。
+-- - 像联系方式的内容（connect_looks_like_contact）只查 title 和 description（contact_in_title / contact_in_description）。
+--   skills 不查（2026-12-08 用户决定：ASP.NET、Socket.IO 这类技能名会被误判成网址），只查结构和长度；url 也不查。
 -- - 只对 18_plus 账号开放：13–17 岁提交一律 adults_only；账号改成未成年时，待审核的申请立即撤回（见触发器）。
 -- - 一张表 evidence_review_requests：开 RLS、不建任何策略、anon / authenticated 没有任何表权限，所有读写都经下面的函数。
 --   表里不存审核人 id、不存备注：两者只写进已有的审核记录 connect_review_log（action review_evidence，
@@ -258,7 +260,7 @@ revoke all on function public.evidence_review_withdraw_pending_of(uuid) from aut
 -- ───────── 学生：提交 ─────────
 -- 检查顺序（= TS 的 submitRefusal）：not_signed_in → no_account → adults_only（账号不是 18_plus）→
 -- invalid_input（evidence_id 不是 1–64 个字符或是空白；快照不是正好 5 个键的对象；title 不是 1–120 个字符或是空白；
--- kind 不在清单里；skills 不是字符串数组、去重后超过 20 项、某项不是 1–60 个字符或是空白、某项像联系方式；
+-- kind 不在清单里；skills 不是字符串数组、去重后超过 20 项、某项不是 1–60 个字符或是空白；
 -- url 不是 null 也不是合格的链接；description 不是 null 也不是字符串、空白按 null、超过 1000 个字符）→
 -- contact_in_title → contact_in_description（connect_looks_like_contact）→
 -- 这个账号已有一条指纹相同、状态为 reviewed 的申请：直接返回那一条（不新建、不计入当日次数）→
@@ -342,7 +344,6 @@ begin
     select 1 from unnest(v_skills) as s (skill)
     where char_length(s.skill) not between 1 and 60
        or public.evidence_review_is_blank(s.skill)
-       or public.connect_looks_like_contact(s.skill)
   ) then
     raise exception 'evidence_review:invalid_input';
   end if;

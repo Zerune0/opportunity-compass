@@ -155,7 +155,6 @@ describe('snapshotProblems', () => {
       [{ skills: [' '] }, 'skills'],
       [{ skills: ['x'.repeat(61)] }, 'skills'],
       [{ skills: Array.from({ length: 21 }, (_, i) => `s${i}`) }, 'skills'],
-      [{ skills: ['me@example.org'] }, 'skills'],
       [{ url: 'http://x.example.org' }, 'url'],
       [{ url: '' }, 'url'],
       [{ description: 'x'.repeat(1001) }, 'description'],
@@ -180,10 +179,13 @@ describe('snapshotProblems', () => {
     ]);
     // 只看结构的版本不报联系方式（技能里的也不报），结构问题照报。
     const contactLike = { ...GOOD_SNAPSHOT, title: 'jane@example.org', skills: ['me@example.org'], description: 'call 555 123 4567' };
-    expect(snapshotProblems(contactLike).length).toBe(3);
+    expect(snapshotProblems(contactLike).length).toBe(2);
     expect(snapshotShapeProblems(contactLike)).toEqual([]);
     expect(snapshotShapeProblems({ ...contactLike, kind: 'x' })).toEqual([{ field: 'kind', code: 'invalid_input' }]);
     expect(snapshotShapeProblems(null)).toEqual([{ field: 'snapshot', code: 'invalid_input' }]);
+    // 技能不查联系方式：ASP.NET、Socket.IO 这类技能名照收；标题里的联系方式照样拒绝。
+    expect(snapshotProblems({ ...GOOD_SNAPSHOT, skills: ['ASP.NET', 'Socket.IO', 'node.js'] })).toEqual([]);
+    expect(snapshotProblems({ ...GOOD_SNAPSHOT, skills: ['ASP.NET'], title: 'Mail jane@example.org' })).toEqual([{ field: 'title', code: 'contact_in_title' }]);
     // 链接本身不按联系方式检查（它就是证据的链接）。
     expect(snapshotProblems({ ...GOOD_SNAPSHOT, url: 'https://example.com/jane' })).toEqual([]);
   });

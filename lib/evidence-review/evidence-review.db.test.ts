@@ -307,7 +307,6 @@ describe('evidence_review_submit', () => {
       ['ev', { ...GOOD_SNAPSHOT, skills: [''] }],
       ['ev', { ...GOOD_SNAPSHOT, skills: ['x'.repeat(61)] }],
       ['ev', { ...GOOD_SNAPSHOT, skills: Array.from({ length: 21 }, (_, i) => `s${i}`) }],
-      ['ev', { ...GOOD_SNAPSHOT, skills: ['call 555 123 4567'] }],
       ['ev', { ...GOOD_SNAPSHOT, url: 'http://x.example.org' }],
       ['ev', { ...GOOD_SNAPSHOT, url: '' }],
       ['ev', { ...GOOD_SNAPSHOT, url: 'https://a b' }],
@@ -328,6 +327,19 @@ describe('evidence_review_submit', () => {
     // 边界上的值都收；被拒绝的调用不计入当日次数（上面三十次被拒绝之后还能提交）。
     const r = await submit(student, 'x'.repeat(64), { ...GOOD_SNAPSHOT, title: '中'.repeat(120), description: '𝒜'.repeat(1000), skills: ['x'.repeat(60)] });
     expect(r.status).toBe('pending');
+  });
+
+  it('skills are not checked for contact details (ASP.NET, Socket.IO are accepted); a title with contact details is still refused', async () => {
+    const student = await adult();
+    const snap = freshSnapshot({ skills: ['ASP.NET', 'Socket.IO'] });
+    expect(snapshotProblems(snap)).toEqual([]);
+    const r = await submit(student, 'ev-skills-dots', snap);
+    expect(r.status).toBe('pending');
+    expect((await requestRow(r.id)).snapshot).toMatchObject({ skills: ['ASP.NET', 'Socket.IO'] });
+    expect(r.fingerprint).toBe(await evidenceFingerprint(snap));
+    const bad = freshSnapshot({ skills: ['ASP.NET'], title: 'Write to jane@example.org' });
+    expect(firstSnapshotCode(snapshotProblems(bad))).toBe('contact_in_title');
+    expect(await submitRefused(student, 'ev-skills-title', bad)).toBe('contact_in_title');
   });
 
   it('stores the normalized snapshot and returns { id, fingerprint, status, submitted_at }', async () => {
