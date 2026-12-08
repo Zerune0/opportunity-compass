@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RpgButton } from "@/components/rpg";
 import { InfoTip } from "@/components/rpg/InfoTip";
 import { useTranslation } from "@/components/rpg/translation";
 import type { EvidenceItem } from "@/lib/types";
+
+import { getSupabase } from "@/lib/auth/supabase";
+import { evidenceFingerprint, snapshotOf, reviewStateOf, fetchMyRequests, submitRequest, withdrawRequest, pendingRequestIdFor, type MyRequest } from "@/lib/evidence-review";
 
 export type ReviewEligibility = "checking" | "signed_out" | "minor" | "adult" | "unavailable";
 export type ReviewReason = "link_unavailable" | "content_unavailable" | "content_mismatch";
@@ -33,24 +36,54 @@ export function matchingReview(item: EvidenceItem, review: EvidenceReviewPreview
   return same ? review : null;
 }
 
-export function EvidenceReviewPanel({ item, eligibility, review, submitError }: {
+export function EvidenceReviewPanel({ item, eligibility, submitError }: {
   item: EvidenceItem;
   eligibility: ReviewEligibility;
   review?: EvidenceReviewPreview | null;
   submitError?: ReviewSubmitError | null;
 }) {
   const { t, locale } = useTranslation();
-  const [mockReview, setMockReview] = useState<EvidenceReviewPreview | null>(null);
-  const current = matchingReview(item, review);
-  const preview = process.env.NODE_ENV === "development";
-  const mockCurrent = matchingReview(item, mockReview);
-  const pending = current?.state === "pending" || (preview && mockCurrent?.state === "pending" && !current);
-  const enabled = eligibility === "adult" && preview && !pending && !current;
+  const [loaded, setLoaded] = useState<{ key: string; rows: MyRequest[]; fingerprint: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const key = JSON.stringify([item.id, snapshotOf(item), eligibility, revision]);
+  useEffect(() => {
+    let active = true;
+    const sb = getSupabase();
+    if (!sb || eligibility !== "adult") return;
+    void Promise.all([fetchMyRequests(sb), evidenceFingerprint(snapshotOf(item))]).then(([result, fingerprint]) => {
+      if (!active) return;
+      if (result.ok) setLoaded({ key, rows: result.value, fingerprint });
+      else setError(result.code);
+    }).catch(() => { if (active) setError("error"); });
+    const { data: auth } = sb.auth.onAuthStateChange(() => {
+      active = false; setLoaded(null); setError(null); setRevision(value => value + 1);
+    });
+    return () => { active = false; auth.subscription.unsubscribe(); };
+  }, [key, eligibility, item]);
+  const valid = loaded?.key === key ? loaded : null;
+  const state = valid ? reviewStateOf(valid.fingerprint, item.id, valid.rows) : { state: "none" as const };
+  const current = state.state === "reviewed" ? { state: "reviewed" as const, decidedOn: state.decidedAt } :
+    state.state === "not_confirmed" ? { state: "not_confirmed" as const, decidedOn: state.decidedAt, reason: state.reason } : null;
+  const pending = state.state === "pending";
+  const enabled = eligibility === "adult" && !!valid && !busy && !pending;
   const reason = eligibility === "minor" ? t("passport.review.minor") :
     eligibility === "signed_out" ? t("passport.review.sign_in") :
     eligibility === "checking" ? t("passport.review.checking") :
-    eligibility === "adult" && preview ? t("passport.review.mock_only") :
-    t("passport.review.unavailable");
+    eligibility !== "adult" ? t("passport.review.unavailable") : "";
+  async function submit() {
+    const sb = getSupabase();
+    if (!sb || !valid || !enabled) return;
+    setBusy(true); setError(null);
+    try {
+      const old = pendingRequestIdFor(item.id, valid.rows);
+      if (old) { const result = await withdrawRequest(sb, old); if (!result.ok) { setError(result.code); return; } }
+      const result = await submitRequest(sb, item.id, snapshotOf(item));
+      if (!result.ok) setError(result.code);
+      setRevision(value => value + 1);
+    } finally { setBusy(false); }
+  }
 
   return <section className="rpg-stack" lang={locale} aria-label={t("passport.review.heading")}>
     {current?.state === "reviewed" ? <p className="rpg-small">
@@ -65,15 +98,13 @@ export function EvidenceReviewPanel({ item, eligibility, review, submitError }: 
     </p> : null}
     {pending && <p className="rpg-small" role="status">{t("passport.review.pending")}</p>}
     {submitError && <p className="rpg-small" role="alert">{t(`passport.review.error.${submitError}`)}</p>}
-    {!current && !pending && <>
+    {state.state !== "reviewed" && !pending && <>
       <p className="rpg-small">{t("passport.review.before_submit")}</p>
-      <RpgButton type="button" variant="secondary" disabled={!enabled} onClick={() => setMockReview({
-        state: "pending", content: { title: item.title, kind: item.kind, skills: [...item.skills], url: item.url, description: item.description },
-      })}>
+      <RpgButton type="button" variant="secondary" disabled={!enabled} onClick={() => void submit()}>
         {t("passport.review.submit")}
       </RpgButton>
       <p className="rpg-small rpg-muted">{reason}</p>
     </>}
-    {mockCurrent && <p className="rpg-small rpg-muted">{t("passport.review.mock_only")}</p>}
+    {error && <p role="alert">{t(error === "contact_in_title" || error === "contact_in_description" ? `passport.review.error.${error}` : "passport.review.unavailable")}</p>}
   </section>;
 }
