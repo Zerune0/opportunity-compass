@@ -7,7 +7,7 @@ import { useId, useRef, useState } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import type { EvidenceItem, ViewPreference } from "@/lib/types";
 import { EvidenceEditForm } from "./EvidenceEditForm";
-import { EvidenceReviewPanel, type EvidenceReviewPreview, type ReviewEligibility } from "./EvidenceReviewPanel";
+import { EvidenceReviewPanel, type ReviewEligibility } from "./EvidenceReviewPanel";
 import { EvidenceLinks } from "./EvidenceLinks";
 import { isHttpUrl, kindLabel, statusLabels, type LinkContext } from "./evidence-shared";
 
@@ -20,7 +20,6 @@ type Props = {
   /** Classic (default) is a plain card; Adventure is an inventory slot with the same controls. */
   view?: ViewPreference;
   reviewEligibility?: ReviewEligibility;
-  review?: EvidenceReviewPreview | null;
 };
 
 export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic", reviewEligibility = "unavailable" }: Props) {

@@ -12,34 +12,15 @@ import { evidenceFingerprint, snapshotOf, reviewStateOf, fetchMyRequests, submit
 export type ReviewEligibility = "checking" | "signed_out" | "minor" | "adult" | "unavailable";
 export type ReviewReason = "link_unavailable" | "content_unavailable" | "content_mismatch";
 export type ReviewSubmitError = "contact_in_title" | "contact_in_description";
-type ReviewContent = Pick<EvidenceItem, "title" | "kind" | "skills" | "url" | "description">;
-export type EvidenceReviewPreview = {
-  state: "pending";
-  /** This is a mock snapshot. The real adapter must obtain a matching result from the server. */
-  content: ReviewContent;
-} | { state: "reviewed"; content: ReviewContent; decidedOn: string } |
-  { state: "not_confirmed"; content: ReviewContent; decidedOn: string; reason: ReviewReason };
-
 const REASON_KEYS = {
   link_unavailable: "passport.review.reason.link_unavailable",
   content_unavailable: "passport.review.reason.content_unavailable",
   content_mismatch: "passport.review.reason.content_mismatch",
 } as const;
 
-/** A review belongs to the exact content submitted. Local status alone never proves a review. */
-export function matchingReview(item: EvidenceItem, review: EvidenceReviewPreview | null | undefined): EvidenceReviewPreview | null {
-  if (!review) return null;
-  const same = review.content.title === item.title && review.content.kind === item.kind &&
-    JSON.stringify(review.content.skills) === JSON.stringify(item.skills) &&
-    (review.content.url ?? null) === (item.url ?? null) &&
-    (review.content.description ?? null) === (item.description ?? null);
-  return same ? review : null;
-}
-
 export function EvidenceReviewPanel({ item, eligibility, submitError }: {
   item: EvidenceItem;
   eligibility: ReviewEligibility;
-  review?: EvidenceReviewPreview | null;
   submitError?: ReviewSubmitError | null;
 }) {
   const { t, locale } = useTranslation();
