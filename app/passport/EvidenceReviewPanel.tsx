@@ -57,7 +57,9 @@ export function EvidenceReviewPanel({ item, eligibility, submitError }: {
       if (result.ok) setLoaded({ key, rows: result.value, fingerprint });
       else setError(result.code);
     }).catch(() => { if (active) setError("error"); });
-    const { data: auth } = sb.auth.onAuthStateChange(() => {
+    const { data: auth } = sb.auth.onAuthStateChange((event) => {
+      // INITIAL_SESSION is sent on every subscription; refreshing for it would loop.
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       active = false; setLoaded(null); setError(null); setRevision(value => value + 1);
     });
     return () => { active = false; auth.subscription.unsubscribe(); };
