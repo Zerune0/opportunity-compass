@@ -53,7 +53,7 @@ const english = (key: CloudMessageKey) => CLOUD_REVIEW_MESSAGES[key as keyof typ
  * connect_0004: field.reason and the reason keys are new; intro, published.intro, quest.deadline_passed, uphold.lock_card, effect.unverify,
  * effect.suspend, effect.reject and effect.remove were reworded.
  */
-const PENDING_REVIEW = [] as const;
+const PENDING_REVIEW = ['connect.cloud.review.reason.quest.deadline_passed'] as const;
 
 /** The P3 source files (not tests, not fixtures) that name its keys. */
 const P3_FILES = ['./page.tsx', './review-page.tsx', './present.ts', './ui.tsx', './content.tsx', './review-view.tsx', './reports-view.tsx'];
@@ -61,7 +61,7 @@ const VIEW_FILES = ['./ui.tsx', './content.tsx', './review-view.tsx', './reports
 
 describe('P3 keys and the dictionaries', () => {
   it('exactly the keys in PENDING_REVIEW fall back to English; every other P3 key uses the dictionaries', () => {
-    expect(KEYS).toHaveLength(271);
+    expect(KEYS).toHaveLength(272);
     expect(PENDING).toEqual([...PENDING_REVIEW]);
     expect(TRANSLATED).toEqual(KEYS.filter((key) => !(PENDING_REVIEW as readonly string[]).includes(key)));
   });

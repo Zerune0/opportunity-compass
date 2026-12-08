@@ -337,6 +337,8 @@ describe('connect_0004: reject, remove, unverify and suspend need a reason chose
     p.actions.ask({ kind: 'publisher', section: 'lookup', id: PUB_C, decision: 'reinstate' });
     p = await settled();
     p.actions.reason('rules_broken');
+    // 第二轮：恢复的说明必须写。
+    p.actions.note('Appeal accepted.');
     p = render();
     p.actions.decide();
     await settled();
@@ -345,6 +347,50 @@ describe('connect_0004: reject, remove, unverify and suspend need a reason chose
       ['verify', null],
       ['reinstate', null],
     ]);
+  });
+
+  it('second round: reinstate without a note sends nothing and the panel asks for a note; with one it is sent', async () => {
+    let p = await load();
+    p.actions.lookupStatus('suspended');
+    p = render();
+    p.actions.ask({ kind: 'publisher', section: 'lookup', id: PUB_C, decision: 'reinstate' });
+    p = await settled();
+    const sessions = sessionReads();
+    p.actions.note('   ');
+    p = render();
+    p.actions.decide();
+    p = await settled();
+    expect(writes()).toEqual([]);
+    expect(sessionReads()).toBe(sessions);
+    expect(p.data.decision).toMatchObject({ phase: 'ready', problem: { key: 'connect.cloud.review.note.required' } });
+    p.actions.note('Appeal accepted.');
+    p = render();
+    p.actions.decide();
+    await settled();
+    expect(writes().map((c) => [c.target, c.args?.p_decision, c.args?.p_reason, c.args?.p_note])).toEqual([
+      ['connect_review_publisher', 'reinstate', null, 'Appeal accepted.'],
+    ]);
+  });
+
+  it('second round: deadline_passed can be chosen to reject, not to remove (nothing is sent)', async () => {
+    let p = await load();
+    p.actions.ask(REMOVE);
+    p = await settled();
+    p.actions.reason('deadline_passed');
+    p = render();
+    p.actions.decide();
+    p = await settled();
+    expect(writes()).toEqual([]);
+    expect(p.data.decision).toMatchObject({ phase: 'ready', problem: { key: 'connect.cloud.error.reason_required' } });
+    p.actions.cancel();
+    p = render();
+    p.actions.ask(REJECT);
+    p = await settled();
+    p.actions.reason('deadline_passed');
+    p = render();
+    p.actions.decide();
+    await settled();
+    expect(writes().map((c) => [c.target, c.args?.p_decision, c.args?.p_reason])).toEqual([['connect_review_quest', 'reject', 'deadline_passed']]);
   });
 
   it('L1: choosing a reason clears "Choose a reason"; typing a note does not; a note problem is cleared by typing, not by a reason', async () => {

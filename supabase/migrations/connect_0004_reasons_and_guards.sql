@@ -1,4 +1,4 @@
--- Opportunity Compass · Connect：原因与防护（connect_0004，2026-12-07）
+-- Opportunity Compass · Connect：原因与防护（connect_0004，2026-12-07；2026-12-08 第二轮修订）
 -- 契约见 CONTRACT.md「Connect：原因与防护」。通用规则见 connect_0001 的开头（只对登录用户开放、带规则的写入走
 -- security definer 函数、'connect:<代码>'、加锁顺序）。
 -- 已经跑过的 connect_0001–0003 不改：这里用 alter table 加列和约束；签名不变、行为要变的函数用 create or replace 换掉
@@ -10,13 +10,18 @@
 --    所以只有本人和审核人读得到原因。任务表本来就只有发布者本人和审核人能读；connect_published_quests()、
 --    connect_my_invitations()、举报的 snapshot 都不带这一列。自由文字的说明仍然只写进审核记录（只有审核人能读）。
 -- 2. connect_review_publisher / connect_review_quest 改为 5 个参数（多 p_reason）：unverify / suspend / reject / remove
---    必须选审核人可选的原因（reason_required），verify / approve / reinstate 不能带原因（invalid_input）；说明都改为可选。
+--    必须选审核人可选的原因（reason_required；deadline_passed 只能用于 reject），verify / approve / reinstate 不能带原因
+--    （invalid_input）；说明除 reinstate 外都改为可选（reinstate 没有原因代码，说明仍然必须写：note_required）。
 --    审核记录不加列：审核人选的原因写在说明前面（`[原因] 说明`）。通过任务时截止日期早于数据库的 UTC 当天 → deadline_passed。
 -- 3. 卡片从有到无时（保存时关掉分享或什么都没分享了、停止分享、清空设置、审核人锁定、年龄段改为未成年）：发给这位学生的
---    待回应邀请改为已拒绝，responded_at 和学生自己拒绝时一样是当时的时间（发布者读到的行看不出是哪一种）。
--- 4. 被暂停的发布者不能直接写任务表（新建、修改草稿）；撤回、删除走 security definer 函数，不受影响。
--- 5. 每个发布者最多 connect_limit('drafts_per_publisher') 条草稿（只在新建时检查）。
--- 在 connect_0003 之后运行；可以重复运行，也可以在已经有数据的库上运行（旧的行按审核记录补上能确定的原因，见「旧数据」）。
+--    待回应邀请改为已拒绝，responded_at 和学生自己拒绝时一样是当时的时间（发布者读到的行看不出是哪一种）。运行时把
+--    以前就没有卡片、却还有待回应邀请的也改为已拒绝（第二轮）。
+-- 4. 被暂停的发布者不能直接写任务表（新建、修改草稿）；撤回、删除走 security definer 函数，不受影响。新建时草稿上限的
+--    触发器锁住发布者行之后再查一次暂停（第二轮），堵住暂停恰好在新建途中提交的竞态。
+-- 5. 每个发布者最多 connect_limit('drafts_per_publisher') 条从未提交过审核的草稿（只在新建时检查；撤回成草稿的不算，
+--    第二轮）。以后不得新增替别的账号新建任务的 security definer 函数（会绕过这个上限，见那一节）。
+-- 在 connect_0003 之后运行；可以重复运行，也可以在已经有数据的库上运行（旧的行按审核记录补上能确定的原因、没有卡片的
+-- 学生的待回应邀请改为已拒绝，见两处「旧数据」）。
 -- 运行须知：
 -- - 重新运行 connect_0001–0003 中的任何一个（哪怕只重新运行 connect_0001）之后，都要再运行一遍这个文件。它们会换回旧的
 --   函数体：connect_limit 没有 drafts_per_publisher（读不到上限时一律拒绝，之后每次新建草稿都是 draft_limit）、旧的
@@ -25,14 +30,15 @@
 -- - 和前三个文件一样没有包在 begin … commit 里：整个文件一次运行（Supabase 的 SQL 编辑器就是这样）。逐条运行时如果在
 --   「drop function 旧的审核函数」和「create 新的」之间出错，库里就没有这个审核函数了：改好后把整个文件再运行一遍。
 -- - 三个 add constraint … check 会在持锁期间扫描整张表（期间别的读写要等）；现在行数很少、云端开关关着，没有影响。
--- 和契约字面写法不同的两处：
--- - 草稿上限锁发布者行用 select … for no key update（契约写的是 for update），因为 connect_0001 开头规定锁发布者行一律用
---   它：两个 for no key update 互相等待，同样把同一个发布者的新建排成队；它又不挡别的表插入时外键检查加的 for key share
---   （学生屏蔽、举报这个发布者时不用等）。数草稿是加锁之后的另一条语句：在 READ COMMITTED（PostgREST 和 SQL 编辑器的
---   默认）下它取新的快照，数得到刚提交的那一条；在 REPEATABLE READ / SERIALIZABLE 下两条并发的新建会各自数到旧的数目、
---   都通过（换成 for update 也一样）。这个上限依赖 READ COMMITTED。
--- - 「卡片消失 → 待回应的邀请改为已拒绝」挂在 connect_talent_cards 的删除上（契约写的是 connect_talent_settings 上的
---   触发器），理由见那一节。副作用：用服务端密钥或在 SQL 编辑器里直接删卡片行，也会拒绝发给这张卡片的待回应邀请。
+-- 第一版和契约字面写法不同的两处，第二轮修订后契约已经改成这里的写法（不再是偏离），说明留着：
+-- - 草稿上限锁发布者行用 select … for no key update（契约第一版写的是 for update），因为 connect_0001 开头规定锁发布者行
+--   一律用它：两个 for no key update 互相等待，同样把同一个发布者的新建排成队；它又不挡别的表插入时外键检查加的
+--   for key share（学生屏蔽、举报这个发布者时不用等）。再读暂停状态、数草稿是加锁之后的另外两条语句：在 READ COMMITTED
+--   （PostgREST 和 SQL 编辑器的默认）下它们取新的快照，看得到刚提交的暂停和草稿；在 REPEATABLE READ / SERIALIZABLE 下
+--   两条并发的新建会各自数到旧的数目、都通过（换成 for update 也一样）。这个上限和暂停复查依赖 READ COMMITTED。
+-- - 「卡片消失 → 待回应的邀请改为已拒绝」挂在 connect_talent_cards 的删除上（契约第一版写的是 connect_talent_settings
+--   上的触发器），理由见那一节。副作用：用服务端密钥或在 SQL 编辑器里直接删卡片行，也会拒绝发给这张卡片的待回应邀请。
+-- 这一版和契约的不同：没有。
 -- 审核记录只记审核人选的原因：只有 unverify / suspend / reject / remove 的说明前面有「[原因]」。自动写的原因（reinstated、
 -- upheld_report、upheld_reports、account_not_eligible）不进说明，profile_changed 和以前一样不写审核记录。verify / approve /
 -- reinstate 的说明原样保存，审核人自己写的以「[…]」开头的说明看起来和原因前缀一样：以后要从审核记录里读原因时，只对上面
@@ -73,7 +79,7 @@ alter table public.connect_publishers add constraint connect_publishers_verified
 alter table public.connect_quests drop constraint if exists connect_quests_review_reason_check;
 alter table public.connect_quests add constraint connect_quests_review_reason_check check (review_reason is null or review_reason in (
   'missing_information', 'fee_or_upfront_payment', 'source_not_official', 'eligibility_unclear',
-  'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate',
+  'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate', 'deadline_passed',
   'upheld_report'
 ));
 
@@ -206,10 +212,11 @@ grant execute on function public.connect_update_publisher(text, text, text, text
 -- 检查顺序：不是审核人 → 审核自己（own_record）→ 找不到 → 决定和状态不符（bad_transition）→
 -- verify 时 p_seen_updated_at 不等于资料的 updated_at（stale；其他决定不看这个参数）→
 -- unverify / suspend 没有选审核人可选的原因（reason_required）/ verify / reinstate 带了原因（invalid_input）→
--- 说明超过 1000 个字符（invalid_input；说明可以不写）→ verify 时账号不是成年账号（adults_only）。
+-- reinstate 没写说明（note_required：恢复是撤销一项处置，没有原因代码，说明是唯一的理由记录）→
+-- 说明超过 1000 个字符（invalid_input；verify / unverify / suspend 的说明可以不写）→ verify 时账号不是成年账号（adults_only）。
 -- 每次都写审核记录：审核人选了原因时说明写成「[原因] 说明」（没写说明时只有「[原因]」），否则就是说明。
--- 和 connect_0001 的 4 个参数的版本相比：多了 p_reason 和原因的检查、不再要求写说明（note_required）、四种决定都写
--- status_reason、审核记录的说明前面加原因；其余照抄。旧的版本删除（不留重载）。
+-- 和 connect_0001 的 4 个参数的版本相比：多了 p_reason 和原因的检查、说明只有 reinstate 必须写（以前除 verify 外都要写）、
+-- 四种决定都写 status_reason、审核记录的说明前面加原因；其余照抄。旧的版本删除（不留重载）。
 drop function if exists public.connect_review_publisher(uuid, text, text, timestamptz);
 
 create or replace function public.connect_review_publisher(p_account uuid, p_decision text, p_reason text, p_note text, p_seen_updated_at timestamptz)
@@ -261,6 +268,9 @@ begin
     end if;
   elsif p_reason is not null then
     raise exception 'connect:invalid_input';
+  end if;
+  if v_action = 'reinstate_publisher' and v_note is null then
+    raise exception 'connect:note_required';
   end if;
   if v_note is not null and char_length(v_note) > 1000 then
     raise exception 'connect:invalid_input';
@@ -361,8 +371,9 @@ grant execute on function public.connect_submit_quest(uuid) to authenticated;
 -- （这两个写审核人选的原因）。拒绝和移除不看截止日期。
 -- 检查顺序：不是审核人 → 找不到或是草稿（not_found：草稿对审核人等于不存在）→ 审核自己的任务（own_record）→
 -- 决定和状态不符（bad_transition）→ approve / reject 时 p_seen_submitted_at 不等于任务的 submitted_at
--- （stale：期间被撤回、修改、重新提交过；remove 不看这个参数）→ reject / remove 没有选审核人可选的原因（reason_required）/
--- approve 带了原因（invalid_input）→ 说明超过 1000 个字符（invalid_input；说明可以不写）→ approve 时发布者不是已核验
+-- （stale：期间被撤回、修改、重新提交过；remove 不看这个参数）→ reject / remove 没有选审核人可选的原因（reason_required；
+-- deadline_passed 只能用于 reject——审核中的任务过了截止日期时用；已发布的任务过期后学生本来就看不到
+-- （connect_published_quests），remove 选它也是 reason_required）/ approve 带了原因（invalid_input）→ 说明超过 1000 个字符（invalid_input；说明可以不写）→ approve 时发布者不是已核验
 -- （not_verified）→ approve 时截止日期早于 UTC 当天（deadline_passed，和提交时同一个代码）。每次都写审核记录
 -- （审核人选了原因时说明写成「[原因] 说明」）。审核人不可能有发布者身份（connect_is_reviewer），own_record 只是多一道保险。
 -- 和 connect_0001 的 4 个参数的版本相比：多了 p_reason 和原因的检查、不再要求写说明（note_required）、通过时检查截止日期、
@@ -415,8 +426,11 @@ begin
   if v_action in ('reject_quest', 'remove_quest') then
     if p_reason is null or p_reason not in (
       'missing_information', 'fee_or_upfront_payment', 'source_not_official', 'eligibility_unclear',
-      'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate'
+      'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate', 'deadline_passed'
     ) then
+      raise exception 'connect:reason_required';
+    end if;
+    if v_action = 'remove_quest' and p_reason in ('deadline_passed') then
       raise exception 'connect:reason_required';
     end if;
   elsif p_reason is not null then
@@ -490,20 +504,28 @@ revoke all on function public.connect_quests_block_suspended() from anon;
 revoke all on function public.connect_quests_block_suspended() from authenticated;
 
 -- ───────── 每个发布者最多 20 条草稿 ─────────
--- 新建任务（新行是草稿）时：先锁住这个发布者在 connect_publishers 的那一行，再数它 status = 'draft' 的任务；已经有
--- connect_limit('drafts_per_publisher') 条时拒绝（draft_limit）。上限读不到时也拒绝（宁严勿松，同 connect_bump_daily）。
+-- 新建任务（新行是草稿）时：先锁住这个发布者在 connect_publishers 的那一行，再数它从未提交过审核的草稿
+-- （status = 'draft' and first_submitted_at is null）；已经有 connect_limit('drafts_per_publisher') 条时拒绝（draft_limit）。
+-- 上限读不到时也拒绝（宁严勿松，同 connect_bump_daily）。撤回成草稿的（first_submitted_at 不为空）不算：它们删不掉
+-- （connect_delete_quest 只删从未提交过的草稿），算进去会让未核验的发布者永远卡在上限上；撤回的数量本来就受每天提交
+-- 次数（quest_submissions_per_day）限制。
 -- 并发靠这把行锁：同一个发布者同时新建两条时，后到的一条在锁上等前一条的事务结束，再数时就数到了前一条。
 -- 本机的测试库（PGlite）只有一个连接，只能做顺序的测试；两个连接的并发由主导在 Supabase 测试项目上验证一次。
--- 行锁写成 select … for no key update：connect_0001 开头规定锁发布者行一律用它。两个 for no key update 互相等待，所以和
--- 契约写的 select … for update 一样把同一个发布者的新建排成队；它又不挡别的表插入时外键检查加的 for key share
--- （学生屏蔽、举报这个发布者时不用等）。
+-- 行锁写成 select … for no key update：connect_0001 开头规定锁发布者行一律用它。两个 for no key update 互相等待，同样把
+-- 同一个发布者的新建排成队；它又不挡别的表插入时外键检查加的 for key share（学生屏蔽、举报这个发布者时不用等）。
+-- 暂停的竞态：connect_quests_block_suspended 在加锁之前读发布者状态，审核人恰好在这之后提交暂停时它看不到。所以加锁之后
+-- 再读一次状态（加锁的语句等到暂停的事务结束，读到的是提交后的行），是 suspended 就拒绝（suspended，和那个触发器同一个
+-- 错误）。只在操作者就是这条任务的发布者时这样做（auth.uid() 不为空；为空的服务端密钥照旧不拦，同那个触发器）。
+-- 修改草稿的那一半不补：漏过去的只是一份私有草稿，被暂停的发布者提交不了。
 -- 只在新建时检查：撤回成草稿（connect_withdraw_quest 把状态改回 draft）不受这个上限限制，否则发布者收不回已发布的任务；
 -- 修改草稿也不检查。security definer：客户端对发布者表没有写权限，自己加不了这把锁；以所有者身份数，不受 RLS 影响。
 -- 登录用户替别的发布者新建（new.publisher_id 不是 auth.uid()）时不锁、不数，直接放行，接着由行级权限（connect_0001 的
--- 策略 "connect_quests: publisher adds own draft"）照旧拒绝。行级权限的检查在 before 触发器之后：不先放行的话，这个以所有者身份运行的触发器会
--- 替任何登录用户锁住别人的发布者行、数别人的草稿，从得到的是 draft_limit 还是行级权限的错误就看得出对方有没有 20 条
--- 草稿（草稿只有发布者本人读得到）。没有 security definer 函数新建任务，所以这只会是客户端的直接写入；服务端密钥
--- （auth.uid() 为空）照样受上限限制。auth.uid() 带着 schema 写，在 search_path = '' 下照样找得到（和别的函数一样）。
+-- 策略 "connect_quests: publisher adds own draft"）照旧拒绝。行级权限的检查在 before 触发器之后：不先放行的话，这个以
+-- 所有者身份运行的触发器会替任何登录用户锁住别人的发布者行、数别人的草稿，从得到的是 draft_limit 还是行级权限的错误
+-- 就看得出对方有没有 20 条草稿（草稿只有发布者本人读得到）。没有 security definer 函数新建任务，所以这只会是客户端的
+-- 直接写入；服务端密钥（auth.uid() 为空）照样受上限限制。auth.uid() 带着 schema 写，在 search_path = '' 下照样找得到。
+-- 以后不得新增「替别的账号新建任务」的 security definer 函数：在那样的函数里 auth.uid() 是调用者、不是 publisher_id，
+-- 这个触发器会直接放行，上限（和上面的暂停复查）就被绕过了。
 -- 不是发布者的账号新建自己的任务时在这里数到 0 条，之后由外键拒绝（和以前一样）。
 create or replace function public.connect_quests_draft_limit()
 returns trigger
@@ -514,13 +536,18 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_limit integer := public.connect_limit('drafts_per_publisher');
+  v_pub_status text;
   v_drafts integer;
 begin
   if v_uid is not null and new.publisher_id is distinct from v_uid then
     return new;
   end if;
-  perform 1 from public.connect_publishers p where p.account_id = new.publisher_id for no key update;
-  select count(*) into v_drafts from public.connect_quests q where q.publisher_id = new.publisher_id and q.status = 'draft';
+  select p.status into v_pub_status from public.connect_publishers p where p.account_id = new.publisher_id for no key update;
+  if v_uid is not null and v_pub_status = 'suspended' then
+    raise exception 'connect:suspended';
+  end if;
+  select count(*) into v_drafts from public.connect_quests q
+    where q.publisher_id = new.publisher_id and q.status = 'draft' and q.first_submitted_at is null;
   if v_limit is null or v_drafts >= v_limit then
     raise exception 'connect:draft_limit';
   end if;
@@ -540,7 +567,7 @@ revoke all on function public.connect_quests_draft_limit() from authenticated;
 -- 卡片只由 connect_0002 的触发器 connect_talent_sync_card 根据学生的分享设置写入和删除，所以「卡片从有到无」正好就是
 -- 卡片这一行被删除：connect_save_talent_settings 保存后分享关着或一项内容都没有了、停止分享、清空设置、审核人维持卡片
 -- 举报并锁定（connect_handle_report 关掉分享、锁定）、年龄段改为未成年（connect_accounts_minor_cleanup 关掉分享）。
--- 契约说的是 connect_talent_settings 上的触发器；挂在卡片的删除上是同一件事，不用在这里再写一遍「什么时候有卡片」的
+-- 契约第一版说的是 connect_talent_settings 上的触发器（第二轮已改成卡片表）；挂在卡片的删除上是同一件事，不用在这里再写一遍「什么时候有卡片」的
 -- 规则（那条规则只在 connect_talent_sync_card 里），也不重写 connect_0002 / connect_0003 的任何函数：上面几条路走的是同一条。
 -- 和 connect_stop_sharing 一样：发给这张卡片的 pending 邀请改为 declined、responded_at = now()（和学生自己拒绝时
 -- connect_respond_invitation 写的一样），所以发布者读到的邀请行看不出是哪一种；已接受、已拒绝、已屏蔽、已撤回的不动。
@@ -567,6 +594,16 @@ create trigger connect_talent_cards_decline_pending after delete on public.conne
 revoke all on function public.connect_talent_cards_decline_pending() from public;
 revoke all on function public.connect_talent_cards_decline_pending() from anon;
 revoke all on function public.connect_talent_cards_decline_pending() from authenticated;
+
+-- 旧数据（第二轮）：触发器只管以后的删除。connect_0004 之前卡片就已经没了（connect_0002 / 0003 删卡片时不动邀请）、
+-- 却还有待回应邀请的学生，这里一并改为已拒绝，写法和上面的触发器一样（按 share_handle 找发给这张卡片的邀请；
+-- responded_at = now()），所以发布者读到的行同样看不出是哪一种。已接受、已拒绝、已屏蔽、已撤回的不动。
+-- 放在触发器建好之后：从这里起每张消失的卡片都由触发器处理，这条语句只补以前的。只改 pending 的行：补过的库上重新运行
+-- 什么都不改（还有卡片的学生的邀请也不动）。
+update public.connect_invitations i
+  set status = 'declined', responded_at = now()
+  where i.status = 'pending'
+    and not exists (select 1 from public.connect_talent_cards c where c.share_handle = i.share_handle);
 
 -- ───────── 处理举报 ─────────
 -- 改动（照抄 connect_0003，只改两处）：维持任务举报时下架任务写 review_reason = 'upheld_report'；自动暂停写

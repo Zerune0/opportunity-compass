@@ -39,7 +39,6 @@ import {
   CONNECT_LIMITS,
   CONNECT_MAX,
   CONNECT_PUBLISHER_REASONS,
-  CONNECT_QUEST_REASONS,
   paymentFlags,
   PUBLISHER_DECISIONS_WITH_REASON,
   publisherTransition,
@@ -47,6 +46,7 @@ import {
   questTransition,
   reviewPublisherRefusal,
   reviewQuestRefusal,
+  reviewerQuestReasonsFor,
   suspensionDue,
   upheldReportCounts,
   type CloudQuestContentField,
@@ -384,6 +384,7 @@ export const QUEST_REASON_KEYS: Readonly<Record<ReviewerQuestReason | UnknownRea
   not_an_opportunity: 'connect.cloud.review.reason.quest.not_an_opportunity',
   unsafe_or_inappropriate: 'connect.cloud.review.reason.quest.unsafe_or_inappropriate',
   duplicate: 'connect.cloud.review.reason.quest.duplicate',
+  deadline_passed: 'connect.cloud.review.reason.quest.deadline_passed',
   unknown: 'connect.cloud.review.reason.unknown',
 };
 
@@ -798,10 +799,11 @@ export function openDecision(target: DecisionTarget, now: CurrentRow): DecisionS
 }
 
 /**
- * 这个决定要不要写说明（同数据库，connect_0004 起）：发布者和任务的决定都可以不写（要原因的那几个选原因）；
- * 举报的维持 / 驳回和解锁必须写。
+ * 这个决定要不要写说明（同数据库，connect_0004 起）：恢复发布者（reinstate，第二轮：没有原因代码，说明是唯一的理由记录）、
+ * 举报的维持 / 驳回和解锁必须写；发布者和任务的其余决定都可以不写（要原因的那几个选原因）。
  */
-export const noteRequired = (target: DecisionTarget): boolean => target.kind === 'report' || target.kind === 'unlock';
+export const noteRequired = (target: DecisionTarget): boolean =>
+  target.kind === 'report' || target.kind === 'unlock' || (target.kind === 'publisher' && target.decision === 'reinstate');
 
 /** 原因下拉里的一项：发给数据库的值和它的说法。 */
 export interface ReasonOption {
@@ -810,15 +812,15 @@ export interface ReasonOption {
 }
 
 /**
- * 这个决定的原因下拉（connect_0004）：取消核验、暂停（发布者）和拒绝、移除（任务）是审核人可选的那几项，按 rules 的顺序；
- * 自动写的原因不在里面。别的决定不要原因：空的。
+ * 这个决定的原因下拉（connect_0004）：取消核验、暂停（发布者）和拒绝、移除（任务）是审核人可选的那几项，按 rules 的顺序
+ * （任务按 reviewerQuestReasonsFor：deadline_passed 只在拒绝的下拉里）；自动写的原因不在里面。别的决定不要原因：空的。
  */
 export function reasonOptions(target: DecisionTarget): readonly ReasonOption[] {
   if (target.kind === 'publisher' && PUBLISHER_DECISIONS_WITH_REASON.includes(target.decision)) {
     return CONNECT_PUBLISHER_REASONS.reviewer.map((value) => ({ value, label: PUBLISHER_REASON_KEYS[value] }));
   }
   if (target.kind === 'quest' && QUEST_DECISIONS_WITH_REASON.includes(target.decision)) {
-    return CONNECT_QUEST_REASONS.reviewer.map((value) => ({ value, label: QUEST_REASON_KEYS[value] }));
+    return reviewerQuestReasonsFor(target.decision).map((value) => ({ value, label: QUEST_REASON_KEYS[value] }));
   }
   return [];
 }
@@ -848,9 +850,9 @@ const pick = <T extends string>(list: readonly T[], value: string): T | null => 
 export const publisherReasonToSend = (decision: PublisherDecision, reason: string): ReviewerPublisherReason | null =>
   PUBLISHER_DECISIONS_WITH_REASON.includes(decision) ? pick(CONNECT_PUBLISHER_REASONS.reviewer, reason) : null;
 
-/** 发给数据库的任务原因（同上：拒绝、移除发选中的那一项，批准发 null）。 */
+/** 发给数据库的任务原因（同上：拒绝、移除发选中的那一项，批准发 null；移除不能选的 deadline_passed 也发 null）。 */
 export const questReasonToSend = (decision: QuestReviewDecision, reason: string): ReviewerQuestReason | null =>
-  QUEST_DECISIONS_WITH_REASON.includes(decision) ? pick(CONNECT_QUEST_REASONS.reviewer, reason) : null;
+  QUEST_DECISIONS_WITH_REASON.includes(decision) ? pick(reviewerQuestReasonsFor(decision), reason) : null;
 
 /** Postgres btrim：只去首尾空格。 */
 const btrim = (s: string): string => s.replace(/^ +| +$/g, '');

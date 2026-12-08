@@ -36,6 +36,7 @@ import {
   PUBLISHER_STATUSES,
   QUEST_ACTIONS,
   QUEST_REASONS,
+  QUEST_REASONS_REJECT_ONLY,
   QUEST_STATUSES,
   REPORT_CARD_SNAPSHOT_FIELDS,
   REPORT_PUBLISHER_SNAPSHOT_FIELDS,
@@ -47,6 +48,7 @@ import {
   REVIEW_LOG_TARGET_KINDS,
   isAllowedTag,
   noteLooksLikeContact,
+  reviewerQuestReasonsFor,
   type CloudTalentEvidence,
 } from './rules';
 
@@ -708,9 +710,24 @@ describe('connect_0004: reasons and guards', () => {
     expect(inlineList(fn('connect_review_publisher').body, 'p_reason is null or p_reason')).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer]);
     expect(inlineList(fn('connect_review_quest').body, 'p_reason is null or p_reason')).toEqual([...CONNECT_QUEST_REASONS.reviewer]);
     for (const name of ['connect_review_publisher', 'connect_review_quest']) {
-      expect(fn(name).body, name).not.toContain('note_required');
       expect(fn(name).body, name).toContain("raise exception 'connect:reason_required';");
     }
+    // 第二轮：remove 不能选的原因 = QUEST_REASONS_REJECT_ONLY（同 reviewerQuestReasonsFor('remove')）。
+    const rejectOnly = fn('connect_review_quest').body.match(
+      /if v_action = 'remove_quest' and p_reason in \(([^)]*)\) then\s+raise exception 'connect:reason_required';\s+end if;/,
+    );
+    expect(rejectOnly).not.toBeNull();
+    expect(literals(rejectOnly![1])).toEqual([...QUEST_REASONS_REJECT_ONLY]);
+    expect(reviewerQuestReasonsFor('remove')).toEqual(CONNECT_QUEST_REASONS.reviewer.filter((r) => !literals(rejectOnly![1]).includes(r)));
+    // 说明：任务的决定都可以不写；发布者只有 reinstate 必须写（第二轮），在原因的检查之后、说明长度之前。
+    expect(fn('connect_review_quest').body).not.toContain('note_required');
+    const pub = fn('connect_review_publisher').body;
+    const reasonCheck = pub.indexOf("raise exception 'connect:reason_required';");
+    const noteCheck = pub.search(/if v_action = 'reinstate_publisher' and v_note is null then\s+raise exception 'connect:note_required';\s+end if;/);
+    const lengthCheck = pub.indexOf('if v_note is not null and char_length(v_note) > 1000 then');
+    expect(noteCheck).toBeGreaterThan(reasonCheck);
+    expect(lengthCheck).toBeGreaterThan(noteCheck);
+    expect(pub.match(/note_required/g)).toHaveLength(1);
   });
 
   it('every reason literal the SQL writes is in the lists, and each automatic reason is written where the contract says', () => {
@@ -752,12 +769,22 @@ describe('connect_0004: reasons and guards', () => {
     expect(f.body).toContain("v_limit integer := public.connect_limit('drafts_per_publisher');");
     // 登录用户替别人新建时，先放行（不锁、不数），交给行级权限拒绝。
     const notMine = f.body.search(/if v_uid is not null and new\.publisher_id is distinct from v_uid then\s+return new;\s+end if;/);
-    const lock = f.body.indexOf('perform 1 from public.connect_publishers p where p.account_id = new.publisher_id for no key update;');
-    const count = f.body.indexOf("select count(*) into v_drafts from public.connect_quests q where q.publisher_id = new.publisher_id and q.status = 'draft';");
+    const lock = f.body.indexOf(
+      'select p.status into v_pub_status from public.connect_publishers p where p.account_id = new.publisher_id for no key update;',
+    );
+    // 第二轮：加锁之后再查一次暂停（只在操作者就是发布者时；替别人的已经在上面放行了）。
+    const suspended = f.body.search(/if v_uid is not null and v_pub_status = 'suspended' then\s+raise exception 'connect:suspended';\s+end if;/);
+    // 第二轮：只数从未提交过审核的草稿。
+    const count = f.body.search(
+      /select count\(\*\) into v_drafts from public\.connect_quests q\s+where q\.publisher_id = new\.publisher_id and q\.status = 'draft' and q\.first_submitted_at is null;/,
+    );
     expect(f.body).toContain('v_uid uuid := auth.uid();');
     expect(notMine).toBeGreaterThan(0);
     expect(lock).toBeGreaterThan(notMine);
-    expect(count).toBeGreaterThan(lock);
+    expect(suspended).toBeGreaterThan(lock);
+    expect(count).toBeGreaterThan(suspended);
+    // 以后不得新增替别人新建任务的 security definer 函数：文件里写明了。
+    expect(RAW[V4]).toContain('以后不得新增「替别的账号新建任务」的 security definer 函数');
     expect(f.body).toContain('if v_limit is null or v_drafts >= v_limit then');
     expect(f.body).toContain("raise exception 'connect:draft_limit';");
     expect(v4).toMatch(
@@ -804,6 +831,15 @@ describe('connect_0004: reasons and guards', () => {
     expect(v4).not.toContain('r.handled_at = q.reviewed_at');
   });
 
+  it('old invitations (second round): pending ones to a student without a card are declined like the trigger does, after the trigger exists', () => {
+    const backfill = v4.search(
+      /update public\.connect_invitations i\s+set status = 'declined', responded_at = now\(\)\s+where i\.status = 'pending'\s+and not exists \(select 1 from public\.connect_talent_cards c where c\.share_handle = i\.share_handle\);/,
+    );
+    const trigger = v4.indexOf('create trigger connect_talent_cards_decline_pending after delete on public.connect_talent_cards');
+    expect(trigger).toBeGreaterThan(0);
+    expect(backfill).toBeGreaterThan(trigger);
+  });
+
   /**
    * 重新定义的函数和前一版逐行比较：只多了 / 少了下面这些行（顺序也对得上）。其余每一行照抄——行为不变的另一半证据是
    * 已有的数据库测试照样通过。审核函数的签名变了（多 p_reason），其余函数的参数和函数头一字不差。
@@ -821,9 +857,11 @@ describe('connect_0004: reasons and guards', () => {
         "'identity_not_confirmed', 'website_mismatch', 'email_domain_mismatch', 'contact_person_unclear', 'rules_broken'",
         ') then',
         "raise exception 'connect:reason_required';",
+        'end if;',
         'elsif p_reason is not null then',
         "raise exception 'connect:invalid_input';",
         'end if;',
+        "if v_action = 'reinstate_publisher' and v_note is null then",
         "update public.connect_publishers set status = 'verified', status_reason = null, verified_at = now() where account_id = p_account;",
         "update public.connect_publishers set status = 'unverified', status_reason = p_reason, verified_at = null where account_id = p_account;",
         "update public.connect_publishers set status = 'suspended', status_reason = p_reason, suspended_at = now() where account_id = p_account;",
@@ -835,7 +873,6 @@ describe('connect_0004: reasons and guards', () => {
       ],
       removed: [
         "if v_action <> 'verify_publisher' and v_note is null then",
-        "raise exception 'connect:note_required';",
         "update public.connect_publishers set status = 'verified', verified_at = now() where account_id = p_account;",
         "update public.connect_publishers set status = 'unverified', verified_at = null where account_id = p_account;",
         "update public.connect_publishers set status = 'suspended', suspended_at = now() where account_id = p_account;",
@@ -855,9 +892,12 @@ describe('connect_0004: reasons and guards', () => {
         "if v_action in ('reject_quest', 'remove_quest') then",
         'if p_reason is null or p_reason not in (',
         "'missing_information', 'fee_or_upfront_payment', 'source_not_official', 'eligibility_unclear',",
-        "'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate'",
+        "'not_an_opportunity', 'unsafe_or_inappropriate', 'duplicate', 'deadline_passed'",
         ') then',
         "raise exception 'connect:reason_required';",
+        "if v_action = 'remove_quest' and p_reason in ('deadline_passed') then",
+        "raise exception 'connect:reason_required';",
+        'end if;',
         'elsif p_reason is not null then',
         "raise exception 'connect:invalid_input';",
         'end if;',

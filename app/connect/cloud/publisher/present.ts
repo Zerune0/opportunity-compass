@@ -488,6 +488,7 @@ export const QUEST_REASON_KEYS: Readonly<Record<QuestReason | UnknownReason, Clo
   not_an_opportunity: 'connect.cloud.publisher.quest_reason.not_an_opportunity',
   unsafe_or_inappropriate: 'connect.cloud.publisher.quest_reason.unsafe_or_inappropriate',
   duplicate: 'connect.cloud.publisher.quest_reason.duplicate',
+  deadline_passed: 'connect.cloud.publisher.quest_reason.deadline_passed',
   upheld_report: 'connect.cloud.publisher.quest_reason.upheld_report',
   unknown: 'connect.cloud.publisher.reason.unknown',
 };
@@ -513,9 +514,12 @@ export function questReasonLine(q: Pick<QuestRow, 'status' | 'review_reason'>): 
   return q.status === 'draft' && q.review_reason !== null ? cloudLine(QUEST_REASON_KEYS[q.review_reason]) : null;
 }
 
-/** 自己现在的草稿数（包括撤回成草稿的）；列表还没读到时为 null。列表只读了一部分时是「至少这么多」，数据库按全部算。 */
+/**
+ * 自己现在从未提交过审核的草稿数（同数据库的草稿上限：status = 'draft' 且 first_submitted_at 为空；撤回成草稿的不算，
+ * 第二轮）；列表还没读到时为 null。列表只读了一部分时是「至少这么多」，数据库按全部算。
+ */
 export const draftCountOf = (quests: Loadable<QuestRow[]>): number | null =>
-  quests.status === 'ready' ? quests.value.filter((q) => q.status === 'draft').length : null;
+  quests.status === 'ready' ? quests.value.filter((q) => q.status === 'draft' && q.first_submitted_at === null).length : null;
 
 /**
  * 存草稿之前（connect_0004，同数据库的触发器，rules 的 saveQuestDraftRefusal）：暂停 → suspended（新建、修改都不行）；

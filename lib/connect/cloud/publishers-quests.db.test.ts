@@ -387,7 +387,8 @@ describe('connect_0001 functions, tables and triggers', () => {
 
     // connect_0004 改了这一条：以前 unverify / suspend / reinstate 要写说明（note_required）；现在说明都可选，
     // unverify / suspend 要选审核人可选的原因（reason_required），verify / reinstate 不能带原因（invalid_input）。
-    it('unverify and suspend need a reviewer reason (reason_required); verify and reinstate take none (invalid_input); the note is optional', async () => {
+    // 第二轮：reinstate 的说明仍然必须写（note_required）。
+    it('unverify and suspend need a reviewer reason (reason_required); verify and reinstate take none (invalid_input); the note is optional except for reinstate', async () => {
       const p = await newPublisher(db, reviewer, { status: 'unverified' });
       for (const reason of [null, '', 'other', 'profile_changed', 'upheld_reports', 'reinstated', 'Rules_broken']) {
         expect(await reviewPublisher(reviewer, p, 'suspend', 'Fake documents.', CURRENT, reason), String(reason)).toBe('connect:reason_required');
@@ -398,7 +399,9 @@ describe('connect_0001 functions, tables and triggers', () => {
       expect(await reviewPublisher(reviewer, p, 'unverify', '   ', CURRENT, 'website_mismatch')).toBeNull();
       expect(await reviewPublisher(reviewer, p, 'suspend', '', CURRENT, 'identity_not_confirmed')).toBeNull();
       expect(await reviewPublisher(reviewer, p, 'reinstate', null, CURRENT, 'reinstated')).toBe('connect:invalid_input');
-      expect(await reviewPublisher(reviewer, p, 'reinstate', ' ')).toBeNull();
+      expect(await reviewPublisher(reviewer, p, 'reinstate', ' ')).toBe('connect:note_required');
+      expect(await reviewPublisher(reviewer, p, 'reinstate', null)).toBe('connect:note_required');
+      expect(await reviewPublisher(reviewer, p, 'reinstate', 'Appeal accepted.')).toBeNull();
       expect(await publisherRow(p)).toEqual({ status: 'unverified', verified_at: false, suspended_at: false });
     });
 

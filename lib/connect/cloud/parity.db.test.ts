@@ -41,6 +41,7 @@ import {
   PUBLISHER_DECISIONS,
   PUBLISHER_STATUSES,
   QUEST_ACTIONS,
+  QUEST_REASONS_REJECT_ONLY,
   QUEST_STATUSES,
   REPORT_CARD_SNAPSHOT_FIELDS,
   REPORT_PUBLISHER_SNAPSHOT_FIELDS,
@@ -931,7 +932,14 @@ describe('publishers and quests', () => {
       note: 'Appeal accepted.',
     }),
     rp('reinstate a verified publisher', 'bad_transition', { decision: 'reinstate', status: 'verified', note: 'x' }),
-    rp('reinstate without a note', null, { decision: 'reinstate', status: 'suspended' }),
+    // 第二轮：reinstate 的说明仍然必须写（没有原因代码，说明是唯一的理由记录）；在原因的检查之后、说明长度之前。
+    rp('reinstate without a note', 'note_required', { decision: 'reinstate', status: 'suspended' }),
+    rp('reinstate with a blank note', 'note_required', { decision: 'reinstate', status: 'suspended', note: '   ' }),
+    rp('reinstate with an empty note', 'note_required', { decision: 'reinstate', status: 'suspended', note: '' }),
+    rp('reinstate, a note that is too long', 'invalid_input', { decision: 'reinstate', status: 'suspended', note: TOO_LONG }),
+    rp('reinstate a verified publisher without a note (bad_transition first)', 'bad_transition', { decision: 'reinstate', status: 'verified' }),
+    rp('reinstate with a reason and no note (invalid_input first)', 'invalid_input', { decision: 'reinstate', status: 'suspended', reason: 'rules_broken' }),
+    rp('a student, reinstate without a note (not_reviewer first)', 'not_reviewer', { caller: 'student', decision: 'reinstate', status: 'suspended' }),
     // connect_0004：原因。审核人可选的每一项都能用；其余（空、大小写不同、自动的那几项）都是 reason_required。
     ...CONNECT_PUBLISHER_REASONS.reviewer.flatMap((reason) => [
       rp(`unverify, reason ${reason}`, null, { decision: 'unverify', status: 'verified', reason }),
@@ -1191,10 +1199,23 @@ describe('publishers and quests', () => {
     rq('remove a removed quest', 'bad_transition', { decision: 'remove', status: 'removed', note: 'x' }),
     ...['publish', 'APPROVE', '', null].map((decision) => rq(`decision ${show(decision)}`, 'bad_transition', { decision, note: 'x' })),
     // connect_0004：原因。
+    // 第二轮：deadline_passed 只能用于 reject；remove 选它是 reason_required。
     ...CONNECT_QUEST_REASONS.reviewer.flatMap((reason) => [
       rq(`reject, reason ${reason}`, null, { decision: 'reject', reason }),
-      rq(`remove, reason ${reason}`, null, { decision: 'remove', status: 'published', reason }),
+      rq(`remove, reason ${reason}`, (QUEST_REASONS_REJECT_ONLY as readonly string[]).includes(reason) ? 'reason_required' : null, {
+        decision: 'remove',
+        status: 'published',
+        reason,
+      }),
     ]),
+    rq('reject, reason deadline_passed, the deadline was yesterday', null, { decision: 'reject', deadline: 'yesterday', reason: 'deadline_passed' }),
+    rq('remove, reason deadline_passed and a note that is too long (reason first)', 'reason_required', {
+      decision: 'remove',
+      status: 'published',
+      reason: 'deadline_passed',
+      note: TOO_LONG,
+    }),
+    rq('approve with reason deadline_passed', 'invalid_input', { decision: 'approve', reason: 'deadline_passed' }),
     ...[null, '', ' ', 'DUPLICATE', 'other', ...CONNECT_QUEST_REASONS.automatic].flatMap((reason) => [
       rq(`reject, reason ${show(reason)}`, 'reason_required', { decision: 'reject', note: 'x', reason }),
       rq(`remove, reason ${show(reason)}`, 'reason_required', { decision: 'remove', status: 'published', note: 'x', reason }),

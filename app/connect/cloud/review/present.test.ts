@@ -680,7 +680,7 @@ describe('decisions', () => {
     });
   });
 
-  it('which notes are required (same as the database, connect_0004): only reports and unlocking; publisher and quest notes are optional', () => {
+  it('which notes are required (same as the database, connect_0004 second round): reports, unlocking and reinstating; the other publisher and quest notes are optional', () => {
     expect([VERIFY, SUSPEND, UNVERIFY, APPROVE, REJECT, REMOVE, UPHOLD, { ...UPHOLD, decision: 'dismiss' as const }, UNLOCK].map(noteRequired)).toEqual([
       false,
       false,
@@ -692,7 +692,7 @@ describe('decisions', () => {
       true,
       true,
     ]);
-    expect(noteRequired({ ...VERIFY, decision: 'reinstate' })).toBe(false);
+    expect(noteRequired({ ...VERIFY, decision: 'reinstate' })).toBe(true);
   });
 
   it('which decisions need a reason (connect_0004): unverify, suspend, reject, remove; only the reviewer reasons are offered', () => {
@@ -712,7 +712,10 @@ describe('decisions', () => {
     expect(values(SUSPEND)).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer]);
     expect(values(UNVERIFY)).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer]);
     expect(values(REJECT)).toEqual([...CONNECT_QUEST_REASONS.reviewer]);
-    expect(values(REMOVE)).toEqual([...CONNECT_QUEST_REASONS.reviewer]);
+    // 第二轮：deadline_passed 只用于拒绝，移除的下拉里没有。
+    expect(values(REJECT)).toContain('deadline_passed');
+    expect(values(REMOVE)).toEqual(CONNECT_QUEST_REASONS.reviewer.filter((r) => r !== 'deadline_passed'));
+    expect(reasonOptions(REJECT).at(-1)).toEqual({ value: 'deadline_passed', label: 'connect.cloud.review.reason.quest.deadline_passed' });
     for (const t of [VERIFY, REINSTATE, APPROVE, UPHOLD, UNLOCK]) expect(reasonOptions(t), decisionName(t)).toEqual([]);
     // Automatic reasons are never offered.
     for (const t of [SUSPEND, REJECT]) {
@@ -745,6 +748,9 @@ describe('decisions', () => {
     expect(questReasonToSend('reject', '')).toBeNull();
     expect(questReasonToSend('remove', 'upheld_report')).toBeNull();
     expect(questReasonToSend('approve', 'duplicate')).toBeNull();
+    // 第二轮：deadline_passed 只用于拒绝；移除时留在状态里的这一项不发（发送之前的检查说 reason_required）。
+    expect(questReasonToSend('reject', 'deadline_passed')).toBe('deadline_passed');
+    expect(questReasonToSend('remove', 'deadline_passed')).toBeNull();
   });
 
   it('approve is blocked once the deadline has passed (connect_0004); reject and posted quests are not', () => {

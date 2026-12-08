@@ -409,14 +409,16 @@ describe('own quests', () => {
       value: [
         ...Array.from({ length: drafts }, () => questRow()),
         ...Array.from({ length: others }, () => questRow({ status: 'published' })),
-        // T1: drafts that were sent for review before and withdrawn count too (the database counts status = 'draft').
+        // Second round: drafts that were sent for review before and withdrawn do not count (the database counts
+        // status = 'draft' and first_submitted_at is null).
         ...Array.from({ length: withdrawn }, () => questRow({ status: 'draft', first_submitted_at: '2026-12-02T10:00:00+00:00' })),
       ],
     });
     expect(draftCountOf(ready(3, 5))).toBe(3);
-    expect(draftCountOf(ready(3, 5, 2))).toBe(5);
-    expect(draftSaveRefusal('verified', ready(limit - 1, 0, 1), null)).toBe('draft_limit');
-    expect(draftSaveRefusal('unverified', ready(0, 3, limit), null)).toBe('draft_limit');
+    expect(draftCountOf(ready(3, 5, 2))).toBe(3);
+    expect(draftSaveRefusal('verified', ready(limit - 1, 0, 1), null)).toBeNull();
+    expect(draftSaveRefusal('unverified', ready(0, 3, limit + 5), null)).toBeNull();
+    expect(draftSaveRefusal('unverified', ready(limit, 0, 3), null)).toBe('draft_limit');
     expect(draftCountOf({ status: 'loading' })).toBeNull();
     expect(draftSaveRefusal('verified', ready(limit - 1, 10), null)).toBeNull();
     expect(draftSaveRefusal('unverified', ready(limit), null)).toBe('draft_limit');

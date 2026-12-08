@@ -37,7 +37,6 @@ import {
   CLOUD_QUEST_FORMATS,
   CONNECT_MAX,
   CONNECT_PUBLISHER_REASONS,
-  CONNECT_QUEST_REASONS,
   INVITATION_RESPONSES,
   PUBLISHER_DECISIONS,
   PUBLISHER_DECISIONS_WITH_REASON,
@@ -47,6 +46,7 @@ import {
   QUEST_REASONS,
   QUEST_STATUSES,
   UNKNOWN_REASON,
+  reviewerQuestReasonsFor,
   REPORT_QUEST_SNAPSHOT_FIELDS,
   REPORT_REASONS,
   REPORT_STATUSES,
@@ -170,7 +170,7 @@ export interface ReviewPublisherInput {
   decision: PublisherDecision;
   /** unverify / suspend：必选（CONNECT_PUBLISHER_REASONS.reviewer 里的一项）；verify / reinstate：null。 */
   reason: ReviewerPublisherReason | null;
-  /** 可选的说明（只有审核人读得到）。 */
+  /** 说明（只有审核人读得到）：reinstate 必须写（第二轮），其余可选。 */
   note: string | null;
   /** 审核人看到的那一版的 updated_at，原样（只有 verify 用；其他决定传 null 也行，客户端一律发 null）。 */
   seenUpdatedAt: string | null;
@@ -184,7 +184,7 @@ export interface ReviewQuestRow extends QuestRow {
 export interface ReviewQuestInput {
   questId: string;
   decision: QuestReviewDecision;
-  /** reject / remove：必选（CONNECT_QUEST_REASONS.reviewer 里的一项）；approve：null。 */
+  /** reject / remove：必选（reviewerQuestReasonsFor(decision) 里的一项；deadline_passed 只有 reject 能选）；approve：null。 */
   reason: ReviewerQuestReason | null;
   /** 可选的说明（只有审核人读得到）。 */
   note: string | null;
@@ -1485,9 +1485,11 @@ function reasonRefusal(reason: unknown, needsReason: boolean, allowed: readonly 
 
 /**
  * 审核发布者（5 个参数的 connect_review_publisher，connect_0004）：unverify / suspend 必须选原因
- * （CONNECT_PUBLISHER_REASONS.reviewer），verify / reinstate 不带原因（reinstate 的 reinstated 由数据库填）；说明都可选。
+ * （CONNECT_PUBLISHER_REASONS.reviewer），verify / reinstate 不带原因（reinstate 的 reinstated 由数据库填）；reinstate 必须写
+ * 说明（note_required，第二轮），其余说明可选。
  * verify 带上看到的那一版的 updated_at，原样传回（不是时间戳时不发请求：stale）；其他决定发 null。
- * 本机先查（不发请求）：决定不认识 → bad_transition；stale；原因 → reason_required / invalid_input；说明太长 → invalid_input。
+ * 本机先查（不发请求）：决定不认识 → bad_transition；stale；原因 → reason_required / invalid_input；reinstate 没写说明 →
+ * note_required；说明太长 → invalid_input。
  */
 export function reviewPublisher(sb: ConnectSupabase, input: ReviewPublisherInput): Promise<ConnectResult<null>> {
   if (!isRecord(input)) return Promise.resolve(fail('invalid_input'));
@@ -1497,7 +1499,7 @@ export function reviewPublisher(sb: ConnectSupabase, input: ReviewPublisherInput
   if (verify && !isTimestamp(input.seenUpdatedAt)) return Promise.resolve(fail('stale'));
   const reason = reasonRefusal(input.reason, PUBLISHER_DECISIONS_WITH_REASON.includes(input.decision), CONNECT_PUBLISHER_REASONS.reviewer);
   if (reason !== null) return Promise.resolve(fail(reason));
-  const note = noteRefusal(input.note, false);
+  const note = noteRefusal(input.note, input.decision === 'reinstate');
   if (note !== null) return Promise.resolve(fail(note));
   return rpcVoid(sb, 'connect_review_publisher', {
     p_account: input.accountId,
@@ -1586,8 +1588,8 @@ export async function fetchReviewCard(sb: ConnectSupabase, shareHandle: string):
 }
 
 /**
- * 审核任务（5 个参数的 connect_review_quest，connect_0004）：reject / remove 必须选原因（CONNECT_QUEST_REASONS.reviewer），
- * approve 不带原因；说明都可选。approve / reject 带上看到的那一版的 submitted_at，原样传回（不是时间戳时不发请求：stale）；
+ * 审核任务（5 个参数的 connect_review_quest，connect_0004）：reject / remove 必须选原因（reviewerQuestReasonsFor：
+ * deadline_passed 只有 reject 能选），approve 不带原因；说明都可选。approve / reject 带上看到的那一版的 submitted_at，原样传回（不是时间戳时不发请求：stale）；
  * remove（只对已发布的）发 null。决定不认识时 bad_transition。原因 → reason_required / invalid_input，说明太长 → invalid_input，
  * 都不发请求。通过时数据库检查截止日期（早于数据库的 UTC 当天 → deadline_passed；页面先用 reviewQuestRefusal 禁用按钮）。
  */
@@ -1598,7 +1600,7 @@ export function reviewQuest(sb: ConnectSupabase, input: ReviewQuestInput): Promi
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'remove') return Promise.resolve(fail('bad_transition'));
   const usesSeen = decision !== 'remove';
   if (usesSeen && !isTimestamp(input.seenSubmittedAt)) return Promise.resolve(fail('stale'));
-  const reason = reasonRefusal(input.reason, QUEST_DECISIONS_WITH_REASON.includes(decision), CONNECT_QUEST_REASONS.reviewer);
+  const reason = reasonRefusal(input.reason, QUEST_DECISIONS_WITH_REASON.includes(decision), reviewerQuestReasonsFor(decision));
   if (reason !== null) return Promise.resolve(fail(reason));
   const note = noteRefusal(input.note, false);
   if (note !== null) return Promise.resolve(fail(note));

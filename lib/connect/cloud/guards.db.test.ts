@@ -125,12 +125,32 @@ function editAs(db: TestDb, publisher: string, quest: string, title: string) {
   return db.refusal(publisher, 'update public.connect_quests set title = $2 where id = $1', [quest, title]);
 }
 
+/** 草稿上限数的那些：从未提交过审核的草稿（第二轮：撤回成草稿的不算）。 */
 async function draftCount(db: TestDb, publisher: string): Promise<number> {
   const rows = await db.admin<{ n: number }>(
-    `select count(*)::int as n from public.connect_quests where publisher_id = $1 and status = 'draft'`,
+    `select count(*)::int as n from public.connect_quests where publisher_id = $1 and status = 'draft' and first_submitted_at is null`,
     [publisher],
   );
   return rows[0].n;
+}
+
+/** 撤回成草稿的（提交过审核、现在又是草稿）：不算进上限。 */
+async function withdrawnCount(db: TestDb, publisher: string): Promise<number> {
+  const rows = await db.admin<{ n: number }>(
+    `select count(*)::int as n from public.connect_quests where publisher_id = $1 and status = 'draft' and first_submitted_at is not null`,
+    [publisher],
+  );
+  return rows[0].n;
+}
+
+/** 准备步骤：以表所有者身份插入 n 份撤回成草稿的任务（先插成退回，first_submitted_at 由 connect_quests_stamp 写上、之后不变，再改回草稿）。 */
+async function addWithdrawnDrafts(db: TestDb, publisher: string, n: number): Promise<string[]> {
+  const ids = await addQuests(db, publisher, 'rejected', n);
+  await db.admin(
+    `update public.connect_quests set status = 'draft', submitted_at = null, reviewed_at = null where id = any($1::uuid[])`,
+    [ids],
+  );
+  return ids;
 }
 
 /** 准备步骤：以表所有者身份（服务端密钥）一次插入 n 份只有标题的草稿（同样受草稿上限限制）。 */
@@ -158,12 +178,17 @@ async function addQuests(db: TestDb, publisher: string, status: 'in_review' | 'p
 }
 
 /**
- * 准备步骤：让发布者正好有 n 份草稿（可以超过上限）：先插成「退回」（不是草稿，不受上限限制），再改回草稿
- * （修改不检查上限，和撤回成草稿一样）。
+ * 准备步骤：让发布者正好有 n 份从未提交过的草稿（可以超过上限，像 connect_0004 之前就有的数据）：暂时关掉草稿上限的
+ * 触发器再插。（第二轮以前的写法是先插成退回再改回草稿；但 first_submitted_at 一旦有值就改不回空，那样得到的是撤回成
+ * 草稿的，不算进上限。）
  */
 async function setDrafts(db: TestDb, publisher: string, n: number) {
-  await addQuests(db, publisher, 'rejected', n);
-  await db.admin(`update public.connect_quests set status = 'draft', submitted_at = null, reviewed_at = null where publisher_id = $1`, [publisher]);
+  await db.admin('alter table public.connect_quests disable trigger connect_quests_draft_limit');
+  try {
+    await addDrafts(db, publisher, n);
+  } finally {
+    await db.admin('alter table public.connect_quests enable trigger connect_quests_draft_limit');
+  }
 }
 
 /** 拒绝信息去掉 'connect:' 前缀（不是 connect: 开头的错误原样留着，对照时会不相等）。 */
@@ -225,7 +250,7 @@ describe('a suspended publisher cannot write the quest table directly (connect_0
     const verified = await newPublisher(db, reviewer);
     const reinstated = await newPublisher(db, reviewer, { status: 'suspended' });
     expect(await draftAs(db, reinstated)).toBe('connect:suspended');
-    expect(await reviewPublisher(db, reviewer, reinstated, 'reinstate', null, null)).toBeNull();
+    expect(await reviewPublisher(db, reviewer, reinstated, 'reinstate', null, 'Appeal accepted.')).toBeNull();
     for (const p of [unverified, verified, reinstated]) {
       expect(await draftAs(db, p, 'Allowed')).toBeNull();
       const [{ id }] = await db.admin<{ id: string }>(`select id from public.connect_quests where publisher_id = $1 and title = 'Allowed'`, [p]);
@@ -311,20 +336,42 @@ describe('at most 20 drafts per publisher (connect_0004)', () => {
     expect(await draftAs(db, p)).toBe('connect:draft_limit');
   }, TIMEOUT);
 
-  it('withdrawing to draft is not limited; after that new drafts wait until the count is under 20 again', async () => {
+  // 第二轮改了这一条：撤回成草稿的不算进上限（它们删不掉，算进去会让未核验的发布者永远卡住）。
+  it('withdrawing to draft is not limited, and withdrawn drafts do not count; deleting a never-submitted draft makes room', async () => {
     const p = await newPublisher(db, reviewer);
     const published = await newPublishedQuest(db, reviewer, p);
     const drafts = await addDrafts(db, p, 20);
     expect(await db.refusal(p, 'select public.connect_withdraw_quest($1)', [published])).toBeNull();
-    expect(await draftCount(db, p)).toBe(21);
+    expect(await draftCount(db, p)).toBe(20);
+    expect(await withdrawnCount(db, p)).toBe(1);
     expect(await draftAs(db, p)).toBe('connect:draft_limit');
     expect(await editAs(db, p, published, 'Edited after withdrawing')).toBeNull();
+    // 撤回的删不掉（connect_0001 的规则不变）。
+    expect(await db.refusal(p, 'select public.connect_delete_quest($1)', [published])).toBe('connect:bad_transition');
 
     for (const id of drafts.slice(0, 2)) expect(await db.refusal(p, 'select public.connect_delete_quest($1)', [id])).toBeNull();
-    expect(await draftCount(db, p)).toBe(19);
+    expect(await draftCount(db, p)).toBe(18);
+    expect(await draftAs(db, p, 'Nineteenth again')).toBeNull();
     expect(await draftAs(db, p, 'Twentieth again')).toBeNull();
     expect(await draftAs(db, p, 'One too many')).toBe('connect:draft_limit');
     expect(await draftCount(db, p)).toBe(20);
+  }, TIMEOUT);
+
+  it('second round: 20 never-submitted drafts → the 21st is refused; any number of withdrawn drafts does not count', async () => {
+    // 未核验的发布者：提交不了，只能删从未提交过的草稿；撤回的再多也不挡新建。
+    const p = await newPublisher(db, reviewer, { status: 'unverified' });
+    await addWithdrawnDrafts(db, p, 25);
+    expect(await withdrawnCount(db, p)).toBe(25);
+    expect(await draftCount(db, p)).toBe(0);
+    await addDrafts(db, p, 19);
+    expect(await draftAs(db, p, 'Twentieth')).toBeNull();
+    expect(await draftCount(db, p)).toBe(20);
+    expect(await draftAs(db, p, 'Twenty-first')).toBe('connect:draft_limit');
+    expect(await draftCount(db, p)).toBe(20);
+    expect(await withdrawnCount(db, p)).toBe(25);
+    // rules.ts 和发布者页面数的也是这一个数。
+    expect(saveQuestDraftRefusal({ publisherStatus: 'unverified', isNew: true, draftCount: await draftCount(db, p) })).toBe('draft_limit');
+    expect(saveQuestDraftRefusal({ publisherStatus: 'unverified', isNew: true, draftCount: 19 })).toBeNull();
   }, TIMEOUT);
 
   it("applies to every insert of a draft (the service role's, and one statement inserting many rows), not to other statuses", async () => {
@@ -371,7 +418,40 @@ describe('at most 20 drafts per publisher (connect_0004)', () => {
   // 并发（同一个发布者在两个连接里同时新建）这里测不了：PGlite 只有一个连接。迁移里先锁发布者行再数（migration.test.ts
   // 检查了这个顺序），两个连接的情况由主导在 Supabase 测试项目上验证一次。
 
-  // parity.db.test.ts 对照到上限为止；这里另加「已经超过上限」（撤回成草稿后会这样）和真正经由审核函数暂停的发布者。
+  // 第二轮：草稿上限的触发器锁住发布者行之后再查一次暂停。暂停恰好在 connect_quests_block_suspended 读完之后提交的竞态
+  // 在一个连接里造不出来；这里把那个触发器暂时关掉，单独看草稿上限的触发器：被暂停的发布者直接新建同样是 suspended
+  // （和那个触发器同一个错误，在 draft_limit 之前），服务端密钥不拦，替别人新建照旧是行级权限的错误。
+  it('second round: the draft-limit trigger itself refuses a suspended publisher (connect:suspended, before draft_limit), only when acting for the publisher', async () => {
+    const p = await newPublisher(db, reviewer);
+    await addDrafts(db, p, 3);
+    const full = await newPublisher(db, reviewer);
+    await addDrafts(db, full, 20);
+    for (const x of [p, full]) expect(await reviewPublisher(db, reviewer, x, 'suspend', 'rules_broken', null)).toBeNull();
+    // 两个触发器都在时：被暂停的发布者直接新建 → suspended（满 20 条的也是 suspended，不是 draft_limit）。
+    expect(await draftAs(db, p)).toBe('connect:suspended');
+    expect(await draftAs(db, full)).toBe('connect:suspended');
+    await db.admin('alter table public.connect_quests disable trigger connect_quests_block_suspended');
+    try {
+      expect(await draftAs(db, p)).toBe('connect:suspended');
+      expect(await draftAs(db, full)).toBe('connect:suspended');
+      expect(await draftCount(db, p)).toBe(3);
+      // 服务端密钥（auth.uid() 为空）不拦，同 connect_quests_block_suspended；上限照旧。
+      await addDrafts(db, p, 1);
+      expect(await draftCount(db, p)).toBe(4);
+      await expect(addDrafts(db, full, 1)).rejects.toThrow('connect:draft_limit');
+      // 别的账号替这个发布者新建：触发器先放行，由行级权限拒绝（不说 suspended，不透露对方的状态）。
+      const other = await db.newAccount('18_plus');
+      expect(await db.refusal(other, `insert into public.connect_quests (publisher_id, title) values ($1, 'Not mine')`, [p])).toMatch(/row-level security/);
+      // 恢复之后照常。
+      expect(await reviewPublisher(db, reviewer, p, 'reinstate', null, 'Appeal accepted.')).toBeNull();
+      expect(await draftAs(db, p)).toBeNull();
+    } finally {
+      await db.admin('alter table public.connect_quests enable trigger connect_quests_block_suspended');
+    }
+    expect(await draftAs(db, full)).toBe('connect:suspended');
+  }, TIMEOUT);
+
+  // parity.db.test.ts 对照到上限为止；这里另加「已经超过上限」（connect_0004 之前就有的数据）和真正经由审核函数暂停的发布者。
   it('saveQuestDraftRefusal (rules.ts) gives the same answer as the database, also above the limit and for a publisher suspended by a reviewer', async () => {
     const statuses: PublisherStatus[] = ['unverified', 'verified', 'suspended'];
     for (const status of statuses) {
@@ -705,7 +785,7 @@ describe('where each reason is written and cleared (connect_0004)', () => {
     expect(await lastLog(db, p)).toEqual({ reviewer_id: reviewer, action: 'verify_publisher', note: 'Looks right.' });
   }, TIMEOUT);
 
-  it('reviewers must pick one of their own reasons for unverify and suspend, and give none for verify and reinstate', async () => {
+  it('reviewers must pick one of their own reasons for unverify and suspend, and give none for verify and reinstate (reinstate still needs a note)', async () => {
     const p = await newPublisher(db, reviewer);
     for (const decision of ['unverify', 'suspend']) {
       for (const reason of [...CONNECT_PUBLISHER_REASONS.automatic, null, '', 'other', 'RULES_BROKEN']) {
@@ -714,7 +794,10 @@ describe('where each reason is written and cleared (connect_0004)', () => {
     }
     expect(await reviewPublisher(db, reviewer, p, 'suspend', 'rules_broken', null)).toBeNull();
     expect(await reviewPublisher(db, reviewer, p, 'reinstate', 'reinstated', null)).toBe('connect:invalid_input');
-    expect(await reviewPublisher(db, reviewer, p, 'reinstate', null, null)).toBeNull();
+    // 第二轮：reinstate 没有原因代码，说明是唯一的理由记录：仍然必须写。
+    for (const note of [null, '', '   ']) expect(await reviewPublisher(db, reviewer, p, 'reinstate', null, note), String(note)).toBe('connect:note_required');
+    expect(await publisherState(db, p)).toEqual({ status: 'suspended', status_reason: 'rules_broken' });
+    expect(await reviewPublisher(db, reviewer, p, 'reinstate', null, 'Talked to them.')).toBeNull();
     expect(await reviewPublisher(db, reviewer, p, 'verify', 'rules_broken', null, await seenUpdatedAt(db, p))).toBe('connect:invalid_input');
     expect(await publisherState(db, p)).toEqual({ status: 'unverified', status_reason: 'reinstated' });
   }, TIMEOUT);
@@ -1041,5 +1124,69 @@ describe('running connect_0004 on a database that already has connect_0001–000
     );
     expect(await reviewPublisher(db, reviewer, P.reinstated, 'verify', null, null, seen)).toBeNull();
     expect(await publisherState(db, P.reinstated)).toEqual({ status: 'verified', status_reason: null });
+  }, TIMEOUT);
+});
+
+// ───────────────────────────── 旧数据：没有卡片却还有待回应的邀请（第二轮）─────────────────────────────
+
+describe('running connect_0004 declines the pending invitations of students who no longer have a card (second round)', () => {
+  let db: TestDb;
+
+  beforeAll(async () => {
+    db = await createTestDb([...BASE_MIGRATIONS, ...CONNECT_MIGRATIONS.slice(0, 3)]);
+  }, TIMEOUT);
+  afterAll(() => db.close());
+
+  it('pending → declined with responded_at set, like the trigger; accepted ones and students who still have a card are untouched; a second run changes nothing', async () => {
+    const reviewer = await newReviewer(db);
+    const publisher = await newPublisher(db, reviewer, { name: 'Old Lab' });
+    const other = await newPublisher(db, reviewer, { name: 'Other Old Lab' });
+    const quest = await newPublishedQuest(db, reviewer, publisher);
+    await db.exec('delete from public.connect_daily_counts');
+    const otherQuest = await newPublishedQuest(db, reviewer, other);
+    const send = async (handle: string, from = publisher, about = quest) => {
+      await db.exec('delete from public.connect_daily_counts');
+      return invite(db, from, handle, about);
+    };
+
+    // Locked by a reviewer under connect_0003: the card is deleted, the pending invitation stays pending.
+    const locked = await newSharingStudent(db, '18_plus');
+    const lockedPending = await send(locked.handle);
+    const reporter = await newPublisher(db, reviewer, { name: 'Reporting Lab' });
+    expect(await handleReport(db, reviewer, await fileReport(db, reporter, 'talent_card', locked.handle, 'inappropriate'), 'uphold', 'Rude text.')).toBeNull();
+    // A card removed some other way before connect_0004 (here directly by the service role): one accepted, one pending.
+    const gone = await newSharingStudent(db, '18_plus');
+    const goneAccepted = await send(gone.handle);
+    expect(await respond(db, gone.id, goneAccepted, 'accept')).toBeNull();
+    const gonePending = await send(gone.handle, other, otherQuest);
+    await db.admin('delete from public.connect_talent_cards where share_handle = $1', [gone.handle]);
+    // Still sharing: the pending invitation stays pending.
+    const sharing = await newSharingStudent(db, '18_plus');
+    const sharingPending = await send(sharing.handle);
+
+    const read = (id: string) =>
+      adminRow<{ status: string; responded_at: string | null }>(db, 'select status, responded_at::text as responded_at from public.connect_invitations where id = $1', [id]);
+    const cards = async (handle: string) =>
+      (await adminRow<{ n: number }>(db, 'select count(*)::int as n from public.connect_talent_cards where share_handle = $1', [handle]))?.n;
+    expect([await cards(locked.handle), await cards(gone.handle), await cards(sharing.handle)]).toEqual([0, 0, 1]);
+    for (const id of [lockedPending, gonePending, sharingPending]) expect(await read(id)).toEqual({ status: 'pending', responded_at: null });
+    const acceptedBefore = await read(goneAccepted);
+    expect(acceptedBefore?.status).toBe('accepted');
+
+    await db.exec(migrationSql(V4));
+
+    for (const id of [lockedPending, gonePending]) {
+      const row = await read(id);
+      expect(row?.status).toBe('declined');
+      expect(row?.responded_at).not.toBeNull();
+    }
+    expect(await read(goneAccepted)).toEqual(acceptedBefore);
+    expect(await read(sharingPending)).toEqual({ status: 'pending', responded_at: null });
+
+    // A second run changes nothing (not even responded_at of the rows declined by the first run).
+    const tables = await connectTableNames(db);
+    const all = await tableSnapshot(db, tables);
+    await db.exec(migrationSql(V4));
+    expect(await tableSnapshot(db, tables)).toEqual(all);
   }, TIMEOUT);
 });

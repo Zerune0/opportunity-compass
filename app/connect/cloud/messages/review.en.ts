@@ -316,6 +316,7 @@ export const CLOUD_REVIEW_MESSAGES = {
   'connect.cloud.review.reason.quest.not_an_opportunity': 'Not an opportunity for students',
   'connect.cloud.review.reason.quest.unsafe_or_inappropriate': 'Unsafe or inappropriate content',
   'connect.cloud.review.reason.quest.duplicate': 'Duplicates another quest',
+  'connect.cloud.review.reason.quest.deadline_passed': 'The application deadline has passed',
   'connect.cloud.review.reason.unknown': 'A reason this page does not know',
 
   // ── 问题 ──
@@ -656,6 +657,7 @@ export const CLOUD_REVIEW_META: Record<keyof typeof CLOUD_REVIEW_MESSAGES, Cloud
   'connect.cloud.review.reason.quest.not_an_opportunity': { sample: {}, note: QUEST_REASON },
   'connect.cloud.review.reason.quest.unsafe_or_inappropriate': { sample: {}, note: QUEST_REASON },
   'connect.cloud.review.reason.quest.duplicate': { sample: {}, note: QUEST_REASON },
+  'connect.cloud.review.reason.quest.deadline_passed': { sample: {}, note: `${QUEST_REASON} Only for rejecting a quest in review, never for removing.` },
   'connect.cloud.review.reason.unknown': { sample: {}, note: 'Shown for a stored reason that this version of the page does not know yet.' },
 
   'connect.cloud.review.problem.not_available': {

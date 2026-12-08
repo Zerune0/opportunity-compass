@@ -582,10 +582,15 @@ describe('4. report → reviewer decision → suspension', () => {
     expect(await rows(client.fetchReviewLog(as(reviewer), { targetKind: 'report', targetId: r2, limit: 1 }))).toHaveLength(1);
   });
 
-  it('reinstating takes no reason, the note is optional, and it does not republish anything', async () => {
-    // connect_0004 改了这一条：以前没有备注是 note_required；现在备注可选，选了原因是 invalid_input（原因由数据库自动填 reinstated）。
+  it('reinstating takes no reason, the note is required, and it does not republish anything', async () => {
+    // connect_0004：选了原因是 invalid_input（原因由数据库自动填 reinstated）。第二轮：备注仍然必须写（note_required），
+    // 客户端先查、不发请求；绕过客户端直接调用时数据库同样拒绝。
     expect(await codeOf(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', reason: 'rules_broken', note: 'Appeal accepted.', seenUpdatedAt: null }))).toBe('invalid_input');
-    expect(await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', reason: null, note: null, seenUpdatedAt: null }))).toBeNull();
+    for (const note of [null, '', '   ']) {
+      expect(await codeOf(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', reason: null, note, seenUpdatedAt: null })), String(note)).toBe('note_required');
+    }
+    expect(await statusOf('connect_publishers', publisher)).toBe('suspended');
+    expect(await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', reason: null, note: 'Appeal accepted.', seenUpdatedAt: null }))).toBeNull();
     expect(await statusOf('connect_publishers', publisher)).toBe('unverified');
     expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ publisher: { status: 'unverified', status_reason: 'reinstated' } });
     expect(await statusOf('connect_quests', q2)).toBe('in_review');

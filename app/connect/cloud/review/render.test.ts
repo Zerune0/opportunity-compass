@@ -564,7 +564,8 @@ describe('decisions: inline confirmation showing the row just read again (decisi
       { kind: 'publisher', section: 'lookup', id: PUB_C, decision: 'reinstate' },
       'Reinstate Quick Cash Tutors?',
       'Yes, reinstate',
-      false,
+      // 第二轮：恢复的说明必须写。
+      true,
       readyData({ lookup: { status: 'suspended', query: '' } }),
     ],
     [{ kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'approve' }, 'Approve and post Summer water-quality survey?', 'Yes, approve and post', false],
@@ -630,6 +631,8 @@ describe('decisions: inline confirmation showing the row just read again (decisi
       ['unsafe_or_inappropriate', 'Unsafe or inappropriate content'],
       ['duplicate', 'Duplicates another quest'],
     ];
+    // 第二轮：deadline_passed 只在拒绝的下拉里（移除没有它）。
+    const REJECT_REASONS = [...QUEST_REASONS, ['deadline_passed', 'The application deadline has passed']];
     const PUBLISHER_REASONS = [
       ['identity_not_confirmed', "The organization's identity cannot be confirmed"],
       ['website_mismatch', 'The website does not match the details given'],
@@ -638,7 +641,7 @@ describe('decisions: inline confirmation showing the row just read again (decisi
       ['rules_broken', 'Broke the posting rules'],
     ];
     const none = ['', 'Choose a reason…'];
-    for (const [i, reasons] of [[6, QUEST_REASONS], [7, QUEST_REASONS], [1, PUBLISHER_REASONS], [2, PUBLISHER_REASONS]] as const) {
+    for (const [i, reasons] of [[6, REJECT_REASONS], [7, QUEST_REASONS], [1, PUBLISHER_REASONS], [2, PUBLISHER_REASONS]] as const) {
       const d = withDecision(ALL[i][4] ?? readyData(), ALL[i][0]);
       const html = render(d);
       expect(optionsOf(html, d.decision!.anchor), String(i)).toEqual([[...none, 'selected'], ...reasons.map(([v, t]) => [v, t, ''])]);

@@ -216,7 +216,8 @@ export const PUBLISHER_REASONS: readonly PublisherReason[] = [
 /**
  * 任务被拒绝或移除的固定原因（`connect_quests.review_reason`，connect_0004；与表约束 `connect_quests_review_reason_check`
  * 的清单相同）。任务表只有发布者本人和审核人读得到；`connect_published_quests()` 不返回这一列。
- * - reviewer：审核人 reject / remove 时必须从这几项里选一项（`connect_review_quest` 的 p_reason）；
+ * - reviewer：审核人 reject / remove 时必须从这几项里选一项（`connect_review_quest` 的 p_reason）；其中
+ *   QUEST_REASONS_REJECT_ONLY（deadline_passed，第二轮）只能用于 reject，remove 的可选项见 reviewerQuestReasonsFor；
  * - automatic：upheld_report = 举报成立后被移除（`connect_handle_report`）。
  * 撤回成草稿后保留（发布者改的时候还看得到），重新提交时清空。
  */
@@ -229,10 +230,16 @@ export const CONNECT_QUEST_REASONS = {
     'not_an_opportunity',
     'unsafe_or_inappropriate',
     'duplicate',
+    'deadline_passed',
   ],
   automatic: ['upheld_report'],
 } as const;
 export type ReviewerQuestReason = (typeof CONNECT_QUEST_REASONS.reviewer)[number];
+/**
+ * 审核人只能在 reject 时选的任务原因（第二轮）：deadline_passed（审核中的任务过了截止日期，也包括暂停后退回审核的）。
+ * 已发布的任务过期后学生本来就看不到，remove 不用它：remove 选它时 reason_required（同 `connect_review_quest`）。
+ */
+export const QUEST_REASONS_REJECT_ONLY = ['deadline_passed'] as const satisfies readonly ReviewerQuestReason[];
 export type QuestReason = ReviewerQuestReason | (typeof CONNECT_QUEST_REASONS.automatic)[number];
 /** 任务原因的全部取值（审核人可选的在前），与表约束的清单逐项相同。 */
 export const QUEST_REASONS: readonly QuestReason[] = [...CONNECT_QUEST_REASONS.reviewer, ...CONNECT_QUEST_REASONS.automatic];
@@ -604,10 +611,11 @@ function sameInstant(a: unknown, b: unknown): boolean {
 }
 
 /**
- * 审核发布者 / 任务时的说明（`v_note := nullif(btrim(p_note), '')`）：可以不写（connect_0004 起两个审核函数都不再有
- * note_required）；写了但去掉首尾空格后超过 1000 个字符、或不是字符串 → invalid_input。
+ * 审核发布者 / 任务时的说明（`v_note := nullif(btrim(p_note), '')`）：required 时（只有 reinstate，第二轮）没写或只有
+ * 空格 → note_required；别的决定可以不写。写了但去掉首尾空格后超过 1000 个字符、或不是字符串 → invalid_input。
  */
-function reviewNoteRefusal(note: unknown): ConnectErrorCode | null {
+function reviewNoteRefusal(note: unknown, required: boolean): ConnectErrorCode | null {
+  if (required && (isNullish(note) || (typeof note === 'string' && btrim(note) === ''))) return 'note_required';
   if (!isNullish(note) && !(typeof note === 'string' && charLength(btrim(note)) <= CONNECT_MAX.review_note)) return 'invalid_input';
   return null;
 }
@@ -755,7 +763,10 @@ export interface ReviewPublisherFacts {
    * verify / reinstate 必须为 null（否则 invalid_input；reinstate 的 reinstated 由数据库自己填）。
    */
   reason: string | null | undefined;
-  /** 审核说明：可选（connect_0004 起任何决定都可以不写），写了最多 1000 个字符（去掉首尾空格后）。 */
+  /**
+   * 审核说明：reinstate 必须写（note_required，第二轮：恢复没有原因代码，说明是唯一的理由记录）；verify / unverify /
+   * suspend 可以不写。写了最多 1000 个字符（去掉首尾空格后）。
+   */
   note: string | null | undefined;
   /**
    * 审核人看到的那一版资料的 updated_at（只有 verify 看它）。数据库按微秒比较：页面必须原样传回从数据库读到的字符串，
@@ -781,7 +792,8 @@ function reviewReasonRefusal(reason: unknown, needsReason: boolean, allowed: rea
  * 审核发布者会不会被拒绝（`connect_review_publisher`），按 SQL 的顺序：not_reviewer → own_record（审核自己）→
  * not_found → bad_transition（publisherTransition 为 null）→ stale（verify 时 seenUpdatedAt 不是资料现在的 updated_at，
  * 或没给）→ reason_required（unverify / suspend 没选审核人可选的原因）/ invalid_input（verify / reinstate 带了原因）→
- * invalid_input（说明太长）→ adults_only（verify 时账号不是明确 18_plus）。说明可以不写（connect_0004 起不再有 note_required）。
+ * note_required（reinstate 没写说明）→ invalid_input（说明太长）→ adults_only（verify 时账号不是明确 18_plus）。
+ * 除 reinstate 外说明可以不写。
  */
 export function reviewPublisherRefusal(facts: ReviewPublisherFacts): ConnectErrorCode | null {
   const f: Partial<ReviewPublisherFacts> = isObj(facts) ? facts : {};
@@ -795,7 +807,7 @@ export function reviewPublisherRefusal(facts: ReviewPublisherFacts): ConnectErro
   const needsReason = PUBLISHER_DECISIONS_WITH_REASON.includes(f.decision as PublisherDecision);
   const reason = reviewReasonRefusal(f.reason, needsReason, CONNECT_PUBLISHER_REASONS.reviewer);
   if (reason !== null) return reason;
-  const note = reviewNoteRefusal(f.note);
+  const note = reviewNoteRefusal(f.note, f.decision === 'reinstate');
   if (note !== null) return note;
   if (verify && !isAdult(f.ageBand)) return 'adults_only';
   return null;
@@ -1053,8 +1065,8 @@ export interface ReviewQuestFacts {
   ownRecord: boolean;
   decision: QuestReviewDecision | null | undefined;
   /**
-   * 原因（connect_0004）：reject / remove 必须是 CONNECT_QUEST_REASONS.reviewer 里的一项（否则 reason_required）；
-   * approve 必须为 null（否则 invalid_input）。
+   * 原因（connect_0004）：reject / remove 必须是 reviewerQuestReasonsFor(decision) 里的一项（否则 reason_required；
+   * deadline_passed 只有 reject 能选）；approve 必须为 null（否则 invalid_input）。
    */
   reason: string | null | undefined;
   /** 审核说明：可选（connect_0004 起任何决定都可以不写），写了最多 1000 个字符（去掉首尾空格后）。 */
@@ -1076,10 +1088,22 @@ export interface ReviewQuestFacts {
 export const QUEST_DECISIONS_WITH_REASON: readonly QuestReviewDecision[] = ['reject', 'remove'];
 
 /**
+ * 这个任务决定审核人能选的原因（同 `connect_review_quest`，按 CONNECT_QUEST_REASONS.reviewer 的顺序）：reject 是全部；
+ * remove 去掉 QUEST_REASONS_REJECT_ONLY（deadline_passed）；approve 和不认识的决定没有（不要原因）。
+ */
+export function reviewerQuestReasonsFor(decision: unknown): readonly ReviewerQuestReason[] {
+  if (decision === 'reject') return CONNECT_QUEST_REASONS.reviewer;
+  if (decision === 'remove') {
+    return CONNECT_QUEST_REASONS.reviewer.filter((r) => !(QUEST_REASONS_REJECT_ONLY as readonly string[]).includes(r));
+  }
+  return [];
+}
+
+/**
  * 审核任务会不会被拒绝（`connect_review_quest`），按 SQL 的顺序：not_reviewer → not_found（不存在或是草稿）→
  * own_record → bad_transition（决定不认识或 questTransition 为 null）→ stale（approve / reject 时 seenSubmittedAt
  * 不是任务现在的 submitted_at：期间被撤回、修改、重新提交过；任一方为空也算）→ reason_required（reject / remove 没选
- * 审核人可选的原因）/ invalid_input（approve 带了原因）→ invalid_input（说明太长）→ not_verified（approve 时发布者不是
+ * 审核人可选的原因；remove 选 deadline_passed 也算没选）/ invalid_input（approve 带了原因）→ invalid_input（说明太长）→ not_verified（approve 时发布者不是
  * verified）→ deadline_passed（approve 时截止日期早于 today；任一日期不合法也算，证明不了没过）。说明可以不写。
  * 拒绝和移除不看截止日期。
  */
@@ -1092,9 +1116,9 @@ export function reviewQuestRefusal(facts: ReviewQuestFacts): ConnectErrorCode | 
   const decision = f.decision;
   if (!isOneOf(QUEST_REVIEW_DECISIONS, decision) || questTransition(quest.status, decision) === null) return 'bad_transition';
   if (decision !== 'remove' && !sameInstant(f.seenSubmittedAt, quest.submitted_at)) return 'stale';
-  const reason = reviewReasonRefusal(f.reason, QUEST_DECISIONS_WITH_REASON.includes(decision), CONNECT_QUEST_REASONS.reviewer);
+  const reason = reviewReasonRefusal(f.reason, QUEST_DECISIONS_WITH_REASON.includes(decision), reviewerQuestReasonsFor(decision));
   if (reason !== null) return reason;
-  const note = reviewNoteRefusal(f.note);
+  const note = reviewNoteRefusal(f.note, false);
   if (note !== null) return note;
   if (decision === 'approve' && f.publisherStatus !== 'verified') return 'not_verified';
   if (decision === 'approve' && !deadlineOpen(f.deadline, f.today)) return 'deadline_passed';
@@ -1106,14 +1130,14 @@ export interface SaveQuestDraftFacts {
   publisherStatus: PublisherStatus | null | undefined;
   /** 新建一份草稿（insert）；改已有的草稿（update）时为 false。 */
   isNew: boolean;
-  /** 调用者现在有几条草稿（status = 'draft'，包括撤回成草稿的）。 */
+  /** 调用者现在有几条从未提交过审核的草稿（status = 'draft' 且 first_submitted_at 为空；撤回成草稿的不算，第二轮）。 */
   draftCount: number;
 }
 
 /**
  * 存草稿（直接写 connect_quests）会不会被数据库的触发器拒绝（connect_0004），按触发器的顺序：
  * suspended（发布者已暂停：新建、修改都不行；撤回、删除走数据库函数，不受影响）→
- * draft_limit（新建时已有 CONNECT_LIMITS.drafts_per_publisher 条草稿；修改不看数量；数量不是非负整数时按已到上限）。
+ * draft_limit（新建时已有 CONNECT_LIMITS.drafts_per_publisher 条从未提交过的草稿；修改不看数量；数量不是非负整数时按已到上限）。
  * 只回答这两项：内容存不存得下见 questProblems，不是发布者时数据库报外键错误。
  */
 export function saveQuestDraftRefusal(facts: SaveQuestDraftFacts): 'suspended' | 'draft_limit' | null {

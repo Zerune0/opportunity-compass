@@ -37,6 +37,7 @@ import {
   QUEST_ACTIONS,
   QUEST_DECISIONS_WITH_REASON,
   QUEST_REASONS,
+  QUEST_REASONS_REJECT_ONLY,
   QUEST_STATUSES,
   REPORT_REASONS,
   REPORT_STATUSES,
@@ -61,6 +62,7 @@ import {
   respondInvitationRefusal,
   reviewPublisherRefusal,
   reviewQuestRefusal,
+  reviewerQuestReasonsFor,
   saveQuestDraftRefusal,
   saveTalentSettingsRefusal,
   sendInvitationRefusal,
@@ -292,9 +294,15 @@ describe('constants (the same values as the SQL)', () => {
         'not_an_opportunity',
         'unsafe_or_inappropriate',
         'duplicate',
+        'deadline_passed',
       ],
       automatic: ['upheld_report'],
     });
+    // 第二轮：deadline_passed 只能用于 reject。
+    expect(QUEST_REASONS_REJECT_ONLY).toEqual(['deadline_passed']);
+    expect(reviewerQuestReasonsFor('reject')).toEqual(CONNECT_QUEST_REASONS.reviewer);
+    expect(reviewerQuestReasonsFor('remove')).toEqual(CONNECT_QUEST_REASONS.reviewer.filter((r) => r !== 'deadline_passed'));
+    for (const decision of ['approve', 'REJECT', '', null, undefined, 1]) expect(reviewerQuestReasonsFor(decision), String(decision)).toEqual([]);
     expect([...PUBLISHER_REASONS]).toEqual([...CONNECT_PUBLISHER_REASONS.reviewer, ...CONNECT_PUBLISHER_REASONS.automatic]);
     expect([...QUEST_REASONS]).toEqual([...CONNECT_QUEST_REASONS.reviewer, ...CONNECT_QUEST_REASONS.automatic]);
     for (const list of [PUBLISHER_REASONS, QUEST_REASONS]) {
@@ -697,7 +705,9 @@ describe('publishers', () => {
         }
       }
       for (const decision of ['verify', 'reinstate'] as const) {
-        for (const reason of [null, undefined]) expect(r({ ...withStatus(decision), reason }), `${decision} ${String(reason)}`).toBeNull();
+        // reinstate 的说明必须写（第二轮），这里写上，只看原因。
+        const note = decision === 'reinstate' ? 'Appeal accepted.' : null;
+        for (const reason of [null, undefined]) expect(r({ ...withStatus(decision), reason, note }), `${decision} ${String(reason)}`).toBeNull();
         for (const reason of ['rules_broken', 'reinstated', '', ' ', 0, false]) {
           expect(r({ ...withStatus(decision), reason }), `${decision} ${String(reason)}`).toBe('invalid_input');
         }
@@ -715,19 +725,44 @@ describe('publishers', () => {
       expect(r({ publisher: { status: 'unverified', updated_at: null } })).toBe('stale');
     });
 
-    // connect_0004 改了这一条：以前 unverify / suspend / reinstate 没写说明是 note_required；现在任何决定都可以不写。
-    it('the note: optional for every decision; blank counts as none; at most 1000 characters after trimming spaces', () => {
+    // connect_0004 改了这一条：以前 unverify / suspend / reinstate 没写说明是 note_required；现在只有 reinstate 必须写（第二轮）。
+    it('the note: optional except for reinstate; blank counts as none; at most 1000 characters after trimming spaces', () => {
       for (const note of [null, undefined, '', '   ', repeat(1000), `  ${repeat(1000)}  `, repeat(1000, EMOJI)]) expect(r({ note }), String(note)).toBeNull();
       expect(r({ note: repeat(1001) })).toBe('invalid_input');
       expect(r({ note: `\t${repeat(1000)}` })).toBe('invalid_input');
-      for (const decision of ['unverify', 'suspend', 'reinstate'] as const) {
-        const status = decision === 'reinstate' ? 'suspended' : 'verified';
-        const reason = decision === 'reinstate' ? null : 'rules_broken';
+      for (const decision of ['unverify', 'suspend'] as const) {
         for (const note of [null, '', '   ', 'Checked.']) {
-          expect(r({ decision, reason, note, publisher: { status, updated_at: SEEN } }), `${decision} ${String(note)}`).toBeNull();
+          expect(r({ decision, reason: 'rules_broken', note, publisher: { status: 'verified', updated_at: SEEN } }), `${decision} ${String(note)}`).toBeNull();
         }
-        expect(r({ decision, reason, note: repeat(1001), publisher: { status, updated_at: SEEN } }), decision).toBe('invalid_input');
+        expect(r({ decision, reason: 'rules_broken', note: repeat(1001), publisher: { status: 'verified', updated_at: SEEN } }), decision).toBe('invalid_input');
       }
+      const reinstate = { decision: 'reinstate', reason: null, publisher: { status: 'suspended', updated_at: SEEN } };
+      for (const note of [null, undefined, '', '   ']) expect(r({ ...reinstate, note }), `reinstate ${String(note)}`).toBe('note_required');
+      for (const note of ['Appeal accepted.', `  ${repeat(1000)}  `, '\tx']) expect(r({ ...reinstate, note }), `reinstate ${note.length}`).toBeNull();
+      expect(r({ ...reinstate, note: repeat(1001) })).toBe('invalid_input');
+    });
+
+    it('every refusal of reinstate, in the SQL order (second round: the note is required, after the reason)', () => {
+      const reinstate: ReviewPublisherFacts = {
+        ...OK,
+        decision: 'reinstate',
+        publisher: { status: 'suspended', updated_at: SEEN },
+        note: 'Appeal accepted.',
+        seenUpdatedAt: null,
+      };
+      checkOrder<ReviewPublisherFacts>(
+        reinstate,
+        [
+          [(f) => ({ ...f, isReviewer: false }), 'not_reviewer'],
+          [(f) => ({ ...f, ownRecord: true }), 'own_record'],
+          [(f) => ({ ...f, publisher: null }), 'not_found'],
+          [(f) => ({ ...f, publisher: { status: 'verified', updated_at: SEEN } }), 'bad_transition'],
+          [(f) => ({ ...f, reason: 'rules_broken' }), 'invalid_input'],
+          [(f) => ({ ...f, note: '  ' }), 'note_required'],
+        ],
+        reviewPublisherRefusal,
+      );
+      expect(r({ ...reinstate, note: repeat(1001) })).toBe('invalid_input');
     });
 
     it('facts that are not explicit count against the review', () => {
@@ -1251,13 +1286,19 @@ describe('reviewQuestRefusal (connect_review_quest)', () => {
     const forDecision = (decision: 'approve' | 'reject' | 'remove') =>
       decision === 'remove' ? { decision, quest: { status: 'published', submitted_at: SEEN } } : { decision };
     for (const decision of ['reject', 'remove'] as const) {
-      for (const reason of CONNECT_QUEST_REASONS.reviewer) expect(r({ ...forDecision(decision), reason }), `${decision} ${reason}`).toBeNull();
+      for (const reason of CONNECT_QUEST_REASONS.reviewer) {
+        // 第二轮：deadline_passed 只能用于 reject。
+        const expected = decision === 'remove' && reason === 'deadline_passed' ? 'reason_required' : null;
+        expect(r({ ...forDecision(decision), reason }), `${decision} ${reason}`).toBe(expected);
+      }
       for (const reason of [null, undefined, '', ' ', 'DUPLICATE', 'duplicate ', 'other', UNKNOWN_REASON, ...CONNECT_QUEST_REASONS.automatic, 1, []]) {
         expect(r({ ...forDecision(decision), reason }), `${decision} ${String(reason)}`).toBe('reason_required');
       }
     }
     for (const reason of [null, undefined]) expect(r({ reason }), String(reason)).toBeNull();
-    for (const reason of ['duplicate', 'upheld_report', '', 0]) expect(r({ reason }), String(reason)).toBe('invalid_input');
+    for (const reason of ['duplicate', 'deadline_passed', 'upheld_report', '', 0]) expect(r({ reason }), String(reason)).toBe('invalid_input');
+    // remove 选 deadline_passed：原因的检查在说明长度之前。
+    expect(r({ ...forDecision('remove'), reason: 'deadline_passed', note: repeat(1001) })).toBe('reason_required');
   });
 
   // connect_0004 改了这一条：以前最后一步是 note_required（没写说明）；现在是 reason_required（没选原因），说明可以不写。

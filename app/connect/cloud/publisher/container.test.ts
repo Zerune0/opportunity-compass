@@ -463,10 +463,22 @@ describe('connect_0004: at most 20 drafts per publisher', () => {
     expect(sessionReads()).toBe(sessions);
   });
 
-  it('T1: a draft withdrawn after it was sent for review counts toward the limit (as in the database): 19 + 1 withdrawn blocks a new one', async () => {
+  // 第二轮改了这一条：撤回成草稿的不算进上限（同数据库：只数 first_submitted_at 为空的草稿）。
+  it('a draft withdrawn after it was sent for review does not count toward the limit (as in the database): 19 + 5 withdrawn still opens a new one', async () => {
     tables.connect_publishers = [VERIFIED_ROW()];
     const withdrawn = questRow({ status: 'draft', first_submitted_at: '2026-12-02T10:00:00+00:00' });
-    tables.connect_quests = [...Array.from({ length: LIMIT - 1 }, () => ({ ...questRow() })), { ...withdrawn }];
+    tables.connect_quests = [...Array.from({ length: LIMIT - 1 }, () => ({ ...questRow() })), ...Array.from({ length: 5 }, () => ({ ...withdrawn }))];
+    let p = await load(PUBLISHER_VERIFIED);
+    p.actions.questNew();
+    p = await settled();
+    expect(p.state.editor).not.toBeNull();
+    expect(p.state.questNotice).not.toEqual(full);
+  });
+
+  it('20 drafts never sent for review block a new one, with or without withdrawn drafts besides', async () => {
+    tables.connect_publishers = [VERIFIED_ROW()];
+    const withdrawn = questRow({ status: 'draft', first_submitted_at: '2026-12-02T10:00:00+00:00' });
+    tables.connect_quests = [...Array.from({ length: LIMIT }, () => ({ ...questRow() })), { ...withdrawn }];
     let p = await load(PUBLISHER_VERIFIED);
     const sessions = sessionReads();
     p.actions.questNew();
