@@ -22,6 +22,7 @@ import type { ReadyIdentity } from "../access";
 import { CloudLineT, CloudT } from "../cloud-t";
 import type { CloudMessageKey } from "../messages";
 import { CloudShell } from "../shell";
+import { CloudInfo, CloudStepBar, CloudStepPanel, CloudStepSummary, useCloudSteps, type CloudStepDef } from "../step-flow";
 import { cloudLine, type CloudLine } from "../text";
 import type { IdentityState } from "../use-identity";
 import {
@@ -112,13 +113,66 @@ export function PublisherView({ identity, onRetry, state, actions }: PublisherVi
   );
 }
 
+type PublisherStep = "profile" | "quests" | "editor";
+const STEP_PREFIX = "publisher";
+
 function PublisherBody({ me, state, actions }: { me: ReadyIdentity; state: PublisherPageState; actions: PublisherActions }) {
   useFocusRequest(state.focus);
   if (me.publisher === null) return <SignUp state={state} actions={actions} />;
+  return <PublisherSteps publisher={me.publisher} state={state} actions={actions} />;
+}
+
+/**
+ * 有发布者资料时分三步（./step-flow）：资料 → 自己的任务 → 写任务的表单。
+ * 默认在「任务」：资料收成一行摘要（状态、名称）和「Change」。表单只有打开时才能去（「Write a new quest」或「Edit」打开，
+ * 焦点请求会把页面带到表单；关掉或保存之后焦点回到任务列表，页面也跟着回去）。
+ */
+function PublisherSteps({ publisher, state, actions }: { publisher: PublisherRow; state: PublisherPageState; actions: PublisherActions }) {
+  const editorOpen = state.editor !== null;
+  const steps: CloudStepDef<PublisherStep>[] = [
+    { key: "profile", label: "connect.cloud.publisher.profile.heading" },
+    { key: "quests", label: "connect.cloud.publisher.quests.heading" },
+    {
+      key: "editor",
+      label: state.editor?.questId ? "connect.cloud.publisher.editor.heading_edit" : "connect.cloud.publisher.editor.heading_new",
+      locked: !editorOpen,
+    },
+  ];
+  const flow = useCloudSteps<PublisherStep>({
+    prefix: STEP_PREFIX,
+    steps,
+    initial: editorOpen ? "editor" : state.profile.editing ? "profile" : "quests",
+    fallback: "quests",
+    focusTarget: state.focus?.target ?? null,
+    focusRequest: state.focus,
+    ordered: true,
+  });
   return (
     <>
-      <ProfileSection publisher={me.publisher} state={state} actions={actions} />
-      <QuestsSection publisher={me.publisher} state={state} actions={actions} />
+      <CloudStepBar prefix={STEP_PREFIX} steps={steps} states={flow.states} onGo={flow.goTo} ordered />
+      <CloudStepPanel prefix={STEP_PREFIX} step="profile" current={flow.current}>
+        <ProfileSection publisher={publisher} state={state} actions={actions} />
+        {!state.profile.editing && (
+          <button type="button" className={PRIMARY} onClick={() => flow.goTo("quests")}>
+            <CloudT id="connect.cloud.publisher.steps.to_quests" />
+          </button>
+        )}
+      </CloudStepPanel>
+      <CloudStepPanel prefix={STEP_PREFIX} step="quests" current={flow.current}>
+        <CloudStepSummary heading="connect.cloud.publisher.profile.heading" onChange={() => flow.goTo("profile")}>
+          <p>
+            <CloudT id={PUBLISHER_STATUS_KEYS[publisher.status]} />
+          </p>
+          <p className="break-words text-sm">
+            <bdi>{publisher.display_name}</bdi>
+          </p>
+        </CloudStepSummary>
+        <QuestsSection publisher={publisher} state={state} actions={actions} />
+      </CloudStepPanel>
+      <CloudStepPanel prefix={STEP_PREFIX} step="editor" current={flow.current}>
+        {state.editor !== null && publisher.status === "suspended" && <NewQuestUnavailable publisher={publisher} state={state} />}
+        {state.editor !== null && <QuestEditorForm editor={state.editor} publisherStatus={publisher.status} busy={state.busy} actions={actions} />}
+      </CloudStepPanel>
     </>
   );
 }
@@ -133,18 +187,20 @@ function SignUp({ state, actions }: { state: PublisherPageState; actions: Publis
       <h2 id={headingId} className="text-lg font-semibold">
         <CloudT id="connect.cloud.publisher.signup.heading" />
       </h2>
-      {(
-        [
-          "connect.cloud.publisher.signup.what",
-          "connect.cloud.publisher.signup.unverified",
-          "connect.cloud.publisher.signup.checks",
-          "connect.cloud.publisher.signup.verified_means",
-        ] as const
-      ).map((key) => (
-        <p key={key}>
-          <CloudT id={key} />
-        </p>
-      ))}
+      <p>
+        <CloudT id="connect.cloud.publisher.signup.what" />{" "}
+        <CloudInfo topic="connect.cloud.publisher.signup.heading">
+          <span className="block">
+            <CloudT id="connect.cloud.publisher.signup.checks" />
+          </span>
+          <span className="mt-2 block">
+            <CloudT id="connect.cloud.publisher.signup.verified_means" />
+          </span>
+        </CloudInfo>
+      </p>
+      <p>
+        <CloudT id="connect.cloud.publisher.signup.unverified" />
+      </p>
       {done ? (
         <div id={FOCUS_IDS.signupStatus} tabIndex={-1} role="status" className="space-y-1 font-medium">
           <p>
@@ -429,16 +485,17 @@ function QuestsSection({ publisher, state, actions }: { publisher: PublisherRow;
   // connect_0004：暂停、或草稿已到上限：「Write a new quest」是灰的，上方说为什么（暂停时还有原因）。
   // 打开着的表单在暂停之后照样显示（只读，打过的字不丢），这句话显示在它上方。
   const blocked = draftSaveRefusal(status, state.quests, null);
-  const reason = blocked === "suspended" ? publisherReasonLine(publisher) : null;
   const editorShown = state.editor !== null;
   return (
     <section aria-labelledby={headingId} className={SECTION}>
-      <h2 id={headingId} className="text-lg font-semibold">
-        <CloudT id="connect.cloud.publisher.quests.heading" />
-      </h2>
-      <p>
-        <CloudT id="connect.cloud.publisher.quests.intro" />
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id={headingId} className="text-lg font-semibold">
+          <CloudT id="connect.cloud.publisher.quests.heading" />
+        </h2>
+        <CloudInfo topic="connect.cloud.publisher.quests.heading">
+          <CloudT id="connect.cloud.publisher.quests.intro" />
+        </CloudInfo>
+      </div>
       {status === "unverified" && (
         <p className="font-semibold">
           <CloudT id="connect.cloud.publisher.quests.unverified" />
@@ -450,20 +507,7 @@ function QuestsSection({ publisher, state, actions }: { publisher: PublisherRow;
         </p>
       )}
       <StatusLine id={FOCUS_IDS.questStatus} notice={state.questNotice} />
-      {blocked !== null && (!editorShown || blocked === "suspended") && (
-        <div id={FOCUS_IDS.questNewUnavailable} tabIndex={-1} className="space-y-1 rounded border-2 border-gray-700 bg-gray-100 p-3 text-gray-900">
-          <p className="font-semibold">
-            <CloudLineT line={newDraftLine(blocked)} />
-          </p>
-          {reason !== null && (
-            <dl>
-              <Row term="connect.cloud.publisher.reason_label">
-                <CloudLineT line={reason} />
-              </Row>
-            </dl>
-          )}
-        </div>
-      )}
+      {blocked !== null && !editorShown && <NewQuestUnavailable publisher={publisher} state={state} />}
       {!editorShown && (
         <button
           id={FOCUS_IDS.questNew}
@@ -476,7 +520,6 @@ function QuestsSection({ publisher, state, actions }: { publisher: PublisherRow;
           <CloudT id="connect.cloud.publisher.quests.new" />
         </button>
       )}
-      {state.editor !== null && <QuestEditorForm editor={state.editor} publisherStatus={status} busy={state.busy} actions={actions} />}
       <LoadState data={state.quests} loading="connect.cloud.publisher.quests.loading" onRetry={actions.retryData}>
         {(quests) =>
           quests.length === 0 ? (
@@ -501,6 +544,30 @@ function QuestsSection({ publisher, state, actions }: { publisher: PublisherRow;
         }
       </LoadState>
     </section>
+  );
+}
+
+/**
+ * 「Write a new quest」为什么不能用（暂停、草稿到上限；暂停时还有原因）。表单开着时（只在暂停时）显示在表单上方，
+ * 否则在按钮上方。
+ */
+function NewQuestUnavailable({ publisher, state }: { publisher: PublisherRow; state: PublisherPageState }) {
+  const blocked = draftSaveRefusal(publisher.status, state.quests, null);
+  if (blocked === null) return null;
+  const reason = blocked === "suspended" ? publisherReasonLine(publisher) : null;
+  return (
+    <div id={FOCUS_IDS.questNewUnavailable} tabIndex={-1} className="space-y-1 rounded border-2 border-gray-700 bg-gray-100 p-3 text-gray-900">
+      <p className="font-semibold">
+        <CloudLineT line={newDraftLine(blocked)} />
+      </p>
+      {reason !== null && (
+        <dl>
+          <Row term="connect.cloud.publisher.reason_label">
+            <CloudLineT line={reason} />
+          </Row>
+        </dl>
+      )}
+    </div>
   );
 }
 

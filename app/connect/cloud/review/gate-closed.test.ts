@@ -124,6 +124,10 @@ async function mountEffects(): Promise<{ effects: number; timers: number; callsB
   vi.stubGlobal('window', {
     setTimeout: (fn: () => void) => spy.timers.push(fn),
     clearTimeout: () => {},
+    // ../step-flow listens for Back / Forward and reads the hash after mount (no timer, no request).
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    location: { hash: '' },
   });
   const effects = spy.effects.splice(0);
   for (const effect of effects) effect();

@@ -28,14 +28,22 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * the verification); publisher_status.suspended and error.suspended point to the publisher page, which shows the reason.
  * error.reason_required and error.draft_limit are new.
  */
-const PENDING_F2 = [] as const;
+const PENDING_F2 = [
+  // The step bar and (i) buttons of the long Connect pages (./step-flow.tsx): new, not translated yet.
+  'connect.cloud.common.steps_label',
+  'connect.cloud.common.step_state.completed',
+  'connect.cloud.common.step_state.upcoming',
+  'connect.cloud.common.step_title',
+  'connect.cloud.common.change',
+  'connect.cloud.common.more_about',
+] as const;
 
 /** The F2 source files that name its keys. */
-const F2_FILES = ['./access.ts', './errors.ts', './shell.tsx', './hub-view.tsx', './page.tsx'];
+const F2_FILES = ['./access.ts', './errors.ts', './shell.tsx', './hub-view.tsx', './page.tsx', './step-flow.tsx'];
 
 describe('F2 keys and the dictionaries', () => {
   it('exactly the keys in PENDING_F2 fall back to English; every other F2 key uses the dictionaries', () => {
-    expect(F2_KEYS).toHaveLength(79);
+    expect(F2_KEYS).toHaveLength(85);
     expect(PENDING).toEqual([...PENDING_F2]);
     expect(TRANSLATED).toEqual(F2_KEYS.filter((key) => !(PENDING_F2 as readonly string[]).includes(key)));
   });
@@ -94,7 +102,15 @@ describe('F2 keys are used, and only defined keys are used', () => {
       for (const [name, value] of Object.entries(line.values)) expect(typeof value, `${line.key} ${name}`).toBe(typeof sample[name]);
       expect(sayLine(formatCloudMessage, line)).not.toMatch(/\{\w+\}/);
     }
-    expect(F2_KEYS.filter((k) => placeholders(CLOUD_COMMON_MESSAGES[k as keyof typeof CLOUD_COMMON_MESSAGES]).length > 0 && !produced.has(k))).toEqual([]);
+    // The two step-flow keys take their values in ./step-flow.tsx (the step number and name, the topic of an (i) button).
+    const STEP_FLOW: Record<string, string[]> = { 'connect.cloud.common.step_title': ['count', 'label', 'step'], 'connect.cloud.common.more_about': ['topic'] };
+    for (const [key, names] of Object.entries(STEP_FLOW)) {
+      expect(placeholders(CLOUD_COMMON_MESSAGES[key as keyof typeof CLOUD_COMMON_MESSAGES]), key).toEqual(names);
+      for (const name of names) expect(source('./step-flow.tsx'), `${key} ${name}`).toMatch(new RegExp(`"${key.replace(/\./g, '\\.')}", \\{[^}]*\\b${name}\\b`));
+    }
+    expect(
+      F2_KEYS.filter((k) => placeholders(CLOUD_COMMON_MESSAGES[k as keyof typeof CLOUD_COMMON_MESSAGES]).length > 0 && !produced.has(k) && !(k in STEP_FLOW)),
+    ).toEqual([]);
     // The view files never pass values by hand.
     for (const file of ['./shell.tsx', './hub-view.tsx']) expect(source(file), file).not.toMatch(/values=\{\{/);
   });

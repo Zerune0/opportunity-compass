@@ -425,6 +425,15 @@ export function shareOptions(profile: StudentProfile, tags: ReadonlySet<string>)
 }
 
 /** 「Cannot be shared yet …: a, b」；没有时为 null。学生写的词原样，整串经 isolate。 */
+/**
+ * 步骤条上「Invitations」这一块的名字（../step-flow）：有等回应的邀请时写着几条（Invitations (2 waiting)）。
+ * rows = null：还没读到或读失败（只写 Invitations）。
+ */
+export function invitationsStepLine(rows: readonly MyInvitationRow[] | null): CloudLine {
+  const waiting = rows === null ? 0 : rows.filter((r) => r.status === 'pending').length;
+  return waiting > 0 ? cloudLine('connect.cloud.sharing.steps.invitations_waiting', { count: waiting }) : cloudLine('connect.cloud.sharing.steps.invitations');
+}
+
 export const notShareableLine = (words: readonly string[]): CloudLine | null =>
   words.length === 0 ? null : cloudLine('connect.cloud.sharing.form.not_shareable', { tags: isolate(words.join(', ')) });
 

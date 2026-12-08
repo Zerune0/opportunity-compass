@@ -18,6 +18,7 @@ import { CLOUD_PATHS } from "../access";
 import { CloudLineT, CloudT } from "../cloud-t";
 import type { CloudMessageKey } from "../messages";
 import { CloudShell } from "../shell";
+import { CloudInfo, CloudStepBar, CloudStepPanel, useCloudSteps, type CloudStepDef } from "../step-flow";
 import { cloudLine, isolate } from "../text";
 import { useCloudLang, useCloudText } from "../use-cloud-text";
 import type { IdentityState } from "../use-identity";
@@ -95,15 +96,43 @@ export function TalentView({ identity, onRetry, state, actions }: TalentViewProp
   );
 }
 
+type TalentPart = "cards" | "sent" | "reports";
+const PART_PREFIX = "talent";
+const PARTS: CloudStepDef<TalentPart>[] = [
+  { key: "cards", label: "connect.cloud.talent.cards.heading" },
+  { key: "sent", label: "connect.cloud.talent.sent.heading" },
+  { key: "reports", label: "connect.cloud.talent.reports.heading" },
+];
+
+/**
+ * 三块（../step-flow，不分先后）：卡片（筛选 → 卡片 → 邀请 / 举报的表单都在卡片上）→ 发出的邀请 → 自己的举报。
+ * 一次只显示一块；焦点请求的目标在别的块里时（例如撤回邀请之后的结果）页面自己切过去。
+ */
 function TalentBody({ state, actions }: { state: TalentPageState; actions: TalentActions }) {
   useFocusRequest(state.focus);
   const quests = state.quests.status === "ready" ? state.quests.value : [];
   const sent = state.sent.status === "ready" ? state.sent.value : [];
+  const flow = useCloudSteps<TalentPart>({
+    prefix: PART_PREFIX,
+    steps: PARTS,
+    initial: "cards",
+    fallback: "cards",
+    focusTarget: state.focus?.target ?? null,
+    focusRequest: state.focus,
+    ordered: false,
+  });
   return (
     <>
-      <CardsSection state={state} actions={actions} quests={quests} sent={sent} />
-      <SentSection state={state} actions={actions} quests={quests} />
-      <ReportsSection state={state} actions={actions} />
+      <CloudStepBar prefix={PART_PREFIX} steps={PARTS} states={flow.states} onGo={flow.goTo} ordered={false} />
+      <CloudStepPanel prefix={PART_PREFIX} step="cards" current={flow.current}>
+        <CardsSection state={state} actions={actions} quests={quests} sent={sent} />
+      </CloudStepPanel>
+      <CloudStepPanel prefix={PART_PREFIX} step="sent" current={flow.current}>
+        <SentSection state={state} actions={actions} quests={quests} />
+      </CloudStepPanel>
+      <CloudStepPanel prefix={PART_PREFIX} step="reports" current={flow.current}>
+        <ReportsSection state={state} actions={actions} />
+      </CloudStepPanel>
     </>
   );
 }
@@ -528,12 +557,14 @@ function ReportsSection({ state, actions }: { state: TalentPageState; actions: T
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className={SECTION}>
-      <h2 id={headingId} className="text-lg font-semibold">
-        <CloudT id="connect.cloud.talent.reports.heading" />
-      </h2>
-      <p className="text-sm">
-        <CloudT id="connect.cloud.talent.reports.intro" />
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id={headingId} className="text-lg font-semibold">
+          <CloudT id="connect.cloud.talent.reports.heading" />
+        </h2>
+        <CloudInfo topic="connect.cloud.talent.reports.heading">
+          <CloudT id="connect.cloud.talent.reports.intro" />
+        </CloudInfo>
+      </div>
       <LoadState data={state.reports} loading="connect.cloud.talent.reports.loading" onRetry={actions.retryData}>
         {(rows) => <ReportList reports={cardReports(rows)} shown={state.shownReports} onMore={actions.showMoreReports} />}
       </LoadState>

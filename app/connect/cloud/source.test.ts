@@ -65,6 +65,8 @@ describe('client and server', () => {
     expect(FILES.filter(callsHook).map(name).sort()).toEqual(
       [
         'cloud-t.tsx', 'hub-page.tsx', 'hub-view.tsx', 'shell.tsx', 'use-cloud-text.ts', 'use-identity.ts',
+        // The step bar and (i) buttons of the long pages.
+        'step-flow.tsx',
         // P1: the publisher pages (containers, views and their shared parts).
         'publisher/publisher-page.tsx', 'publisher/publisher-view.tsx', 'publisher/ui.tsx', 'talent/talent-page.tsx', 'talent/talent-view.tsx',
         // P2: the student pages (containers, views and their shared parts).
