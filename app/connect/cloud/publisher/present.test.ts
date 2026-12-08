@@ -434,7 +434,7 @@ describe('own quests', () => {
     expect(say(suspended)).toBe('Your profile is suspended, so you cannot write new quests or change drafts.');
     expect(full.values).toEqual({ limit });
     expect(say(full)).toBe(
-      "You have reached the limit of 20 drafts, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+      "You have reached the limit of 20 drafts that were never sent for review, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
     );
   });
 

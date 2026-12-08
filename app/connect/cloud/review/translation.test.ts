@@ -53,7 +53,7 @@ const english = (key: CloudMessageKey) => CLOUD_REVIEW_MESSAGES[key as keyof typ
  * connect_0004: field.reason and the reason keys are new; intro, published.intro, quest.deadline_passed, uphold.lock_card, effect.unverify,
  * effect.suspend, effect.reject and effect.remove were reworded.
  */
-const PENDING_REVIEW = ['connect.cloud.review.reason.quest.deadline_passed'] as const;
+const PENDING_REVIEW = [] as const;
 
 /** The P3 source files (not tests, not fixtures) that name its keys. */
 const P3_FILES = ['./page.tsx', './review-page.tsx', './present.ts', './ui.tsx', './content.tsx', './review-view.tsx', './reports-view.tsx'];

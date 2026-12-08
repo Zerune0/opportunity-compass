@@ -523,7 +523,7 @@ export const draftCountOf = (quests: Loadable<QuestRow[]>): number | null =>
 
 /**
  * 存草稿之前（connect_0004，同数据库的触发器，rules 的 saveQuestDraftRefusal）：暂停 → suspended（新建、修改都不行）；
- * 新建、已有 CONNECT_LIMITS.drafts_per_publisher 条草稿 → draft_limit（修改不看数量）。questId 为 null = 新建。
+ * 新建、已有 CONNECT_LIMITS.drafts_per_publisher 条从未提交过审核的草稿（撤回的不算） → draft_limit（修改不看数量）。questId 为 null = 新建。
  * 列表还没读到时不知道有几条：不按数量拦（数据库再查）。
  */
 export function draftSaveRefusal(status: PublisherStatus, quests: Loadable<QuestRow[]>, questId: string | null): 'suspended' | 'draft_limit' | null {

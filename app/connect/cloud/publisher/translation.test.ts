@@ -31,7 +31,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * connect_0004: profile.status_suspended, the reason keys, the suspended and draft-limit sentences are new;
  * profile.suspended, status.rejected and status.removed were reworded (they no longer say that the reason is not shown).
  */
-const PENDING_PUBLISHER = ['connect.cloud.publisher.quest_reason.deadline_passed'] as const;
+const PENDING_PUBLISHER = [] as const;
 
 /** The source files of this package (both pages: the talent page reuses one publisher key). */
 const FILES = [

@@ -3692,7 +3692,7 @@
   "connect.cloud.review.problem.changed_state": "Esto cambió mientras decidías, así que esa decisión ya no aplica.",
   "connect.cloud.review.problem.not_verified": "Su publicador no está verificado ahora (la identidad de la organización no figura como comprobada por un revisor), así que esta misión no se puede aprobar.",
   "connect.cloud.error.reason_required": "Elige un motivo para esta decisión.",
-  "connect.cloud.error.draft_limit": "Ya tienes el máximo de borradores que puede guardar un publicador. Elimina un borrador que nunca se envió a revisión y vuelve a intentarlo. Si tu perfil está verificado (un revisor comprobó la identidad de tu organización), también puedes enviar uno a revisión.",
+  "connect.cloud.error.draft_limit": "Ya tienes el máximo de borradores sin enviar a revisión que puede guardar un publicador. Elimina un borrador que nunca se envió a revisión y vuelve a intentarlo. Si tu perfil está verificado (un revisor comprobó la identidad de tu organización), también puedes enviar uno a revisión.",
   "connect.cloud.review.field.reason": "Motivo",
   "connect.cloud.review.reason.label": "Motivo (obligatorio)",
   "connect.cloud.review.reason.choose": "Elige un motivo…",
@@ -3729,7 +3729,7 @@
   "connect.cloud.publisher.reason.unknown": "Un motivo que esta página no conoce.",
   "connect.cloud.publisher.reason.none": "No se registró ningún motivo para esta decisión.",
   "connect.cloud.publisher.quests.suspended": "Tu perfil está suspendido, así que no puedes escribir misiones nuevas ni cambiar borradores.",
-  "connect.cloud.publisher.quests.draft_limit": "Llegaste al límite de {limit} borradores, así que no puedes empezar una misión nueva. Elimina un borrador que nunca se envió a revisión. Si tu perfil está verificado (un revisor comprobó la identidad de tu organización), también puedes enviar uno a revisión.",
+  "connect.cloud.publisher.quests.draft_limit": "Llegaste al límite de {limit} borradores sin enviar a revisión, así que no puedes empezar una misión nueva. Elimina un borrador que nunca se envió a revisión. Si tu perfil está verificado (un revisor comprobó la identidad de tu organización), también puedes enviar uno a revisión.",
   "connect.cloud.publisher.quest_reason.missing_information": "Falta información obligatoria o no está clara.",
   "connect.cloud.publisher.quest_reason.fee_or_upfront_payment": "Cobra una tarifa o pide a los estudiantes que paguen primero.",
   "connect.cloud.publisher.quest_reason.source_not_official": "El enlace de la fuente no es una página oficial o no se abre.",
@@ -3738,5 +3738,7 @@
   "connect.cloud.publisher.quest_reason.unsafe_or_inappropriate": "Tiene contenido inseguro o inapropiado.",
   "connect.cloud.publisher.quest_reason.duplicate": "Duplica otra misión.",
   "connect.cloud.publisher.quest_reason.upheld_report": "Se quitó después de que se confirmara una denuncia sobre ella.",
-  "connect.cloud.publisher.suspended_refused": "Tu perfil de publicador está suspendido, así que no se puede hacer esto. Consulta tu perfil en esta página."
+  "connect.cloud.publisher.suspended_refused": "Tu perfil de publicador está suspendido, así que no se puede hacer esto. Consulta tu perfil en esta página.",
+  "connect.cloud.review.reason.quest.deadline_passed": "La fecha límite de solicitud ya pasó",
+  "connect.cloud.publisher.quest_reason.deadline_passed": "La fecha límite de solicitud ya pasó."
 }

@@ -115,7 +115,7 @@ export const CLOUD_COMMON_MESSAGES = {
   'connect.cloud.error.already_reported': 'You have already reported this, and that report is still open.',
   'connect.cloud.error.reason_required': 'Choose a reason for this decision.',
   'connect.cloud.error.draft_limit':
-    "You already have the most drafts one publisher can keep. Delete a draft that was never sent for review, then try again. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+    "You already have the most drafts never sent for review that one publisher can keep. Delete a draft that was never sent for review, then try again. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
   'connect.cloud.error.error': 'Something went wrong while talking to the server. Check your connection and try again.',
   'connect.cloud.error.bad_response': 'The server sent an answer this page cannot read, so nothing from it is shown.',
   'connect.cloud.error.error_write':

@@ -3692,7 +3692,7 @@
   "connect.cloud.review.problem.changed_state": "This changed while you were deciding, so that decision no longer applies.",
   "connect.cloud.review.problem.not_verified": "Its publisher is not verified now (the organization's identity is not marked as checked by a reviewer), so this quest cannot be approved.",
   "connect.cloud.error.reason_required": "Choose a reason for this decision.",
-  "connect.cloud.error.draft_limit": "You already have the most drafts one publisher can keep. Delete a draft that was never sent for review, then try again. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+  "connect.cloud.error.draft_limit": "You already have the most drafts never sent for review that one publisher can keep. Delete a draft that was never sent for review, then try again. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
   "connect.cloud.review.field.reason": "Reason",
   "connect.cloud.review.reason.label": "Reason (required)",
   "connect.cloud.review.reason.choose": "Choose a reason…",
@@ -3729,7 +3729,7 @@
   "connect.cloud.publisher.reason.unknown": "A reason this page does not know.",
   "connect.cloud.publisher.reason.none": "No reason was recorded for this decision.",
   "connect.cloud.publisher.quests.suspended": "Your profile is suspended, so you cannot write new quests or change drafts.",
-  "connect.cloud.publisher.quests.draft_limit": "You have reached the limit of {limit} drafts, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+  "connect.cloud.publisher.quests.draft_limit": "You have reached the limit of {limit} drafts that were never sent for review, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
   "connect.cloud.publisher.quest_reason.missing_information": "Required information is missing or unclear.",
   "connect.cloud.publisher.quest_reason.fee_or_upfront_payment": "It charges a fee or asks students to pay first.",
   "connect.cloud.publisher.quest_reason.source_not_official": "The source link is not an official page, or it does not open.",
@@ -3738,5 +3738,7 @@
   "connect.cloud.publisher.quest_reason.unsafe_or_inappropriate": "It has unsafe or inappropriate content.",
   "connect.cloud.publisher.quest_reason.duplicate": "It duplicates another quest.",
   "connect.cloud.publisher.quest_reason.upheld_report": "It was removed after a report about it was upheld.",
-  "connect.cloud.publisher.suspended_refused": "Your publisher profile is suspended, so this cannot be done. See your profile on this page."
+  "connect.cloud.publisher.suspended_refused": "Your publisher profile is suspended, so this cannot be done. See your profile on this page.",
+  "connect.cloud.review.reason.quest.deadline_passed": "The application deadline has passed",
+  "connect.cloud.publisher.quest_reason.deadline_passed": "The application deadline has passed."
 }

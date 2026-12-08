@@ -533,7 +533,7 @@ describe('own quests', () => {
       expect(newQuest[0].tag).toContain('aria-describedby="cloud-quest-new-unavailable"');
       const sentence = t('connect.cloud.publisher.quests.draft_limit', { limit });
       expect(sentence).toBe(
-        "You have reached the limit of 20 drafts, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+        "You have reached the limit of 20 drafts that were never sent for review, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
       );
       expect(textOf(from(html, 'cloud-quest-new-unavailable'))).toMatch(new RegExp(`^${escapeRegExp(`${sentence} Write a new quest`)}`));
       expect(html.indexOf('id="cloud-quest-new-unavailable"')).toBeLessThan(html.indexOf('id="cloud-quest-new"'));

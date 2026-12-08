@@ -122,7 +122,7 @@ export const CLOUD_PUBLISHER_MESSAGES = {
   'connect.cloud.publisher.quests.new': 'Write a new quest',
   'connect.cloud.publisher.quests.suspended': 'Your profile is suspended, so you cannot write new quests or change drafts.',
   'connect.cloud.publisher.quests.draft_limit':
-    "You have reached the limit of {limit} drafts, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+    "You have reached the limit of {limit} drafts that were never sent for review, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
   'connect.cloud.publisher.quests.daily': 'Sends for review left today: {left} of {limit}. The day is counted in UTC.',
   'connect.cloud.publisher.group.draft': 'Drafts',
   'connect.cloud.publisher.group.in_review': 'Waiting for review',

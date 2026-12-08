@@ -3692,7 +3692,7 @@
   "connect.cloud.review.problem.changed_state": "你做决定期间这项内容发生了变化，所以该决定不再适用。",
   "connect.cloud.review.problem.not_verified": "它的发布者目前未核实（该组织的身份没有被标记为已由审核员核实），所以不能批准这个任务。",
   "connect.cloud.error.reason_required": "请为这个决定选择一个原因。",
-  "connect.cloud.error.draft_limit": "你的草稿数量已经达到一个发布者能保留的上限。请删除一份从未提交审核的草稿，然后再试。如果你的档案已核实（审核员已核实你所在组织的身份），也可以把一份草稿提交审核。",
+  "connect.cloud.error.draft_limit": "你从未提交审核的草稿已经达到一个发布者能保留的上限。请删除一份从未提交审核的草稿，然后再试。如果你的档案已核实（审核员已核实你所在组织的身份），也可以把一份草稿提交审核。",
   "connect.cloud.review.field.reason": "原因",
   "connect.cloud.review.reason.label": "原因（必填）",
   "connect.cloud.review.reason.choose": "选择一个原因…",
@@ -3729,7 +3729,7 @@
   "connect.cloud.publisher.reason.unknown": "本页面无法识别的原因。",
   "connect.cloud.publisher.reason.none": "这个决定没有记录原因。",
   "connect.cloud.publisher.quests.suspended": "你的档案已被暂停，所以你不能撰写新任务，也不能修改草稿。",
-  "connect.cloud.publisher.quests.draft_limit": "你的草稿已达到 {limit} 份的上限，所以不能新建任务。请删除一份从未提交审核的草稿。如果你的档案已核实（审核员已核实你所在组织的身份），也可以把一份草稿提交审核。",
+  "connect.cloud.publisher.quests.draft_limit": "你从未提交审核的草稿已达到 {limit} 份的上限，所以不能新建任务。请删除一份从未提交审核的草稿。如果你的档案已核实（审核员已核实你所在组织的身份），也可以把一份草稿提交审核。",
   "connect.cloud.publisher.quest_reason.missing_information": "缺少必填信息或信息不清楚。",
   "connect.cloud.publisher.quest_reason.fee_or_upfront_payment": "它收取费用或要求学生先付款。",
   "connect.cloud.publisher.quest_reason.source_not_official": "来源链接不是官方页面，或者打不开。",
@@ -3738,5 +3738,7 @@
   "connect.cloud.publisher.quest_reason.unsafe_or_inappropriate": "它含有不安全或不适当的内容。",
   "connect.cloud.publisher.quest_reason.duplicate": "它与另一个任务重复。",
   "connect.cloud.publisher.quest_reason.upheld_report": "针对它的举报经审核认定属实，因此被移除。",
-  "connect.cloud.publisher.suspended_refused": "你的发布者档案已被暂停，所以无法执行此操作。请查看本页上你的档案。"
+  "connect.cloud.publisher.suspended_refused": "你的发布者档案已被暂停，所以无法执行此操作。请查看本页上你的档案。",
+  "connect.cloud.review.reason.quest.deadline_passed": "申请截止日期已过",
+  "connect.cloud.publisher.quest_reason.deadline_passed": "申请截止日期已过。"
 }
