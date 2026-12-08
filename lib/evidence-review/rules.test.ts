@@ -21,6 +21,7 @@ import {
   reviewStateOf,
   snapshotOf,
   snapshotProblems,
+  snapshotShapeProblems,
   submitRefusal,
   timestampMicros,
   urlProblem,
@@ -177,6 +178,12 @@ describe('snapshotProblems', () => {
       { field: 'kind', code: 'invalid_input' },
       { field: 'description', code: 'contact_in_description' },
     ]);
+    // 只看结构的版本不报联系方式（技能里的也不报），结构问题照报。
+    const contactLike = { ...GOOD_SNAPSHOT, title: 'jane@example.org', skills: ['me@example.org'], description: 'call 555 123 4567' };
+    expect(snapshotProblems(contactLike).length).toBe(3);
+    expect(snapshotShapeProblems(contactLike)).toEqual([]);
+    expect(snapshotShapeProblems({ ...contactLike, kind: 'x' })).toEqual([{ field: 'kind', code: 'invalid_input' }]);
+    expect(snapshotShapeProblems(null)).toEqual([{ field: 'snapshot', code: 'invalid_input' }]);
     // 链接本身不按联系方式检查（它就是证据的链接）。
     expect(snapshotProblems({ ...GOOD_SNAPSHOT, url: 'https://example.com/jane' })).toEqual([]);
   });

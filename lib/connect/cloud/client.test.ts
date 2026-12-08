@@ -484,7 +484,11 @@ describe('limits, today’s counts, vocabulary', () => {
       ]),
     );
     expect(await fetchDailyCounts(f.sb, TODAY)).toEqual({ ok: true, value: { questSubmissions: 0, invitations: 3, reports: 1 } });
-    expect(f.calls).toEqual([selectCall('connect_daily_counts', 'day, kind, n', { filters: [eq('day', TODAY)] })]);
+    expect(f.calls).toEqual([
+      selectCall('connect_daily_counts', 'day, kind, n', {
+        filters: [eq('day', TODAY), { op: 'in', column: 'kind', value: ['quest_submission', 'invitation', 'report'] }],
+      }),
+    ]);
     expect(await fetchDailyCounts(fakeSupabase(() => ok([])).sb, TODAY)).toEqual({ ok: true, value: { questSubmissions: 0, invitations: 0, reports: 0 } });
     const row = { day: TODAY, kind: 'invitation', n: 3 };
     await expectBad(row, [{ day: '2026-12-06' }, { kind: 'login' }, { n: -1 }, { n: 1.5 }, { n: '3' }], (r) => fetchDailyCounts(fakeSupabase(() => ok([r])).sb, TODAY));

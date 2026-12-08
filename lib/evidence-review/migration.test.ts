@@ -171,12 +171,25 @@ describe('evidence_review_0001: permissions', () => {
     expect(SQL).not.toMatch(/create policy [^;]* on public\.evidence_review_requests/);
   });
 
-  it('evidence_request log rows are hidden from direct reads by both the replaced and a restrictive policy', () => {
+  it('evidence_request log rows are hidden from direct reads by both the replaced and a restrictive policy; daily counts stay readable', () => {
     expect(SQL).toMatch(
       /create policy "connect_review_log: reviewers read" on public\.connect_review_log\s+for select to authenticated using \(public\.connect_is_reviewer\(\) and target_kind <> 'evidence_request'\);/,
     );
     expect(SQL).toMatch(/as restrictive for select to anon, authenticated using \(target_kind <> 'evidence_request'\);/);
-    expect(SQL).toMatch(/as restrictive for select to anon, authenticated using \(kind <> 'evidence_review'\);/);
+    // 每日计数不再挡：学生要读自己的 evidence_review 次数（fetchUsedToday）；第一版的那条策略在旧库上删掉。
+    expect(SQL).not.toMatch(/create policy [^;]* on public\.connect_daily_counts/);
+    expect(SQL).toMatch(/drop policy if exists "connect_daily_counts: no evidence_review rows" on public\.connect_daily_counts;/);
+  });
+
+  it('the stop-sharing trigger ignores reviewer lock / unlock and needs sharing off plus (was on or row cleared)', () => {
+    const m = SQL.match(/create trigger evidence_review_talent_stopped after update on public\.connect_talent_settings\s+for each row\s+when \(([\s\S]*?)\)\s+execute function/);
+    const when = (m?.[1] ?? '').replace(/\s+/g, ' ');
+    expect(when).toContain('old.locked_by_review is not distinct from new.locked_by_review');
+    expect(when).toContain('and not new.sharing_on');
+    expect(when).toContain('old.sharing_on or');
+    for (const part of ['not new.share_skills', 'not new.share_interests', 'not new.share_evidence', 'not new.share_note', "new.skills = '[]'::jsonb", "new.interests = '[]'::jsonb", "new.evidence = '[]'::jsonb", 'new.collaboration_note is null']) {
+      expect(when, part).toContain(part);
+    }
   });
 
   it('the fingerprint is computed by the server only (the submit function never reads a fingerprint from the input)', () => {

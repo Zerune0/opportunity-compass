@@ -7,12 +7,12 @@
  * 4. 审核人兼学生：直接读 connect_review_log 读不到 evidence_request 行；evidence_review_log() 读不到自己那条；
  *    队列里看不到自己的申请；直接决定返回 own_record。
  * 另外：权限（anon 什么都不能执行、表没有任何直接权限）、重复运行不改数据、停止分享 / 改成未成年时撤回、
- * 每日计数行不让客户端读、经由 ./client（PostgREST 的替身）走完整流程。全部是虚构数据。
+ * 学生读得到自己的每日计数而 Connect 的每日计数不受影响、锁定 / 解锁卡片和保存设置不撤回、经由 ./client（PostgREST 的替身）走完整流程。全部是虚构数据。
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fetchDailyCounts } from '@/lib/connect/cloud/client';
 import { restSupabase } from '@/lib/connect/cloud/client-fixtures';
-import { MISSING_ID, NO_USER, SHARE_ALL, newReviewer, saveSettings } from '@/lib/connect/cloud/db-fixtures';
+import { MISSING_ID, NO_USER, SHARE_ALL, newPublisher, newReviewer, newSharingStudent, saveSettings } from '@/lib/connect/cloud/db-fixtures';
 import { BASE_MIGRATIONS, CONNECT_MIGRATIONS, createTestDb, migrationSql, type TestDb } from '@/lib/connect/cloud/test-db';
 import { EVIDENCE_KINDS } from '@/lib/validation';
 import * as client from './client';
@@ -609,20 +609,74 @@ describe('withdraw triggers', () => {
       await db.as(student, `select public.${fn}()`);
       expect(await requestRow(pending.id), fn).toMatchObject({ status: 'withdrawn', snapshot: null });
       expect((await requestRow(decided.id)).status, fn).toBe('reviewed');
-      // 已经关着分享时再提交、再停止：同样撤回。
-      const again = await submit(student, 'ev-s3', freshSnapshot());
-      await db.as(student, `select public.${fn}()`);
-      expect((await requestRow(again.id)).status, fn).toBe('withdrawn');
     }
   });
 
-  it('turning sharing on or editing while sharing is on does not withdraw', async () => {
+  it('clearing settings withdraws even when sharing was already off; stopping again while off does not', async () => {
+    const student = await adult();
+    expect(await saveSettings(db, student, SHARE_ALL)).toBeNull();
+    await db.as(student, 'select public.connect_stop_sharing()');
+    const a = await submit(student, 'ev-s5', freshSnapshot());
+    await db.as(student, 'select public.connect_stop_sharing()'); // 本来就关着：没有停止任何东西
+    expect((await requestRow(a.id)).status).toBe('pending');
+    await db.as(student, 'select public.connect_delete_talent_settings()'); // 清空设置：一律撤回
+    expect((await requestRow(a.id)).status).toBe('withdrawn');
+  });
+
+  it('turning sharing on, editing while it is on, or saving while it is off does not withdraw', async () => {
     const student = await adult();
     const pending = await submit(student, 'ev-s4', freshSnapshot());
     expect(await saveSettings(db, student, SHARE_ALL)).toBeNull();
     expect(await saveSettings(db, student, { ...SHARE_ALL, collaboration_note: 'Free on Sundays.' })).toBeNull();
     expect((await requestRow(pending.id)).status).toBe('pending');
+
+    const offStudent = await adult();
+    expect(await saveSettings(db, offStudent, { ...SHARE_ALL, sharing_on: false })).toBeNull(); // 第一次保存是 insert
+    const off = await submit(offStudent, 'ev-s6', freshSnapshot());
+    expect(await saveSettings(db, offStudent, { ...SHARE_ALL, sharing_on: false, collaboration_note: 'Weekends only.' })).toBeNull();
+    expect((await requestRow(off.id)).status).toBe('pending');
   });
+
+  it('a reviewer locking the card (upheld card report) or unlocking it does not withdraw', async () => {
+    const reviewer = await newReviewer(db);
+    const publisher = await newPublisher(db, reviewer);
+    const student = await newSharingStudent(db, '18_plus');
+    const pending = await submit(student.id, 'ev-lock', freshSnapshot());
+    const [report] = await db.as<{ id: string }>(publisher, `select public.connect_file_report('talent_card', $1, 'inappropriate', null) as id`, [
+      student.handle,
+    ]);
+    await db.as(reviewer, `select public.connect_handle_report($1, 'uphold', 'Card text was inappropriate.')`, [report.id]);
+    const locked = await db.admin<{ sharing_on: boolean; locked_by_review: boolean }>(
+      'select sharing_on, locked_by_review from public.connect_talent_settings where account_id = $1',
+      [student.id],
+    );
+    expect(locked[0]).toEqual({ sharing_on: false, locked_by_review: true });
+    expect((await requestRow(pending.id)).status).toBe('pending');
+    await db.as(reviewer, `select public.connect_unlock_talent($1, 'Student removed the text.')`, [student.handle]);
+    expect((await db.admin<{ l: boolean }>('select locked_by_review as l from public.connect_talent_settings where account_id = $1', [student.id]))[0].l).toBe(false);
+    expect((await requestRow(pending.id)).status).toBe('pending');
+  });
+
+  it('re-running connect_0002 (its old-status data fix) does not withdraw', async () => {
+    const fresh = await createTestDb(MIGRATIONS);
+    try {
+      const student = await fresh.newAccount('18_plus');
+      await fresh.as(student, 'select public.connect_save_talent_settings($1::jsonb, true)', [JSON.stringify({ ...SHARE_ALL, sharing_on: false })]);
+      // 模拟以前的版本存下的旧状态，让 connect_0002 末尾的修正真的改到这一行。
+      await fresh.admin(
+        `update public.connect_talent_settings set evidence = '[{"kind":"project","status":"reviewed","skills":["python"]}]'::jsonb where account_id = $1`,
+        [student],
+      );
+      const rows = await fresh.as<{ v: Receipt }>(student, 'select public.evidence_review_submit($1, $2::jsonb) as v', ['ev', JSON.stringify(GOOD_SNAPSHOT)]);
+      await fresh.exec(migrationSql('connect_0002_talent_and_invitations.sql'));
+      const ev = await fresh.admin<{ e: unknown }>('select evidence as e from public.connect_talent_settings where account_id = $1', [student]);
+      expect(JSON.stringify(ev[0].e)).toContain('self_reported');
+      const st = await fresh.admin<{ s: string }>('select status as s from public.evidence_review_requests where id = $1', [rows[0].v.id]);
+      expect(st[0].s).toBe('pending');
+    } finally {
+      await fresh.close();
+    }
+  }, 60_000);
 
   it('an account changed to 13_17 has its pending requests withdrawn and cannot submit', async () => {
     const student = await adult();
@@ -636,12 +690,21 @@ describe('withdraw triggers', () => {
 // ───────────────────────────── 每日计数 ─────────────────────────────
 
 describe('daily counts', () => {
-  it('evidence_review rows are not readable by the client, so Connect fetchDailyCounts keeps working', async () => {
+  it('the student reads their own evidence_review count (fetchUsedToday); Connect fetchDailyCounts ignores it', async () => {
     const student = await adult();
-    await submit(student, 'ev-c1', freshSnapshot());
-    const direct = await db.as<{ kind: string }>(student, 'select kind from public.connect_daily_counts');
-    expect(direct.map((r) => r.kind)).not.toContain('evidence_review');
+    const other = await adult();
     const today = (await db.admin<{ d: string }>(`select ((now() at time zone 'utc')::date)::text as d`))[0].d;
+    expect(await client.fetchUsedToday(restSupabase(db, student), today)).toEqual({ ok: true, value: 0 });
+    await submit(student, 'ev-c1', freshSnapshot());
+    await submit(student, 'ev-c2', freshSnapshot());
+    await submit(other, 'ev-c1', freshSnapshot());
+    await db.as(student, 'select public.evidence_review_withdraw_all()');
+    expect(await client.fetchUsedToday(restSupabase(db, student), today)).toEqual({ ok: true, value: 2 }); // 撤回不退还
+    expect(await client.fetchUsedToday(restSupabase(db, other), today)).toEqual({ ok: true, value: 1 });
+    expect(await client.fetchUsedToday(restSupabase(db, student))).toEqual({ ok: true, value: 2 }); // 缺省 = 本机的 UTC 日期
+    const direct = await db.as<{ kind: string }>(student, 'select kind from public.connect_daily_counts');
+    expect(direct.map((r) => r.kind)).toContain('evidence_review');
+    // Connect 的每日计数只读它认识的三类：有 evidence_review 这一行也照常工作。
     const r = await fetchDailyCounts(restSupabase(db, student), today);
     expect(r).toEqual({ ok: true, value: { questSubmissions: 0, invitations: 0, reports: 0 } });
   });
@@ -673,8 +736,6 @@ describe('re-running', () => {
       await fresh.exec(migrationSql('connect_0001_publishers_and_quests.sql'));
       const direct = await fresh.as<{ n: number }>(reviewer, `select count(*)::int as n from public.connect_review_log where target_kind = 'evidence_request'`);
       expect(direct[0].n).toBe(0);
-      const counts = await fresh.as<{ n: number }>(student, `select count(*)::int as n from public.connect_daily_counts where kind = 'evidence_review'`);
-      expect(counts[0].n).toBe(0);
     } finally {
       await fresh.close();
     }

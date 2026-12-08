@@ -249,6 +249,18 @@ const SNAPSHOT_KEYS = ['description', 'kind', 'skills', 'title', 'url'] as const
  * （见 submitRefusal / firstSnapshotCode）。
  */
 export function snapshotProblems(snapshot: unknown): SnapshotProblem[] {
+  return problemsOf(snapshot, true);
+}
+
+/**
+ * 只看结构（类型、长度、数量、kind、链接写法、空白），不看像不像联系方式：读回数据库已经收下的快照（审核人队列）时用。
+ * 联系方式的规则以后可能收紧，旧的快照不能因此整批读不出来。返回的都是 invalid_input。
+ */
+export function snapshotShapeProblems(snapshot: unknown): SnapshotProblem[] {
+  return problemsOf(snapshot, false);
+}
+
+function problemsOf(snapshot: unknown, contact: boolean): SnapshotProblem[] {
   if (!isObj(snapshot)) return [{ field: 'snapshot', code: 'invalid_input' }];
   const keys = Object.keys(snapshot).sort();
   if (keys.length !== SNAPSHOT_KEYS.length || keys.some((k, i) => k !== SNAPSHOT_KEYS[i]) || keys.some((k) => snapshot[k] === undefined)) {
@@ -259,7 +271,7 @@ export function snapshotProblems(snapshot: unknown): SnapshotProblem[] {
 
   if (!isStorableText(title) || !between(charLength(title), 1, EVIDENCE_REVIEW_MAX.title) || isBlankText(title)) {
     out.push({ field: 'title', code: 'invalid_input' });
-  } else if (noteLooksLikeContact(title)) {
+  } else if (contact && noteLooksLikeContact(title)) {
     out.push({ field: 'title', code: 'contact_in_title' });
   }
 
@@ -271,7 +283,7 @@ export function snapshotProblems(snapshot: unknown): SnapshotProblem[] {
     const list = canonicalSkills(skills);
     if (
       list.length > EVIDENCE_REVIEW_MAX.skills ||
-      list.some((s) => !between(charLength(s), 1, EVIDENCE_REVIEW_MAX.skill) || isBlankText(s) || noteLooksLikeContact(s))
+      list.some((s) => !between(charLength(s), 1, EVIDENCE_REVIEW_MAX.skill) || isBlankText(s) || (contact && noteLooksLikeContact(s)))
     ) {
       out.push({ field: 'skills', code: 'invalid_input' });
     }
@@ -284,7 +296,7 @@ export function snapshotProblems(snapshot: unknown): SnapshotProblem[] {
       out.push({ field: 'description', code: 'invalid_input' });
     } else if (!isBlankText(description)) {
       if (charLength(description) > EVIDENCE_REVIEW_MAX.description) out.push({ field: 'description', code: 'invalid_input' });
-      else if (noteLooksLikeContact(description)) out.push({ field: 'description', code: 'contact_in_description' });
+      else if (contact && noteLooksLikeContact(description)) out.push({ field: 'description', code: 'contact_in_description' });
     }
   }
   return out;
@@ -334,14 +346,21 @@ export interface SubmitFacts {
   reviewedSameFingerprint: boolean;
   /** 这个账号这条 evidence_id 已有一条 pending（不论指纹）。 */
   pendingForEvidence: boolean;
-  /** 今天（UTC）已经提交了几次。 */
+  /**
+   * 今天（UTC 日，和数据库的 (now() at time zone 'utc')::date 同一天）已经成功新建了几条申请：connect_daily_counts 里
+   * kind = 'evidence_review' 的 n，页面用 client.ts 的 fetchUsedToday 读。只有真正新建了 pending 的提交才计数；
+   * 被拒绝的提交、直接返回已有 reviewed 的提交不计；撤回不退还（先撤回旧的 pending 再重新提交，也要再用一次）。
+   * 不是非负整数时按已到上限处理。
+   */
   usedToday: number;
 }
 
 /**
  * 提交会不会被拒绝（`evidence_review_submit`），按 SQL 的顺序：not_signed_in → no_account → adults_only →
  * invalid_input（evidence_id 或快照）→ contact_in_title → contact_in_description →（已有指纹相同的 reviewed：不拒绝，
- * 数据库直接返回那一条，不计次数）→ already_pending → limit_reached。不会被拒绝时为 null。
+ * 数据库直接返回那一条，不计次数）→ already_pending → limit_reached（usedToday + 1 > EVIDENCE_REVIEW_LIMITS.requests_per_day）。
+ * 不会被拒绝时为 null。内容改过、要「先撤回旧的 pending 再提交」时：pendingForEvidence 按撤回之后（false）判断，
+ * usedToday 用撤回之前读到的数（撤回不退还），这样在撤回之前就知道今天还能不能再提交。
  */
 export function submitRefusal(facts: SubmitFacts): EvidenceReviewErrorCode | null {
   const f: Partial<SubmitFacts> = isObj(facts) ? facts : {};

@@ -21,6 +21,7 @@ import {
   evidenceReviewErrorCode,
   firstSnapshotCode,
   snapshotProblems,
+  snapshotShapeProblems,
   timestampMicros,
   type EvidenceReviewDecision,
   type EvidenceReviewErrorCode,
@@ -209,11 +210,47 @@ export async function fetchLimits(sb: EvidenceReviewSupabase): Promise<EvidenceR
   return done(out as EvidenceReviewLimits);
 }
 
+/** fetchUsedToday 用到的：只读 connect_daily_counts（connect_0001 的「read own」策略，只读得到自己的行）。 */
+export type EvidenceReviewCountsSupabase = Pick<SupabaseClient, 'from'>;
+
+/** 现在的 UTC 日期（YYYY-MM-DD），和数据库的 (now() at time zone 'utc')::date 同一种算法。 */
+export function utcToday(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isIsoDay = (v: unknown): v is string =>
+  typeof v === 'string' && ISO_DAY_RE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+/**
+ * 今天（UTC）自己已经成功提交了几条证据审核（connect_daily_counts 里 kind = 'evidence_review' 的 n；没有这一行为 0）。
+ * 交给 submitRefusal 的 usedToday：和 EVIDENCE_REVIEW_LIMITS.requests_per_day（或 fetchLimits）比较，在「先撤回旧的 pending
+ * 再重新提交」之前就知道今天还能不能提交（撤回不退还次数）。todayUtc 缺省为本机时钟的 UTC 日期；跨午夜时以数据库为准
+ * （数据库按它自己的 UTC 日期计数和拒绝）。todayUtc 写法不对时不发请求（invalid_input）。
+ */
+export async function fetchUsedToday(sb: EvidenceReviewCountsSupabase, todayUtc: string = utcToday()): Promise<EvidenceReviewResult<number>> {
+  if (!isIsoDay(todayUtc)) return fail('invalid_input');
+  let data: unknown;
+  try {
+    const r = await sb.from('connect_daily_counts').select('day, kind, n').eq('day', todayUtc).eq('kind', 'evidence_review');
+    if (r.error) {
+      const code = evidenceReviewErrorCode((r.error as { message?: unknown }).message);
+      return fail(code === 'unknown' ? 'error' : code);
+    }
+    data = r.data;
+  } catch {
+    return fail('error');
+  }
+  const rows = parseAll(data, (row) => (isRecord(row) && row.day === todayUtc && row.kind === 'evidence_review' && isCount(row.n) ? row.n : null));
+  if (rows === null || rows.length > 1) return fail('bad_response');
+  return done(rows[0] ?? 0);
+}
+
 // ───────────────────────────── 审核人 ─────────────────────────────
 
-/** 快照的结构合格（不看像不像联系方式：数据库提交时已经挡过）。 */
+/** 快照的结构合格（snapshotShapeProblems：不看像不像联系方式，数据库提交时已经挡过；规则以后收紧也不让旧快照整批读不出）。 */
 function parseSnapshot(v: unknown): EvidenceSnapshot | null {
-  if (snapshotProblems(v).some((p) => p.code === 'invalid_input')) return null;
+  if (snapshotShapeProblems(v).length > 0) return null;
   const s = v as EvidenceSnapshot;
   return { title: s.title, kind: s.kind, skills: [...s.skills], url: s.url, description: s.description };
 }

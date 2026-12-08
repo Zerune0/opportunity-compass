@@ -11,7 +11,9 @@ import {
   fetchLimits,
   fetchMyRequests,
   fetchQueue,
+  fetchUsedToday,
   submitRequest,
+  utcToday,
   withdrawAllRequests,
   withdrawRequest,
 } from './client';
@@ -132,6 +134,19 @@ describe('fetchQueue', () => {
     }
     expect(await fetchQueue(fake(err('evidence_review:not_reviewer')).sb)).toEqual({ ok: false, code: 'not_reviewer' });
   });
+
+  it('checks only the shape: a snapshot that the contact rules would now refuse still reads', async () => {
+    const contactLike = {
+      id: ID,
+      snapshot: { ...GOOD_SNAPSHOT, title: 'jane@example.org', skills: ['call 555 123 4567'], description: 'jane at gmail dot com' },
+      submitted_at: T,
+    };
+    const good = { id: ID2, snapshot: GOOD_SNAPSHOT, submitted_at: T };
+    expect(await fetchQueue(fake(ok([contactLike, good])).sb)).toEqual({ ok: true, value: [contactLike, good] });
+    for (const snapshot of [{ ...GOOD_SNAPSHOT, title: 'x'.repeat(121) }, { ...GOOD_SNAPSHOT, kind: 'essay' }, { ...GOOD_SNAPSHOT, url: 'http://x' }, { ...GOOD_SNAPSHOT, skills: [1] }]) {
+      expect(await fetchQueue(fake(ok([{ ...good, snapshot }])).sb), JSON.stringify(snapshot)).toEqual({ ok: false, code: 'bad_response' });
+    }
+  });
 });
 
 describe('decideRequest', () => {
@@ -176,5 +191,50 @@ describe('fetchEvidenceLog', () => {
     }
     const nc = { ...row, decision: 'not_confirmed', reason: 'content_unavailable', note: 'Login wall.', reviewer_id: null };
     expect(await fetchEvidenceLog(fake(ok([nc])).sb)).toEqual({ ok: true, value: [nc] });
+  });
+});
+
+describe('fetchUsedToday', () => {
+  const TODAY = '2026-12-08';
+
+  it('reads the own evidence_review row of the given UTC day; no row is 0', async () => {
+    const f = fake(ok([{ day: TODAY, kind: 'evidence_review', n: 3 }]));
+    expect(await fetchUsedToday(f.sb, TODAY)).toEqual({ ok: true, value: 3 });
+    expect(f.calls).toEqual([
+      {
+        kind: 'select',
+        target: 'connect_daily_counts',
+        columns: 'day, kind, n',
+        filters: [
+          { op: 'eq', column: 'day', value: TODAY },
+          { op: 'eq', column: 'kind', value: 'evidence_review' },
+        ],
+        order: [],
+      },
+    ]);
+    expect(await fetchUsedToday(fake(ok([])).sb, TODAY)).toEqual({ ok: true, value: 0 });
+    expect(await fetchUsedToday(fake(ok(null)).sb, TODAY)).toEqual({ ok: true, value: 0 });
+  });
+
+  it('defaults to the UTC date of the clock', async () => {
+    expect(utcToday(new Date('2026-12-08T23:30:00-05:00'))).toBe('2026-12-09');
+    const f = fake(ok([]));
+    await fetchUsedToday(f.sb);
+    expect(f.calls[0].filters[0]).toEqual({ op: 'eq', column: 'day', value: utcToday() });
+  });
+
+  it('a bad day is refused without a request; malformed rows are bad_response; errors are "error"', async () => {
+    const none = fake(ok([]));
+    for (const day of ['2026-13-01', '2026-02-30', '', '2026-12-08T00:00:00Z', 20261208 as never]) {
+      expect(await fetchUsedToday(none.sb, day), String(day)).toEqual({ ok: false, code: 'invalid_input' });
+    }
+    expect(none.calls).toEqual([]);
+    const row = { day: TODAY, kind: 'evidence_review', n: 1 };
+    for (const bad of [{ ...row, day: '2026-12-07' }, { ...row, kind: 'report' }, { ...row, n: -1 }, { ...row, n: 1.5 }, { ...row, n: '1' }]) {
+      expect(await fetchUsedToday(fake(ok([bad])).sb, TODAY), JSON.stringify(bad)).toEqual({ ok: false, code: 'bad_response' });
+    }
+    expect(await fetchUsedToday(fake(ok([row, row])).sb, TODAY)).toEqual({ ok: false, code: 'bad_response' });
+    expect(await fetchUsedToday(fake(err('permission denied')).sb, TODAY)).toEqual({ ok: false, code: 'error' });
+    expect(await fetchUsedToday(fakeSupabase(undefined, { throws: true }).sb, TODAY)).toEqual({ ok: false, code: 'error' });
   });
 });

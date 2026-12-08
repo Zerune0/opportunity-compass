@@ -18,8 +18,8 @@
 -- - connect_review_log 里 target_kind = 'evidence_request' 的行不能直接读表：这里把 connect_0001 的「审核人读全部」策略
 --   换成排除这一类的版本，另加一条 restrictive 策略（重新运行 connect_0001 换回旧策略时，这一条仍然把这些行挡住）。
 -- - 每日次数沿用 connect_daily_counts（kind evidence_review，按 UTC 日，上限 evidence_review_limit('requests_per_day')）。
---   这一类的计数行不让客户端直接读（restrictive 策略）：Connect 页面的 fetchDailyCounts 逐行检查 kind，
---   读到不认识的 kind 会整体判为 bad_response。
+--   学生经 connect_0001 的「read own」策略读得到自己这一类的计数（lib/evidence-review/client.ts 的 fetchUsedToday）；
+--   Connect 的 fetchDailyCounts 只读它认识的几类，不受这一类影响。
 -- - 被拒绝时抛出 'evidence_review:<代码>'（只有这一串）。代码清单 = lib/evidence-review/rules.ts 的
 --   EVIDENCE_REVIEW_ERROR_CODES：not_signed_in, no_account, adults_only, invalid_input, contact_in_title,
 --   contact_in_description, already_pending, limit_reached, not_found, bad_transition, not_reviewer, own_record, stale,
@@ -228,10 +228,8 @@ drop policy if exists "connect_review_log: no evidence rows" on public.connect_r
 create policy "connect_review_log: no evidence rows" on public.connect_review_log
   as restrictive for select to anon, authenticated using (target_kind <> 'evidence_request');
 
--- 证据审核的每日计数行不给客户端直接读（理由见文件头）。
+-- 本文件第一版曾用一条 restrictive 策略挡住证据审核的计数行；已去掉（学生要读自己的次数）。在跑过第一版的库上删掉它。
 drop policy if exists "connect_daily_counts: no evidence_review rows" on public.connect_daily_counts;
-create policy "connect_daily_counts: no evidence_review rows" on public.connect_daily_counts
-  as restrictive for select to anon, authenticated using (kind <> 'evidence_review');
 
 -- ───────── 撤回某个账号的全部 pending ─────────
 -- pending → withdrawn，快照清空；返回撤回了几条。已有结论的（reviewed / not_confirmed）和已撤回的不动。
@@ -715,10 +713,16 @@ revoke all on function public.evidence_review_accounts_minor() from anon;
 revoke all on function public.evidence_review_accounts_minor() from authenticated;
 
 -- ───────── 触发器：停止分享 ─────────
--- 契约：学生停止分享（connect_stop_sharing / connect_delete_talent_settings）= 撤回全部。两个函数都会把这一行的
--- sharing_on 写成 false（不论原来是不是 true），触发器挂在 connect_talent_settings 的 update 上、条件是写完后分享是关着的，
--- connect_0002 不改。宁多勿少：保存设置时分享关着、审核人锁定卡片、年龄段改为未成年（都会写这一行、分享关着）
--- 也会撤回全部 pending。已有结论的申请不动。
+-- 契约：学生停止分享（connect_stop_sharing / connect_delete_talent_settings）= 撤回全部。connect_0002 不改，触发器挂在
+-- connect_talent_settings 的 update 上，只认学生自己的停止：
+-- - 审核锁定状态没变（locked_by_review 前后相同）：审核人锁定卡片（connect_handle_report 维持名片举报，同时关掉分享）和
+--   解锁（connect_unlock_talent，同时关着分享）都会改这一列，不算学生停止分享，不撤回；
+-- - 写完后分享关着，并且
+--   - 原来开着（connect_stop_sharing、保存时把分享关掉、年龄段改为未成年时 connect_accounts_minor_cleanup 关掉分享），或者
+--   - 这一行被清空（connect_delete_talent_settings 写的样子：四个 share_* 都关、三个标签数组都是 '[]'、合作说明为空）：
+--     不论原来开没开，清空设置一律撤回。分享本来就关着时保存一份同样全空的设置，和清空一样，也撤回。
+-- 不撤回：分享本来就关着、又没清空时的保存或 connect_stop_sharing（没有停止任何东西）；connect_0002 末尾修正旧证据状态的
+-- 那条 update（不改分享开关，也不会让一行变成全空）。已有结论的申请不动。年龄段改为未成年另有触发器，不靠这一条。
 create or replace function public.evidence_review_talent_stopped()
 returns trigger
 language plpgsql
@@ -734,7 +738,18 @@ $$;
 drop trigger if exists evidence_review_talent_stopped on public.connect_talent_settings;
 create trigger evidence_review_talent_stopped after update on public.connect_talent_settings
   for each row
-  when (not new.sharing_on)
+  when (
+    old.locked_by_review is not distinct from new.locked_by_review
+    and not new.sharing_on
+    and (
+      old.sharing_on
+      or (
+        not new.share_skills and not new.share_interests and not new.share_evidence and not new.share_note
+        and new.skills = '[]'::jsonb and new.interests = '[]'::jsonb and new.evidence = '[]'::jsonb
+        and new.collaboration_note is null
+      )
+    )
+  )
   execute function public.evidence_review_talent_stopped();
 
 revoke all on function public.evidence_review_talent_stopped() from public;
