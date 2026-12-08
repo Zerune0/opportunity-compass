@@ -101,8 +101,21 @@ export default function QuestBoard() {
     const selectPreview = (id: string) => {
         const next = new URLSearchParams(window.location.search);
         next.set("preview", id);
+        pendingPreviewFocus.current = id;
         replaceBoardQuery(next.toString());
+        // Same id: no re-render, so focus the heading now.
+        if (selected?.id === id) focusPreviewHeading();
     };
+    // After a title opens the preview beside the list, focus moves to the preview's heading, so keyboard and
+    // screen-reader users hear which opportunity is now shown (the title link only changes what the aside shows).
+    const pendingPreviewFocus = useRef<string | null>(null);
+    function focusPreviewHeading() {
+        pendingPreviewFocus.current = null;
+        document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']")?.focus();
+    }
+    useEffect(() => {
+        if (pendingPreviewFocus.current && pendingPreviewFocus.current === selected?.id) focusPreviewHeading();
+    }, [selected?.id]);
     const more = moreLabel(page, t);
     // After "Show more", focus moves to the first newly shown opportunity (its title link), not back to the top.
     const pendingFocus = useRef<number | null>(null);

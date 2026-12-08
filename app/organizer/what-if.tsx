@@ -25,7 +25,7 @@
 import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -632,6 +632,15 @@ function Controls(props: {
   const budgetMax = Math.max(100, Math.ceil((scenario.budget_usd * 2) / 10) * 10);
   // 滑块：预算无效时停在 0，并同样标为无效、关联错误说明（拖动滑块即可给出有效预算）。
   const sliderValue = props.budget !== null ? Math.min(Math.max(props.budget, 0), budgetMax) : 0;
+  // Advanced settings open by themselves when one of them has an error, and React never closes them: fixing the
+  // value while the field still has focus must not fold the field away.
+  const advancedRef = useRef<HTMLDetailsElement>(null);
+  const advancedError = !!(props.minGainError || props.lossCapError || Object.values(props.percentErrors).some(Boolean));
+  useEffect(() => {
+    if (advancedError && advancedRef.current) advancedRef.current.open = true;
+  }, [advancedError]);
+  // How many advanced settings differ from the defaults, shown on the closed summary so changed results are explainable.
+  const advancedSet = (props.minGainText.trim() ? 1 : 0) + (props.mode !== "protect" ? 1 : 0) + props.floorOn.length;
 
   return (
     <section aria-labelledby="controls-heading" className="min-w-0 space-y-5">
@@ -800,8 +809,8 @@ function Controls(props: {
         </ul>
       </fieldset>
       </div>
-      <details className="rpg-card organizer-advanced" open={props.minGainError || props.lossCapError || Object.values(props.percentErrors).some(Boolean) ? true : undefined}>
-        <summary>{t("organizer.ui.advanced")}</summary>
+      <details ref={advancedRef} className="rpg-card organizer-advanced">
+        <summary>{t("organizer.ui.advanced")}{advancedSet > 0 && <>{" "}<span className="rpg-tag">{t("organizer.ui.advancedSet", { count: advancedSet })}</span></>}</summary>
       <div className="space-y-1">
         <label htmlFor={minGainId} className="block font-medium">
           {t("organizer.ui.min_gain_label")}

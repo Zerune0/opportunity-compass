@@ -89,12 +89,13 @@ const DEMO_SCENARIOS: Scenario[] = [
       await expect(selected).toHaveAttribute("aria-selected", "true");
     },
   }))),
-  ...["Plan across quests", "Calendar", "Results and history"].map((tab) => ({
+  // Every Journal tab after the default Overview (covered by the plain /journal page).
+  ...["Applications", "Plan across quests", "Materials", "Calendar", "Results and history"].map((tab) => ({
     name: `/journal [tab: ${tab}]`,
     open: async (page: Page) => {
       await page.goto("/journal");
       await settle(page);
-      const selected = page.getByRole("tablist", { name: "Journal sections" }).getByRole("tab", { name: tab, exact: true });
+      const selected = page.getByRole("tablist", { name: "Journal sections" }).getByRole("tab", { name: new RegExp(`^${tab}(?: ?, \\d+)?$`) }); // "Applications, 1" carries a count badge
       await selected.click();
       await expect(selected).toHaveAttribute("aria-selected", "true");
     },

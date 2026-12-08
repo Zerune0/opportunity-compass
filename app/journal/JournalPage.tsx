@@ -21,6 +21,7 @@ import { CalendarExport } from "./CalendarExport";
 import { CrossPlanSection, journalCalendarItems } from "./CrossPlanSection";
 import { MaterialsSection } from "./MaterialsSection";
 import { JournalTaskTitle } from "../quests/journal-task-title";
+import { Data } from "../quests/quest-i18n";
 import { QuestList } from "./QuestList";
 import { RecordSummary } from "./RecordSummary";
 import { OutcomesSection } from "./OutcomesSection";
@@ -78,7 +79,9 @@ export function JournalPage() {
       ? [{ entry, opportunity }]
       : [];
   }).sort((left, right) => (left.opportunity.deadline ?? "9999").localeCompare(right.opportunity.deadline ?? "9999"));
-  const tasks = active.flatMap(({ entry, opportunity }) => entry.tasks.filter(task => !task.done).map(task => ({ entry, task, opportunity })));
+  // Open tasks, earliest deadline first. An application the organizer confirmed ineligible is not a next step.
+  const tasks = active.filter(({ entry }) => entry.eligibility_confirmation !== "rejected")
+    .flatMap(({ entry, opportunity }) => entry.tasks.filter(task => !task.done).map(task => ({ entry, task, opportunity })));
   const next = tasks[0];
 
   return (
@@ -113,12 +116,12 @@ export function JournalPage() {
                 <div className="rpg-stack">
                   <section className="rpg-card">
                     <h2>{t("journal.nextAction")}</h2>
-                    {next ? <><p><strong><JournalTaskTitle title={next.task.title} /></strong></p><p><span lang="en">{next.opportunity.title}</span> {next.opportunity.is_sample && <StatusTag tone="warning">{t("Sample")}</StatusTag>}</p>
+                    {next ? <><p><strong><JournalTaskTitle title={next.task.title} /></strong></p><p><Data>{next.opportunity.title}</Data> {next.opportunity.is_sample && <StatusTag tone="warning">{t("Sample")}</StatusTag>}</p>
                       <a className="rpg-button rpg-button--primary" href="#journal-quests">{t("journal.applications")}</a></>
                       : <p>{t("journal.noNextAction")} <Link href="/quests">{t("Quest Board")}</Link></p>}
                   </section>
                   <section className="rpg-card"><h2>{t("journal.currentTasks")}</h2>
-                    {tasks.length > 0 ? <ul className="rpg-list">{tasks.slice(0, 4).map(({ entry, task }) => <li key={`${entry.id}:${task.id}`}><JournalTaskTitle title={task.title} /></li>)}</ul> : <p>{t("journal.noNextAction")}</p>}
+                    {tasks.length > 0 ? <ul className="rpg-list">{tasks.slice(0, 4).map(({ entry, task, opportunity }) => <li key={`${entry.id}:${task.id}`}><JournalTaskTitle title={task.title} /> <span className="rpg-muted rpg-small">· <Data>{opportunity.title}</Data></span></li>)}</ul> : <p>{t("journal.noNextAction")}</p>}
                     {tasks.length > 4 && <a href="#journal-quests">{t("journal.applications")}</a>}
                   </section>
                 </div>
@@ -126,14 +129,14 @@ export function JournalPage() {
                   <section className="rpg-card"><h2>{t("journal.upcomingDeadlines")}</h2>
                     {!active.some(({ opportunity }) => opportunity.deadline) && <p>{t("journal.noUpcomingDeadlines")}</p>}
                     <ul className="rpg-list">{active.filter(({ opportunity }) => opportunity.deadline).slice(0, 4).map(({ opportunity }) =>
-                      <li key={opportunity.id}><span lang="en">{opportunity.title}</span> {opportunity.is_sample && <StatusTag tone="warning">{t("Sample")}</StatusTag>} · <time dateTime={opportunity.deadline ?? undefined}>{opportunity.deadline}</time></li>,
+                      <li key={opportunity.id}><Data>{opportunity.title}</Data> {opportunity.is_sample && <StatusTag tone="warning">{t("Sample")}</StatusTag>} · <time dateTime={opportunity.deadline ?? undefined}>{opportunity.deadline}</time></li>,
                     )}</ul>
                     <a href="#journal-export">{t("Calendar and print")}</a>
                   </section>
                   <section className="rpg-card"><h2>{t("journal.activeApplications")}</h2>
                     {!active.length && <p>{t("journal.noActiveApplications")}</p>}
                     <ul className="rpg-list">{active.slice(0, 4).map(({ entry, opportunity }) =>
-                      <li key={entry.id}><span lang="en">{opportunity.title}</span> {opportunity.is_sample && <StatusTag tone="warning">{t("Sample")}</StatusTag>} · {label(applicationLabels[entry.application])}</li>,
+                      <li key={entry.id}><Data>{opportunity.title}</Data> {opportunity.is_sample && <StatusTag tone="warning">{t("Sample")}</StatusTag>} · {label(applicationLabels[entry.application])}</li>,
                     )}</ul>
                   </section>
                 </div>

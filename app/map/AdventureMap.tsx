@@ -14,7 +14,8 @@ import { useViewPreference } from "@/components/rpg/view-preference";
 import { alternativeQuestHref } from "./alternative-links";
 import { splitOfficial, stepFields } from "./step-details";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { fitText, textMeasurer } from "./fit-text";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { Tabs } from "@/components/rpg/Tabs";
 import { catalogOpportunities } from "@/lib/data";
@@ -51,6 +52,19 @@ const relationKindTone: Record<RelationKind, string> = {
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+// Two map columns only where the diagram is wide enough for readable labels (about 12px or more); narrower screens,
+// phones included, get one column, so the node text stays large without zooming.
+const twoColumnMedia = "(min-width: 64rem)";
+function subscribeTwoColumns(onChange: () => void) {
+  const media = window.matchMedia(twoColumnMedia);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+const MAP_TITLE_SIZE = 17;
+const MAP_KIND_SIZE = 16;
+/** Text room inside a 320-wide node after the step number (x = 49) and a right margin. */
+const MAP_TEXT_WIDTH = 320 - 49 - 12;
+
 export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?: Opportunity }) {
   const [offlineOpportunity, setOfflineOpportunity] = useState<Opportunity>();
   const opportunity = initialOpportunity ?? offlineOpportunity;
@@ -70,6 +84,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   const [pickedStep, setPickedStep] = useState<{ routeId: string; stepId: string }>();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const [mapZoom, setMapZoom] = useState(1);
+  const twoColumns = useSyncExternalStore(subscribeTwoColumns, () => window.matchMedia(twoColumnMedia).matches, () => true);
   const mapNodeRefs = useRef<(SVGGElement | null)[]>([]);
   const [view] = useViewPreference();
   const classic = view === "classic";
@@ -163,6 +178,8 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
     ? <MapStart hasProfile={Boolean(context.profile)} profileName={context.profile?.display_name} />
     : <PixelLoader label={t("Loading profile…")} />;
   const passport = `/passport?opp=${encodeURIComponent(opportunity.id)}`;
+  // The map's "Open Skill Passport" buttons are about adding evidence for a step, so they open the Evidence tab.
+  const passportEvidence = `${passport}&tab=evidence`;
 
   const alternatives = profile && context
     ? findAlternatives(profile, opportunity, catalog, { today: context.today, grants: context.grants })
@@ -184,7 +201,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
         <div className="rpg-row map-head-actions">
           <Link href="/map" className="rpg-button rpg-button--secondary">{t("map.changeOpportunity")}</Link>
           {!opportunity.is_sample && <a className="rpg-button rpg-button--primary" href={opportunity.official_url}>{plan?.status === "blocked" ? t("View official requirements and application") : t("Go directly to the official application")}</a>}
-          <a className="rpg-button rpg-button--secondary" href={passport}>{t("Open Skill Passport")}</a>
+          <a className="rpg-button rpg-button--secondary" href={passportEvidence}>{t("Open Skill Passport")}</a>
           <Link className="rpg-button rpg-button--secondary" href={`/quests/${encodeURIComponent(opportunity.id)}`}>{t("Details and Quest Journal")}</Link>
         </div>
       </header>
@@ -275,7 +292,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   <output aria-live="polite">{t("Map zoom: {percent}%", { percent: Math.round(mapZoom * 100) })}</output>
                   <button type="button" className="rpg-button rpg-button--secondary" disabled={mapZoom >= 2} onClick={() => setMapZoom((zoom) => Math.min(2, zoom + 0.25))}>{t("Zoom in")}</button>
                 </div>
-                <svg className="rpg-route-svg" style={{ width: `${mapZoom * 100}%`, minWidth: `${28 * mapZoom}rem` }} viewBox={`0 0 800 ${Math.max(106, Math.ceil((route.steps.length + 2) / 2) * 106)}`} role="list" aria-labelledby="route-map-title" aria-describedby="route-map-help">
+                <svg className="rpg-route-svg" style={{ width: `${mapZoom * 100}%`, minWidth: `${(twoColumns ? 28 : 18) * mapZoom}rem` }} viewBox={twoColumns ? `0 0 800 ${Math.max(106, Math.ceil((route.steps.length + 2) / 2) * 106)}` : `0 0 400 ${(route.steps.length + 2) * 92 + 12}`} role="list" aria-labelledby="route-map-title" aria-describedby="route-map-help">
                   <desc id="route-map-help">{t("Map start: your current profile.")} {t("Arrow keys move between nodes. Enter opens details.")} {t("Opportunity destination:")} {opportunity.title}</desc>
                   {(() => {
                     const mapSteps = [{ id: "map-start", title: t("Start here"), kind: "start" as const, detail: profile ? profileDisplayName(profile.display_name, t) : t("Current profile"), english: false },
@@ -308,19 +325,22 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                       setFocusedNode(next);
                       mapNodeRefs.current[next]?.focus();
                     }
-                    // Each row holds two nodes. Edges use the central gap, keeping the labels clear.
-                    const yOf = (index: number) => Math.floor(index / 2) * 106 + 12;
-                    const xOf = (index: number) => index % 2 === 0 ? 30 : 450;
-                    const portOf = (index: number) => index % 2 === 0 ? 350 : 450;
+                    // Two columns: each row holds two nodes and edges use the central gap. One column: edges use the
+                    // lane on the left. Either way the labels stay clear of the lines.
+                    const yOf = (index: number) => twoColumns ? Math.floor(index / 2) * 106 + 12 : index * 92 + 12;
+                    const xOf = (index: number) => !twoColumns ? 72 : index % 2 === 0 ? 30 : 450;
+                    const portOf = (index: number) => !twoColumns ? 72 : index % 2 === 0 ? 350 : 450;
+                    const fitTitle = textMeasurer(MAP_TITLE_SIZE);
+                    const fitKind = textMeasurer(MAP_KIND_SIZE);
                     return <>
-                      <defs><marker id="route-map-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" className="rpg-map-arrowhead" /></marker></defs>
+                      <defs><marker id="route-map-arrow" viewBox="0 0 10 10" markerWidth={twoColumns ? 10 : 6} markerHeight={twoColumns ? 10 : 6} refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" className="rpg-map-arrowhead" /></marker></defs>
                       {mapLinks.map((link, edgeIndex) => {
                         const fromIndex = mapSteps.findIndex((node) => node.id === link.from);
                         const toIndex = mapSteps.findIndex((node) => node.id === link.to);
                         const fromY = yOf(fromIndex) + 29;
                         const toY = yOf(toIndex) + 44;
-                        const laneX = 378 + (edgeIndex % 9) * 5;
-                        const toX = portOf(toIndex) + (toIndex % 2 === 0 ? 4 : -4);
+                        const laneX = twoColumns ? 378 + (edgeIndex % 9) * 5 : 10 + (edgeIndex % 7) * 7;
+                        const toX = portOf(toIndex) + (twoColumns && toIndex % 2 === 0 ? 4 : -4);
                         return <path key={`edge-${link.from}-${link.to}`} d={`M ${portOf(fromIndex)} ${fromY} H ${laneX} V ${toY} H ${toX}`} className="rpg-map-edge" markerEnd="url(#route-map-arrow)" aria-hidden="true" />;
                       })}
                       {mapSteps.map((node, index) => {
@@ -338,8 +358,8 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                         return <g key={node.id} ref={(element) => { mapNodeRefs.current[index] = element; }} className={`rpg-map-node rpg-map-node--${node.kind}`} transform={`translate(${xOf(index)} ${y})`} role="listitem" tabIndex={index === focusedNode ? 0 : -1} aria-label={accessibleLabel} aria-current={node.id === selectedStep?.id ? "step" : undefined} onKeyDown={(event) => moveNode(event, index)} onClick={() => { setFocusedNode(index); if (interactive) { const step = node.detail as RouteStep; openMapStep(step.id); } }}>
                           <rect width="320" height="70" rx="4" />
                           <circle cx="25" cy="35" r="15" /><text x="25" y="40" textAnchor="middle">{index + 1}</text>
-                          <text x="49" y="29" className="rpg-map-node-title" lang={node.english ? "en" : undefined}>{node.title.length > 30 ? `${node.title.slice(0, 28)}…` : node.title}</text>
-                          <text x="49" y="52" className="rpg-map-node-kind">{node.kind === "start" ? t("Start here") : node.kind === "end" ? t("Opportunity destination") : kindLabel}</text>
+                          <text x="49" y="29" className="rpg-map-node-title" lang={node.english ? "en" : undefined}>{fitText(node.title, MAP_TEXT_WIDTH, fitTitle)}</text>
+                          <text x="49" y="54" className="rpg-map-node-kind">{fitText(node.kind === "start" ? t("Start here") : node.kind === "end" ? t("Opportunity destination") : kindLabel, MAP_TEXT_WIDTH, fitKind)}</text>
                         </g>;
                       })}
                     </>;
@@ -369,7 +389,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               }).join(", ") : t("None")}</dd></div></dl>
               {selectedStep.official === "official_requirement" && selectedPrep?.source_text && <SourceText text={selectedPrep.source_text} />}
               {competitionLink(selectedStep)}
-              <a className="rpg-button rpg-button--primary" href={passport}>{t("Open Skill Passport")}</a>
+              <a className="rpg-button rpg-button--primary" href={passportEvidence}>{t("Open Skill Passport")}</a>
             </QuestCard>}
             </div>
             <section className="rpg-stack">

@@ -2577,6 +2577,7 @@
   "connect.home.intro": "Dos páginas de demostración local. Todo lo que hagas aquí se queda en este navegador, y los publicadores son muestras ficticias.",
   "connect.home.creator_desc": "Publica una misión como publicador de muestra. En el tablón de oportunidades y en los detalles de la misión aparece marcada como Muestra y Publicada por usuario. Puedes retirarla cuando quieras.",
   "connect.home.talent_desc": "Elige qué podría ver un publicador de muestra sobre tu perfil. No se comparte nada hasta que lo actives, y puedes desactivarlo cuando quieras.",
+  "connect.home.share_desc": "Revisa o cambia en un solo lugar cada dato que compartes, o desactiva el uso compartido.",
   "connect.common.sample": "Muestra",
   "connect.common.user_posted": "Publicada por usuario",
   "connect.common.local_demo": "Demostración local",
@@ -2996,7 +2997,6 @@
   "home.boundaries.tip": "Sobre estos límites",
   "quests.archive.short": "Estas fechas límite ya pasaron. Consulta la página oficial para futuras convocatorias.",
   "quests.archive.tip": "Sobre las oportunidades pasadas",
-  "quests.prep.tip": "Sobre estos pasos de preparación",
   "data.intro.local_short": "Todo lo que introduces se guarda solo en este navegador.",
   "data.intro.cloud_short": "Tu trabajo se queda en este navegador a menos que decidas sincronizarlo.",
   "data.intro.tip": "Sobre dónde se guardan tus datos",
@@ -3768,6 +3768,7 @@
   "data.cloudUnavailable": "Las cuentas en la nube no están disponibles. La copia queda donde la guardes.",
   "data.dangerZone": "Zona de peligro",
   "organizer.ui.advanced": "Configuración avanzada",
+  "organizer.ui.advancedSet": "Cambiados: {count}",
   "organizer.ui.budgetUsed": "Presupuesto utilizado: {used} de {budget}",
   "organizer.ui.budgetMeter": "Presupuesto utilizado"
 }

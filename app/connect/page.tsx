@@ -47,7 +47,7 @@ export default function ConnectPage() {
       </ul>
       <section className="rpg-card">
         <h2><T id="data.row.share_settings" /></h2>
-        <p><T id="connect.home.talent_desc" /></p>
+        <p><T id="connect.home.share_desc" /></p>
         <Link href="/connect/talent#share-heading" className="rpg-button rpg-button--secondary">
           <T id="connect.talent.share_heading" />
         </Link>

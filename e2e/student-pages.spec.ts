@@ -33,14 +33,18 @@ test("Journal: workspace tabs, ?tab= deep link, arrow / Home / End keys, and the
 
   await plan.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(list.getByRole("tab", { name: "Materials", exact: true })).toBeFocused();
+  const materials = list.getByRole("tab", { name: "Materials", exact: true });
+  await expect(materials).toBeFocused();
+  await expect(materials).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowRight");
   const calendar = list.getByRole("tab", { name: "Calendar", exact: true });
   await expect(calendar).toBeFocused();
+  await expect(calendar).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: "Calendar", exact: true }).getByRole("button", { name: "Add deadlines to my calendar (.ics)" })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   const results = list.getByRole("tab", { name: "Results and history" });
   await expect(results).toBeFocused();
+  await expect(results).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/[?&]tab=results/);
   await expect(page.getByRole("tabpanel", { name: "Results and history" }).getByRole("heading", { name: "My results" })).toBeVisible();
 
