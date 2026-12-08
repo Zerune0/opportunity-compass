@@ -7,7 +7,7 @@ import { settle } from "./helpers";
  * phone-width viewport.
  */
 const NAME = "About evidence statuses";
-const TEXT = /Unverified: not checked by anyone/;
+const TEXT = /Unverified: no matching review decision is available/;
 
 test("keyboard: Enter and Space toggle, Escape closes and returns focus to the button", async ({ page }) => {
   await page.goto("/passport");
