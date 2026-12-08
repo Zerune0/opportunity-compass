@@ -111,7 +111,15 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
       return {
         id: step.id, title: titles.get(step.id)!, kind, label, english: step.prep_item_id != null || Boolean(step.related_opportunity_id),
         description: required.length
-          ? t("Depends on: {dependencies}", { dependencies: required.map(dependency => titles.get(dependency)).join(", ") })
+          ? (() => {
+            // Catalog titles stay English inside a translated sentence: mark each one lang="en".
+            const [before, after = ""] = t("Depends on: {dependencies}", { dependencies: "\u0000" }).split("\u0000");
+            return <>{before}{required.map((dependency, index) => {
+              const item = steps.find(other => other.id === dependency);
+              const english = item ? item.prep_item_id != null || Boolean(item.related_opportunity_id) : false;
+              return <span key={dependency}>{index > 0 && ", "}<span lang={english ? "en" : undefined}>{titles.get(dependency)}</span></span>;
+            })}{after}</>;
+          })()
           : t("No dependencies"),
       };
     }),
@@ -178,6 +186,9 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
               </li>;
             })}
           </ol>
+          {/* Each step button's aria-describedby text (its dependencies); hidden, read only as a description. */}
+          <div hidden>{nodes.map((node, index) => "description" in node
+            ? <span key={node.id} id={`${id}-${index}-dependency`}>{node.description}</span> : null)}</div>
         </div>
       </div>
       <div className="route-map-footer">
