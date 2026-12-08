@@ -140,4 +140,6 @@ test("adding a quest in Chinese stores the same Journal task titles as in Englis
   const applications = page.getByRole("tabpanel", { name: new RegExp(`^${zh["journal.applications"]}`) });
   await expect(applications.getByText(`${suggested}（建议）`, { exact: true })).toBeVisible();
   await expect(applications.getByText(" (suggested)", { exact: false })).toHaveCount(0);
+  // Nowhere else on the page either (the Overview tab lists task titles too).
+  await expect(page.getByText(" (suggested)", { exact: false })).toHaveCount(0);
 });

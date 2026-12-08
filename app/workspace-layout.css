@@ -18,6 +18,9 @@
   .workbench-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 @media screen and (max-width: 51.25rem) {
+  /* The bottom navigation is fixed: scrolled-to and focused elements stop above it (WCAG 2.4.11), and the page's
+     last content can scroll clear of it. */
+  html { scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
   .shell-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
   .shell-bar__inner { justify-content: space-between; gap: var(--space-2xs) var(--space-xs); }
   .shell-bar__inner .desktop-links, .desktop-view-choice { display: none; }
@@ -73,7 +76,6 @@
   .shell-more__links { display: grid; }
   .shell-more__menu .shell-view { border-top: 1px solid var(--color-rule); padding-top: var(--space-xs); }
   .shell-more__links .shell-link { min-height: var(--control); display: flex; align-items: center; }
-  .shell-view > p { display: none; }
 }
 .passport-avatar {
   display: grid;

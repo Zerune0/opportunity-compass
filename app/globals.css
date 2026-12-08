@@ -567,7 +567,7 @@ body::before { opacity: .16; }
 .rpg-map-node circle { fill: var(--color-paper-3); stroke: var(--color-rule); stroke-width: 2; }
 .rpg-map-node text { fill: var(--color-ink); font: 700 15px var(--font-body); }
 .rpg-map-node-title { font-size: 17px !important; }
-.rpg-map-node-kind { font-size: 13px !important; fill: var(--color-muted) !important; }
+.rpg-map-node-kind { font-size: 16px !important; fill: var(--color-muted) !important; }
 .rpg-map-node--official rect { stroke: #4eb6f7; }
 .rpg-map-node--official circle { fill: #137eae; }
 .rpg-map-node--official circle + text, .rpg-map-node--suggestion circle + text, .rpg-map-node--done circle + text { fill: #fff; }

@@ -2,7 +2,7 @@
 
 import { LanguagePicker, useTranslation } from "./translation";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { ViewPreference } from "@/lib/types";
 import { useViewPreference, viewToggleApplies, viewToggleHint } from "./view-preference";
@@ -19,6 +19,28 @@ export function SiteNav({ items }: SiteNavProps) {
   const more = useRef<HTMLDetailsElement>(null);
   const showViewToggle = viewToggleApplies(pathname);
   const quickPaths = ["/quests", "/map", "/passport", "/journal"];
+  const desktopList = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // The sticky header's real height (it wraps with the view choice and longer languages), for elements that stick
+    // below it (the Quest Board list): --shell-bar-height on <html>.
+    const bar = desktopList.current?.closest<HTMLElement>(".shell-bar");
+    if (!bar) return;
+    const root = document.documentElement;
+    const write = () => root.style.setProperty("--shell-bar-height", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    write();
+    const observer = new ResizeObserver(write);
+    observer.observe(bar);
+    return () => { observer.disconnect(); root.style.removeProperty("--shell-bar-height"); };
+  }, []);
+  useEffect(() => {
+    // The "More" menu closes when a click lands outside it.
+    function onPointerDown(event: PointerEvent) {
+      const menu = more.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
   const renderItem = (item: SiteNavProps["items"][number]) => {
     const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
     return (
@@ -32,12 +54,16 @@ export function SiteNav({ items }: SiteNavProps) {
   };
   return (
     <>
-      <ul className="shell-links desktop-links" lang={locale}>{items.map(renderItem)}</ul>
+      <ul ref={desktopList} className="shell-links desktop-links" lang={locale}>{items.map(renderItem)}</ul>
       <LanguagePicker />
       <ul className="shell-links mobile-links" lang={locale}>
         {items.filter(item => quickPaths.includes(item.href)).map(renderItem)}
         <li>
-          <details ref={more} className="shell-more" onKeyDown={(event) => {
+          <details ref={more} className="shell-more" onBlur={(event) => {
+            // Keyboard users: the menu closes once focus leaves it (Tab past the last item, or Shift+Tab out).
+            const next = event.relatedTarget as Node | null;
+            if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false;
+          }} onKeyDown={(event) => {
             if (event.key !== "Escape" || !event.currentTarget.open) return;
             event.currentTarget.open = false;
             event.currentTarget.querySelector("summary")?.focus();

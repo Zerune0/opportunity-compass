@@ -90,7 +90,7 @@
   .quest-board-detail .rpg-head { padding: var(--space-md); }
   .quest-board .quest-card__summary { display: none; }
   .quest-board .quest-card[data-selected="true"] { border-color: var(--color-accent); box-shadow: inset 3px 0 var(--color-accent); }
-  .quest-board-results { position: sticky; top: 9rem; max-height: calc(100dvh - 9.75rem); overflow: auto; padding: var(--space-2xs) var(--space-xs) var(--space-sm) var(--space-2xs); }
+  .quest-board-results { position: sticky; top: calc(var(--shell-bar-height, 9rem) + var(--space-sm)); max-height: calc(100dvh - var(--shell-bar-height, 9rem) - var(--space-sm) - var(--space-xs)); overflow: auto; padding: var(--space-2xs) var(--space-xs) var(--space-sm) var(--space-2xs); }
 }
 @media (max-width: 30rem) {
   .quest-board-search { grid-template-columns: minmax(0, 1fr); }
@@ -100,3 +100,4 @@
 .quest-board-tools > p { margin: 0; }
 .quest-board-detail .rpg-head > h2 { max-width: none; }
 .quest-board-detail .rpg-facts > div { padding: var(--space-xs); }
+.quest-summary-heading { display: inline; margin: 0; }

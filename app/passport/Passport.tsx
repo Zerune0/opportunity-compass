@@ -28,12 +28,18 @@ function readLinkContext(profile: StudentProfile | null): LinkContext {
   };
 }
 
+const formInvalidMessage = "Enter a title, select a type, and use an HTTP or HTTPS link.";
+const saveFailedMessage = "Could not save evidence in this browser.";
+
 export function Passport({ opportunityId }: { opportunityId?: string }) {
   const { t, label: uiLabel, locale } = useTranslation();
   // Read before the profile effect below, so the view is known by the time the evidence appears.
   const [view, , viewReady] = useViewPreference();
   const [profile, setProfile] = useState<StudentProfile | null>();
   const [message, setMessage] = useState("");
+  // One status line per message: form problems are shown in the open Add evidence dialog, everything else (saved,
+  // deleted) on the page, after the dialog has closed.
+  const formProblem = message === formInvalidMessage || message === saveFailedMessage;
   const [skillsInput, setSkillsInput] = useState("");
   const [selectedSkill, setSelectedSkill] = useState("");
   const [linkContext, setLinkContext] = useState<LinkContext>();
@@ -91,7 +97,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     const url = String(data.get("url") ?? "").trim();
     const kind = kinds.find((value) => value === data.get("kind"));
     if (!title || !kind || (url && !isHttpUrl(url))) {
-      setMessage("Enter a title, select a type, and use an HTTP or HTTPS link.");
+      setMessage(formInvalidMessage);
       return;
     }
     const item: EvidenceItem = {
@@ -107,7 +113,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
     };
     const next = current ? addEvidence(item) : saveProfile(fresh) ? fresh : null;
     if (!next) {
-      setMessage("Could not save evidence in this browser.");
+      setMessage(saveFailedMessage);
       return;
     }
     refresh();
@@ -162,10 +168,13 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
               <strong>{skillWithLevel(skill, t, uiLabel)}</strong>
               <a href="#saved-evidence">{t("passport.linkedEvidence", { count })}</a>
             </li>;
-          })}</ul> : <p>{t("passport.noSkills")}</p>}
+          })}</ul> : profile && profile.skills == null ? <p>{t("Unknown")}</p> : <p>{t("passport.noSkills")}</p>}
         </QuestCard> },
         { id: "evidence", label: t("quests.profileField.evidence"), badge: profile ? String(profile.evidence.length) : undefined, content: <>
-      <DetailDialog label={t("Add evidence")} title={t("Add evidence")} triggerClassName="rpg-button rpg-button--primary" printCopy={false}>
+      <DetailDialog label={t("Add evidence")} title={t("Add evidence")} triggerClassName="rpg-button rpg-button--primary" printCopy={false}
+        // A form problem belongs to that attempt: closing the dialog clears it, so reopening starts clean. (Functional
+        // update: a successful save sets "Evidence saved." and closes the dialog in the same handler.)
+        onClose={() => setMessage((current) => current === formInvalidMessage || current === saveFailedMessage ? "" : current)}>
         <form className="rpg-stack rpg-evidence-form" onSubmit={submit}>
           <label>{t("Title")} <input name="title" required /></label>
           <label>{t("Type")} <select name="kind">{kinds.map((kind) => <option key={kind} value={kind}>{uiLabel(kind.replaceAll("_", " "))}</option>)}</select></label>
@@ -198,11 +207,11 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <label>{t("Link")} <input name="url" type="url" /></label>
           <label>{t("Description")} <textarea name="description" /></label>
           <RpgButton type="submit" disabled={profile === undefined}>{t("Save evidence")}</RpgButton>
-          <p role="status">{uiLabel(message)}</p>
+          <p role="status">{formProblem ? uiLabel(message) : ""}</p>
         </form>
       </DetailDialog>
       <SavedEvidence profile={profile} ctx={linkContext} view={renderedView(view, viewReady)} onChange={refresh} onDelete={deleteEvidence} />
-          <p role="status" className="rpg-small">{uiLabel(message)}</p>
+          <p role="status" className="rpg-small">{formProblem ? "" : uiLabel(message)}</p>
         </> },
       ]} />
     </div>

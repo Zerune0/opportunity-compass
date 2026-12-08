@@ -46,7 +46,7 @@ export function QuestDetailContent({ opportunity, context, embedded = false, bac
     const place = placeText(opportunity);
     return <div lang={locale} className="rpg-stack quest-detail-content">{!embedded && <p><Link href={backHref}>{t("quests.backToBoard")}</Link></p>}<header className="rpg-head crt">
  {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : opportunity.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
- <Title lang={dataLang}>{opportunity.title}</Title><p lang={dataLang}>{opportunity.organizer}{place && `, ${place}`}</p><p lang={dataLang}>{opportunity.summary}</p>
+ <Title lang={dataLang} tabIndex={embedded ? -1 : undefined}>{opportunity.title}</Title><p lang={dataLang}>{opportunity.organizer}{place && `, ${place}`}</p><p lang={dataLang}>{opportunity.summary}</p>
  {archived && <div role="status" className="rpg-stack"><p className="rpg-row"><span className="rpg-tag rpg-tag--warning">{t("quests.details.deadlinePassed")}</span></p><p>{t("quests.details.archivedNote")} <Link href="/quests/archive">{t("quests.details.viewArchive")}</Link></p></div>}
  <dl className="rpg-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? unknown}</dd></div>)}</dl>{anyUnknown && <p className="rpg-small rpg-muted">{t("quests.details.unknownItems")}</p>}{showsOfficialLink(opportunity)
     ? <details className="rpg-source__meta"><summary>{t("Source & verification")}</summary><ul><li>{sourceText(opportunity, t)}</li><li>{t("quests.details.verified", { date: opportunity.verified_on })}{opportunity.verified_by ? <> · <Data>{opportunity.verified_by}</Data></> : ""}</li></ul></details>
