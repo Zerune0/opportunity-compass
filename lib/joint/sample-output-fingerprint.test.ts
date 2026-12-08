@@ -5,6 +5,8 @@
  * What-if（默认 / 匿名化后 / 选底线 / 权衡模式 / 做不到的要求）、solveJoint、compareBaselines、anonymizeScenarioForClient。
  * C2 的改动（origin、受保护的视图、措辞按来源）不得改变其中任何一个。
  * 以后**有意**改动示例数据或示例场景的文字时，这个测试会失败：确认改动是有意的之后，按失败信息里的新指纹更新下表。
+ * 2026-12：device-loan / venue-tradeoff 的示例机会标题与 summary 去掉了开发用的「Placeholder」字样（Organizer 页面显示问题），
+ * 相关指纹按此更新（含 anonymize：它也带机会标题）。
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -24,16 +26,16 @@ const FINGERPRINTS: Record<string, string> = {
   'device-loan:whatif-infeasible': 'd394ca750c9bc17fb156d162e7840161a556b6917e20c4c18f4391d5aa5cb6af',
   'device-loan:solve': 'ca697972f92181321ec0a48c8b48f8be9358f428aa1accebf346e78e51e57c8a',
   'device-loan:baselines': '12146f872cb5ecf361025813053fd41650995616b44fb942df397d66dae637b1',
-  'device-loan:anon': 'a2fa5552216c6b0fa1a7eb655774627c8a5859a427f55b6a4c7d44836874d438',
+  'device-loan:anon': 'f13a47f9831b65b8839b3076517beeddd73e85a45bbffb6c9cfd3c3c4f9b1021',
   'venue-tradeoff:barriers': 'a1eb0a88f91a8efcadb0454817af302e8029f599589690586d725090495baa46',
-  'venue-tradeoff:whatif-default': 'db2cb55614adaf9cec23aca9b4d31b9b8dfb864a9dd5b2dc8ef6d156c56b43e4',
-  'venue-tradeoff:whatif-anon-default': '2da306b9c14888d1606c3bb07e04a8728b0c0e7614465596907cd2a14aa322b7',
-  'venue-tradeoff:whatif-floor': 'd8bb5b6167baa1e197983b1664e986d5aa7e8a66653cbd282360e871c7d37d76',
-  'venue-tradeoff:whatif-tradeoff': '75d9855c8bf93102a81a92d6d6e22d6e58f95cec2e415b13c8b1e008ca6cde31',
-  'venue-tradeoff:whatif-infeasible': '8c46dfd1356f032b0b2a54a0366d8e1a935768857914dd686acb82760652c213',
+  'venue-tradeoff:whatif-default': '929dc231465ffce9e4be4ff3042fc1636862720b24a13a0788c77a536be3e85a',
+  'venue-tradeoff:whatif-anon-default': 'bca3d808abe2670f493a2a750249fd73ff62c51a86c8f32336b8e3189c78ce39',
+  'venue-tradeoff:whatif-floor': '35d5aa045b6891023425dc645e3a18a8fdfae8d5ef62c28066b84cefb6d7c59c',
+  'venue-tradeoff:whatif-tradeoff': 'fe444d239e24b4dcbac5a3668251ac9162d53ce9614ff0a512113cc2619f6823',
+  'venue-tradeoff:whatif-infeasible': '7a3b707dd114d9deeccc07a16ccc5208fe2bcde15f44f7ba1ccbbb6bd1c65389',
   'venue-tradeoff:solve': '58291b1e3b49c8690fe644816c92795bae004175e7e6904a8458c7735844f5c5',
   'venue-tradeoff:baselines': '9bcd78d8865bfea6c3cefa78c06628aed3bf612de35a0c9df4c27d27c46c5eab',
-  'venue-tradeoff:anon': 'a5c540413e83d3907915603692b0e7b176f53f00d6f1168722b9c5d208010acd',
+  'venue-tradeoff:anon': '9ee4835e3d116678061ceed3f04b1ee87c49a270450805a428f6e60f37d0ebd0',
   'shared-support:barriers': '2a0e13509270564a3713876ccb54b709f55052500b33bb7ff65099d3c3a9dcfc',
   'shared-support:whatif-default': '65a74f19cb25d561a3f5ce301687b276d6c457dc548adafdda052f17c9ffdef2',
   'shared-support:whatif-anon-default': '38c9e7b6515105a4fab8f134d13346d712ebc13fd5f26bbbabb832c490b49552',
@@ -42,7 +44,7 @@ const FINGERPRINTS: Record<string, string> = {
   'shared-support:whatif-infeasible': '50492263dec9725d0d4de792a7ecc429e2541fe81383f7e6d538907f1ea936ea',
   'shared-support:solve': '33a01a9ef13e5394b32464dab2ea127288df2acfb9e9615b964efb838e0fc8cc',
   'shared-support:baselines': 'ff8dffefbdb1c4a466f7fdc4c93c90a889d3f5f2947606b25c7cc38a8b49d9ef',
-  'shared-support:anon': 'b01800269fead50cd76f589d0d6f65478f429da8f8710e41d6b700eb5d8f5572',
+  'shared-support:anon': 'd9fcfbbfba9aa998fc719ef732b4df5d10332248f2330a135af7a2e41e51bba9',
 };
 
 const sha = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex');

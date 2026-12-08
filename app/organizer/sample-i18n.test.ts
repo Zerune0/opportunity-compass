@@ -45,6 +45,7 @@ import {
 } from '@/lib/joint/whatif';
 import { toClientScenarioEntry } from './client-entry';
 import { sampleNames, sampleText } from './sample-text';
+import { sampleCopyKey } from './sample-copy';
 
 const state: { locale: Locale; step: 1 | 2 | 3 } = { locale: 'en', step: 1 };
 
@@ -287,7 +288,23 @@ describe('/organizer (sample scenarios) in zh and es', () => {
     const view = runWhatIf(e.scenario, defaultWhatIfInput(e.scenario), e.floors);
     const html = render('en', createElement(SampleResultsView, { entry: e, view, step: 3 }));
     expect(html).not.toContain('<span lang="en"');
-    for (const a of view.assumptions) expect(decode(html)).toContain(a);
+    for (const a of view.assumptions) {
+      const sample = sampleCopyKey(a);
+      expect(decode(html)).toContain(sample ? dictionaries.en[sample] : a);
+    }
+  });
+
+  it('shows sample opportunities as samples, not as developer placeholders (every language)', () => {
+    for (const e of entries) {
+      const view = runWhatIf(e.scenario, defaultWhatIfInput(e.scenario), e.floors);
+      for (const locale of ['en', 'zh', 'es'] as const) {
+        const text = decode(render(locale, createElement(SampleResultsView, { entry: e, view, step: 3 })));
+        expect(text).not.toMatch(/Placeholder|placeholder|to be replaced|占位|marcador/);
+      }
+    }
+    expect(sampleCopyKey('Opportunities are placeholders for now, to be replaced with real opportunities verified by a person (official link + verification date).'))
+      .toBe('organizer.ui.assume.sample_opportunities');
+    expect(sampleCopyKey('Some other sentence.')).toBeNull();
   });
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { pluralKey } from "@/messages/plural";
 import { useTranslation } from "@/components/rpg/translation";
 
 import { useEffect, useRef, useState } from "react";
@@ -210,7 +211,7 @@ export function SampleProfiles({ profile, onChange }: {
           </h3>
           <p id="sample-confirm-text">
             {profile
-              ? <>{t("This browser has {profile} with {count} evidence items.", { profile: current, count: profile.evidence.length })} {evidenceWarning} {t("This cannot be undone.")}</>
+              ? <>{t(pluralKey(locale, "passport.overwrite.evidence", profile.evidence.length), { profile: current, count: profile.evidence.length })} {evidenceWarning} {t("This cannot be undone.")}</>
               : t("There is no profile saved in this browser right now.")}
           </p>
           <div className="rpg-row">

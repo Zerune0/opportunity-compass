@@ -1,7 +1,7 @@
 "use client";
 import { useTranslation } from "@/components/rpg/translation";
 import type { ReactNode } from "react";
-import { translateEngineText } from "@/messages/engine";
+import { readableEngineText, translateEngineText } from "@/messages/engine";
 
 /**
  * Translation for the Quest pages. `dataLang` marks catalog data (titles, organizers, summaries, requirement labels,
@@ -19,12 +19,20 @@ export function useQuestT() {
  */
 export function EngineText({ text }: { text: string }) {
     const { locale } = useTranslation();
-    if (locale === "en") return <>{text}</>;
+    // Machine values (computer_science, high_school_student) are shown as words; quoted text stays as written.
+    const english = readableEngineText(text);
+    if (locale === "en") return <>{english}</>;
     const shown = translateEngineText(locale, text);
-    if (shown === text) return <span lang="en">{text}</span>;
+    if (shown === english) return <span lang="en">{english}</span>;
     // Quoted requirement labels, titles and official text are inserted unchanged by the adapters: mark them English.
-    return <>{shown.split(/("[^"]*")/).map((part, index) =>
-        index % 2 === 1 && text.includes(part) ? <span key={index} lang="en">{part}</span> : part)}</>;
+    // Chinese sentences quote them with “ ”, so the quote marks themselves stay in the page language.
+    return <>{shown.split(/("[^"]*"|“[^”]*”)/).map((part, index) => {
+        if (index % 2 === 0) return part;
+        const inner = part.slice(1, -1);
+        return inner && text.includes(inner)
+            ? <span key={index}>{part[0]}<span lang="en">{inner}</span>{part[part.length - 1]}</span>
+            : part;
+    })}</>;
 }
 
 /** Catalog data shown inline in translated UI: marked English outside English, unchanged markup in English. */
