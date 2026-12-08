@@ -52,12 +52,14 @@
     place-items: center;
     text-align: center;
     min-height: 3rem;
-    padding: var(--space-2xs);
+    /* No side padding: at 375px "Pasaporte" (es) needs the whole fifth of the bar to stay on one line. */
+    padding: var(--space-2xs) 0;
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
   .shell-more { position: relative; }
-  .shell-more > summary { cursor: pointer; list-style: none; }
+  /* One line: with the grid above, the text and the "…" (::after) were two grid rows, so "More …" wrapped. */
+  .shell-more > summary { display: flex; justify-content: center; align-items: center; white-space: nowrap; overflow: hidden; cursor: pointer; list-style: none; }
   .shell-more > summary::-webkit-details-marker { display: none; }
   .shell-more > summary::after { content: "…"; }
   .shell-more__menu {

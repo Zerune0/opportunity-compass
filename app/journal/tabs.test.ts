@@ -43,11 +43,14 @@ describe("shared page tabs (Journal sections, Map routes)", () => {
   it("separates the badge from the label for screen readers (\"My quests, 2\", not \"My quests2\")", () => {
     const html = renderToStaticMarkup(React.createElement(Tabs, { tabs, label: "Journal sections" }));
     const tab = html.match(/<button[^>]*data-tab="quests"[^>]*>([\s\S]*?)<\/button>/)![1];
-    expect(tab).toBe('My quests<span class="sr-only">, </span><span class="quest-tabs__badge">2</span>');
-    expect(tab.replace(/<[^>]+>/g, "")).toBe("My quests, 2");
+    // The comma is inline inside the label's span (hidden with font-size 0), not an out-of-flow sr-only span: that one
+    // made browsers compute "My quests , 2" (a space before the comma).
+    expect(tab).toBe('<span>My quests<span class="quest-tabs__sep">,</span></span><span class="quest-tabs__badge">2</span>');
+    expect(tab.replace(/<[^>]+>/g, "")).toBe("My quests,2");
+    expect(tab).not.toContain("sr-only");
     expect(html).not.toMatch(/data-tab="quests"[^>]*aria-label/);
     // No badge, no separator.
-    expect(html).toMatch(/data-tab="plan"[^>]*>Plan across quests<\/button>/);
+    expect(html).toMatch(/data-tab="plan"[^>]*><span>Plan across quests<\/span><\/button>/);
   });
 
 

@@ -52,8 +52,10 @@ export function urlForTabLink(href: string, ids: readonly string[], id: string, 
  * Tabs that show one part of a long page at a time (WAI-ARIA tabs pattern, automatic activation).
  * - The chosen tab is kept in ?<param>= (replaceState, so Back still leaves the page) and read on load;
  *   also when an in-page link opens another tab.
- * - The badge follows the label after a screen-reader-only ", " so the tab is read as "My quests, 2", not "My quests2"
- *   (not an aria-label: the name must keep the visible text, axe label-content-name-mismatch).
+ * - The badge follows the label after a hidden "," so the tab is read as "My quests, 2", not "My quests2"
+ *   (not an aria-label: the name must keep the visible text, axe label-content-name-mismatch). The comma sits inside the
+ *   label's span and is hidden with font-size 0 (`.quest-tabs__sep`), not `sr-only`: an absolutely positioned span is
+ *   out of flow, so browsers put a space before it and the name became "My quests , 2".
  * - ArrowLeft / ArrowRight / Home / End move between tabs.
  * - `keepAll` (default): every panel stays rendered; inactive ones are hidden on screen and printed.
  *   With keepAll false, only the active panel has content (for panels that must not exist twice, such as ids).
@@ -137,8 +139,7 @@ export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
             tabIndex={active === t.id ? 0 : -1}
             onClick={() => choose(t.id)}
           >
-            {t.label}
-            {t.badge && <span className="sr-only">, </span>}
+            <span>{t.label}{t.badge && <span className="quest-tabs__sep">,</span>}</span>
             {t.badge && <span className="quest-tabs__badge">{t.badge}</span>}
           </button>
         ))}
