@@ -7,7 +7,7 @@ import { DEMO_OPPORTUNITY_ID, loadSampleStudent, settle } from "./helpers";
  * - no "1 weeks" / "1 semanas";
  * - tab names read "Learning first, 5 h", not "Learning first , 5 h";
  * - the Organizer page says "Sample opportunity", not "Placeholder … to be replaced";
- * - the phone bottom navigation stays on one line (375px), "More …" included;
+ * - the phone bottom navigation stays on one line (375px, also with a wider fallback font), "More …" included;
  * - checkboxes and radio buttons are at least 24 × 24 px (WCAG 2.5.8);
  * - a "Skip to main content" link is the first Tab stop (WCAG 2.4.1);
  * - catalog step titles inside the Chinese Map are marked lang="en" (WCAG 3.1.2).
@@ -89,6 +89,7 @@ async function bottomNav(page: Page) {
       const next = textBoxes[index + 1];
       return {
         text: item.textContent,
+        width: box.width,
         // The summary's "…" is ::after, outside the range: its line count comes from the content height.
         lines: Math.max(textLines, Math.round(content / parseFloat(style.lineHeight))),
         clipped: item.scrollWidth > item.clientWidth || rects.some((rect) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5),
@@ -116,10 +117,34 @@ test("the phone bottom navigation: one line at 375px; at 320px and 200% text it 
         expect(item.clipped, `${where} ${item.text}`).toBe(false);
         if (item.gapToNext !== null) expect(item.gapToNext, `${where} ${item.text}`).toBeGreaterThanOrEqual(8);
         if (width === 375 && !large) expect(item.lines, `${where} ${item.text}`).toBeLessThanOrEqual(1);
+        // Tap targets stay comfortably wide, even for the shortest label.
+        if (width === 375) expect(item.width, `${where} ${item.text}`).toBeGreaterThanOrEqual(44);
       }
     }
   }
   await expect(page.locator(".shell-more > summary")).toHaveAccessibleName(/Más/);
+});
+
+test("the phone bottom navigation stays on one line at 375px with a wider fallback font", async ({ page }) => {
+  // The site uses the system font stack; Linux falls back to wider fonts than macOS, iOS or Android. Verdana is wider
+  // still, so passing with it leaves a margin for any fallback.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/quests");
+  for (const language of ["en", "zh", "es"] as const) {
+    await setLanguage(page, language);
+    await page.reload();
+    await settle(page);
+    await page.addStyleTag({ content: '.mobile-links, .mobile-links * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+    const items = await bottomNav(page);
+    expect(items.length, language).toBe(5);
+    for (const item of items) {
+      const where = `${language} 375px Verdana ${item.text}`;
+      expect(item.clipped, where).toBe(false);
+      expect(item.lines, where).toBeLessThanOrEqual(1);
+      expect(item.width, where).toBeGreaterThanOrEqual(44);
+      if (item.gapToNext !== null) expect(item.gapToNext, where).toBeGreaterThanOrEqual(8);
+    }
+  }
 });
 
 test("checkboxes and radio buttons are at least 24 × 24 px and their whole label is clickable", async ({ page }) => {
