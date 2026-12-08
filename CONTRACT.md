@@ -905,9 +905,9 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 - **隐私政策**已写明这项分享（`app/legal/privacy`，`PRIVACY_VERSION` 改为 `2026-11-30-draft-3`；2026-12-07 写明主办方只看到分档的整月总数、只计入月初之前的账号，以及「撤回会删除你的提交，它们不计入还没发布的月份；已经发布的月份统计不会重新计算」，改为 `2026-11-30-draft-4`）；政策里开关名写作「愿意匿名分享结果」/ "Share my results anonymously"，B5 的界面文字请保持一致。
 - **B5 接入流程**：已登录 → `fetchShareOutcomesConsent` 决定开关状态（`null` 显示「暂时无法读取」）→ 打开开关：用 `anonymizeOutcomeSummary(summary, { consent: true, today })` 生成对象并原样显示为预览 → 学生确认 → `giveShareOutcomesConsent`，成功后 `submitOutcomeSummary(同一个对象)`；`fetchMySubmissions` 显示「已分享 2026-11」→ 关闭开关：`withdrawShareOutcomesConsent`。未登录：开关不可用，旁边注明「登录后才能分享」；本机的「我的结果」照常可用。
 
-### Connect：原因与防护（`connect_0004`，2026-12-07 用户批准，**待实现**）
+### Connect：原因与防护（`connect_0004`，2026-12-07 用户批准，2026-12-08 第二轮修订，**实现中**）
 
-状态：契约已定，代码还没写（Charles）。全部改动放在新文件 `supabase/migrations/connect_0004_reasons_and_guards.sql`（排在 `connect_0003` 之后，可重复执行）；已经跑过的 `connect_0001`–`0003` 不改。`lib/connect/cloud/` 的规则、客户端和四个页面同步改。
+状态：第一版实现在 #153（Charles），按 2026-12-08 第二轮修订（下文标「第二轮」的几处）再改一次后合并。全部改动放在新文件 `supabase/migrations/connect_0004_reasons_and_guards.sql`（排在 `connect_0003` 之后，可重复执行）；已经跑过的 `connect_0001`–`0003` 不改。`lib/connect/cloud/` 的规则、客户端和四个页面同步改。
 
 #### 1　发布者能看到的固定原因
 
@@ -945,6 +945,7 @@ fetchMySubmissions(sb, accountId): Promise<{ period: string; submitted_at: strin
 | `not_an_opportunity` | 不是面向学生的机会 | 审核人 |
 | `unsafe_or_inappropriate` | 内容不安全或不合适 | 审核人 |
 | `duplicate` | 和已有任务重复 | 审核人 |
+| `deadline_passed` | 申请截止日期已过（第二轮新增） | 审核人：reject（审核中的任务过了截止日期时用；也包括暂停后退回审核的任务） |
 | `upheld_report` | 举报成立后被移除 | 自动：举报成立移除任务 |
 
 **函数签名的变化**（新迁移 `drop function` 旧的 4 参数版本，建 5 参数版本；所有参数必填，不用的传 null）：
@@ -956,6 +957,7 @@ connect_review_quest(p_quest uuid, p_decision text, p_reason text, p_note text, 
 
 - unverify / suspend / reject / remove：`p_reason` 必填，且在对应列表里「审核人可选」的那几项中，否则 `reason_required`（新错误码）。备注改为可选。
 - verify / approve / reinstate：`p_reason` 必须为 null，否则 `invalid_input`。
+- **reinstate 的备注仍然必填**（`note_required`，第二轮明确）：恢复是撤销一项处置，没有原因代码，备注是唯一的理由记录。verify / approve 的备注可选。
 - 两个新函数：`security definer`、`set search_path = ''`，`revoke all … from public` 后只 `grant execute` 给 `authenticated`；`anon` 不能执行。
 - 原因什么时候清空：发布者被核验时清空 `status_reason`；任务被撤回成草稿后保留 `review_reason`（发布者改的时候还看得到），重新提交时清空。
 - `connect_handle_report`（签名不变）成立时：移除任务写 `upheld_report`，自动暂停写 `upheld_reports`。
@@ -963,22 +965,26 @@ connect_review_quest(p_quest uuid, p_decision text, p_reason text, p_note text, 
 
 #### 2　批准任务时检查截止日期
 
-`connect_review_quest(…, 'approve', …)`：任务的 `deadline` 早于数据库的 UTC 当天时拒绝，错误码 `deadline_passed`（提交任务时用的同一个）。检查顺序：`not_reviewer` → `not_found` → `own_record` → `bad_transition` → `stale` → `not_verified` → `deadline_passed`。拒绝和移除不受影响。
+`connect_review_quest(…, 'approve', …)`：任务的 `deadline` 早于数据库的 UTC 当天时拒绝，错误码 `deadline_passed`（提交任务时用的同一个）。检查顺序：`not_reviewer` → `not_found` → `own_record` → `bad_transition` → `stale` → 原因 / 备注（`reason_required` / `invalid_input` / `note_required`）→ `not_verified` → `deadline_passed`。拒绝和移除不受影响。
 
 #### 3　卡片消失时拒绝待处理的邀请
 
-`connect_talent_settings` 上的触发器：卡片从有到无时（`connect_save_talent_settings` 保存后 `sharing_on` 变成 false 或一项内容都没有了，**或者审核人锁定卡片**），和 `connect_stop_sharing` 一样，把这位学生所有 `pending` 的邀请改成 `declined`；已接受的不动。不重写 `connect_0002` 里的函数。
+`connect_talent_cards` 上的 `after delete` 触发器（第二轮：原写 `connect_talent_settings`；卡片的每种消失方式——保存时关掉分享或一项内容都没有、停止分享、清空设置、**审核人锁定卡片**、账号变成 13–17——都经过删除这一行）：和 `connect_stop_sharing` 一样，把这位学生所有 `pending` 的邀请改成 `declined`；已接受的不动。不重写 `connect_0002` 里的函数。
 
-- **不能区分**：「学生自己拒绝」「保存时关掉分享」「被锁定」三种情况下，发布者读到的邀请行除 id 和时间外逐列相同，不新增任何状态或列（有测试）。
+- **不能区分**：「学生自己拒绝」「保存时关掉分享」「被锁定」三种情况下，发布者读到的邀请行除 id 和时间外逐列相同：同一个状态值 `declined`、同样写 `responded_at`，不新增任何状态或列（有测试）。
+- **补数据（第二轮）**：迁移时，学生已经没有卡片（`share_handle` 不在 `connect_talent_cards` 里）却还有 `pending` 的邀请，一并改成 `declined`、写 `responded_at = now()`；可重复执行。
 
 #### 4　被暂停的发布者不能写草稿
 
 `connect_quests` 上加 `before insert or update` 触发器：**只拦客户端直接写表**——`current_user = 'authenticated'`、操作者（`auth.uid()`）是这条任务的发布者、且发布者状态是 `suspended` 时拒绝，返回 `connect:suspended`。`security definer` 函数里 `current_user` 是函数属主，所以撤回、删除（`connect_withdraw_quest` / `connect_delete_quest`）和暂停时把任务退回审核都不受影响：被暂停的发布者仍然可以把自己的东西收回或删掉。
 
+- **暂停提交瞬间的竞态（第二轮）**：新建这一半要堵上——草稿上限触发器锁住发布者行之后，再读一次发布者状态，是 `suspended` 就报 `connect:suspended`（加锁后的语句能看到刚提交的暂停）。修改草稿这一半接受现状：漏过去的只是一份私有草稿，不能提交。
+
 #### 5　每个发布者最多 20 条草稿
 
 - `connect_limit('drafts_per_publisher')` = 20（`connect_limit` 用 `create or replace` 加一项；TS 的 `CONNECT_LIMITS` 同步）。
-- `connect_quests` 的 `before insert` 触发器：先 `select … for update` 锁住这个发布者在 `connect_publishers` 的那一行，再数 `status = 'draft'` 的任务；已有 20 条时拒绝，新错误码 `draft_limit`。并发靠这把行锁（本机测试库只有一个连接，只有顺序测试；主导在测试项目上用两个连接验证一次）。
+- `connect_quests` 的 `before insert` 触发器：先 `select … for no key update` 锁住这个发布者在 `connect_publishers` 的那一行（第二轮：原写 `for update`；两个 `for no key update` 同样互相排队，又不挡外键检查要的 `for key share`），再数**从未提交过审核**的草稿（`status = 'draft' and first_submitted_at is null`，第二轮：撤回的草稿不算，因为它们删不掉，算进去会让未核验的发布者永远卡住；撤回的数量本来就受每天提交次数限制）；已有 20 条时拒绝，新错误码 `draft_limit`。
+- 操作者已登录且不是这条任务的发布者（`auth.uid()` 不为空且 ≠ `publisher_id`）时触发器直接放行，由行级权限拒绝，避免任何账号探出别人是否满 20 条。因此**以后不得新增「替别人新建任务」的 `security definer` 函数**，否则会绕过这个上限。并发靠这把行锁（本机测试库只有一个连接，只有顺序测试；主导在测试项目上用两个连接验证一次）。
 - 只在新建时检查：撤回任务回到草稿不受这个上限限制（否则发布者收不回已发布的任务）。
 
 #### 6　新增和变化一览
@@ -989,12 +995,12 @@ connect_review_quest(p_quest uuid, p_decision text, p_reason text, p_note text, 
 - **行为变了、签名没变**：`connect_save_talent_settings`、`connect_handle_report`、`connect_update_publisher`（写 `profile_changed`）、`connect_limit`。
 - **TypeScript**：`CONNECT_PUBLISHER_REASONS`、`CONNECT_QUEST_REASONS`（各分「审核人可选」和「自动」两组）、`CONNECT_LIMITS.drafts_per_publisher`、两个新错误码；`reviewPublisherRefusal` / `reviewQuestRefusal` 加原因和截止日期；`saveQuestDraftRefusal`（暂停、草稿上限）。客户端 `reviewPublisher` / `reviewQuest` 的输入多一个 `reason`；`PublisherRow` / `QuestRow` 多一列。
 - **页面**：审核人页面在拒绝、移除、取消核验、暂停时出现原因下拉（必选），备注变可选；发布者页面把「原因不在这里显示」换成列表里的那句话；过期任务的批准按钮禁用并说明；草稿到上限时说明。
-- **文案**：新增约 30 条 `connect.cloud.*`，原来说「原因不显示」的几条改写；清单交主导翻译（三语）。
+- **文案**：第一版新增 49 条、改写 13 条 `connect.cloud.*`，主导已翻译；第二轮新增的原因 `deadline_passed` 等再交主导翻译（三语）。
 - **测试**：迁移文本对照 TS 列表；每个新错误码；原因只有本人和审核人读得到；已核验的行原因为空；过期任务批准被拒；关掉分享 / 锁定后邀请变 `declined` 且三种情况逐列相同；被暂停的发布者直接 insert / update 被拒、调用撤回和删除函数成功；第 20 条草稿成功、第 21 条被拒、撤回不受限。
 
 #### 7　上线顺序
 
-main 上现有页面调用的是 4 参数版本，所以**迁移、客户端和页面改动在同一个 PR 里**。上线：先合并代码，再在 Supabase 跑 `connect_0004`；Connect 云端开关（`NEXT_PUBLIC_CONNECT_CLOUD`）在这期间一直保持关闭。`docs/backend-setup.md` 的迁移顺序同步加上 `connect_0004`。
+main 上现有页面调用的是 4 参数版本，所以**迁移、客户端和页面改动在同一个 PR 里**。上线：先合并代码，再在 Supabase 跑 `connect_0004`；Connect 云端开关（`NEXT_PUBLIC_CONNECT_CLOUD`）在这期间一直保持关闭。`docs/backend-setup.md` 的迁移顺序同步加上 `connect_0004`（主导），并写明重跑 `connect_0001`–`0003` 任一个之后要再跑一次 `connect_0004`。
 
 ### 证据审核（B6 后端，2026-12-07 用户批准，**待实现**）
 
@@ -1285,3 +1291,4 @@ B 的界面读 `reviewStateOf` 的结果来显示。
 - 2026-12-07（C6 隐私修正，用户批准，PR #140）：`OutcomeAggregate` 的数字改为档位（新增类型 `BandedCount`，`MaybeSuppressed` 保留）：`aggregateOutcomeSummaries` 的记录数、`rejected`、每个给出的格子都是 `bandCount` 档位，并加互补规则（1–9 条记录没有贡献的格子压制）；`organizer_0002` 同样改，并新增每月只算一次的快照表 `organizer_outcome_month_snapshots`、只计入月初之前建立且月初之前同意分享的账号。云端汇总的标题只有主人读得到（`organizer_summaries.title` 不给客户端列权限，新增 `organizer_my_summary_titles()`），队友看到固定字段生成的标签；成员离开或失去主办方身份时自动换邀请码。目录归属补记 `lib/organizer-cloud/` 归 Charles。`PRIVACY_VERSION` 改为 `2026-11-30-draft-4`。规则见「⑧ 主办方导入的名单」「⑧ 自愿结果汇总」。
 - 2026-12-07（B6 证据审核后端契约，Charles 提出、用户批准，**待实现**）：新增「⑧ 证据审核」一节——一张表 `evidence_review_requests`、八个函数、`lib/evidence-review/` 的纯函数和客户端；只对 `18_plus` 开放；指纹只认服务端算的；学生端只显示固定标签「Opportunity Compass reviewer」，审核人 id 和备注只在审核日志，`evidence_request` 日志行只能经 `evidence_review_log()` 读且排除读取者自己的申请；快照只在 `pending` 时存在。`lib/types.ts` 不变。目录归属补记 `lib/evidence-review/`、`supabase/migrations/evidence_review_*` 归 Charles。
 - 2026-12-07（Connect `connect_0004` 契约，Charles 提出、用户批准，**待实现**）：新增「⑧ Connect：原因与防护」一节——发布者 / 任务的固定原因（`status_reason` / `review_reason`，发布者本人可见）、`connect_review_publisher` / `connect_review_quest` 改为 5 参数（多 `p_reason`，旧版本 drop）、批准时拒绝过期任务、卡片消失（关掉分享或被锁定）时拒绝待处理邀请、被暂停的发布者不能直接写任务表、每个发布者最多 20 条草稿；新错误码 `reason_required`、`draft_limit`。证据审核的迁移改为排在 `connect_0004` 之后。**调用 `connect_review_*` 的代码需要改**（同一个 PR 里由 Charles 改）。
+- 2026-12-08（`connect_0004` 第二轮，用户批准）：按 #153 的实现和评审修订——锁用 `for no key update`；拒绝邀请的触发器挂在 `connect_talent_cards` 的删除上，同样写 `responded_at`，并补数据处理迁移前遗留的待处理邀请；批准的检查顺序把原因 / 备注排在 `stale` 之后；reinstate 备注仍必填；任务原因新增审核人可选的 `deadline_passed`；草稿上限只数从未提交过审核的草稿；新建时在锁后再查暂停状态；非本人新建时触发器放行。仍未上线，调用方无需改动。
