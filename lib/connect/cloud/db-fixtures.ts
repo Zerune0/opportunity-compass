@@ -73,6 +73,81 @@ export async function seenSubmittedAt(db: TestDb, quest: string): Promise<string
   return rows[0]?.t ?? null;
 }
 
+/**
+ * 测试没写原因时用的原因（connect_0004 起 unverify / suspend / reject / remove 必须选审核人可选的一项）：
+ * 要原因的决定给这一项，别的决定给 null。专门测原因的测试自己传。
+ */
+export const AUTO_REASON = Symbol('auto reason');
+export type ReasonArg = string | null | typeof AUTO_REASON;
+
+export function publisherReasonFor(decision: unknown, reason: ReasonArg = AUTO_REASON): string | null {
+  if (reason !== AUTO_REASON) return reason;
+  return decision === 'unverify' || decision === 'suspend' ? 'rules_broken' : null;
+}
+
+export function questReasonFor(decision: unknown, reason: ReasonArg = AUTO_REASON): string | null {
+  if (reason !== AUTO_REASON) return reason;
+  return decision === 'reject' || decision === 'remove' ? 'missing_information' : null;
+}
+
+/**
+ * 库里的审核函数是不是 connect_0004 的 5 个参数的版本。单独测试 connect_0001–0003 的库（没跑 connect_0004）里还是
+ * 4 个参数的版本，下面的准备步骤按库里有的那个调用。每次都查（有的测试在同一个库上之后才跑 connect_0004）。
+ */
+export async function hasReviewReasons(db: TestDb): Promise<boolean> {
+  const rows = await db.admin<{ n: number }>(
+    `select count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = 'connect_review_publisher' and p.pronargs = 5`,
+  );
+  return rows[0].n > 0;
+}
+
+/** 以审核人身份审核发布者（准备步骤用；按库里有的版本调用，4 个参数的版本没有原因）。出错时抛出。 */
+export async function reviewPublisherAs(
+  db: TestDb,
+  reviewer: string,
+  account: string,
+  decision: string,
+  note: string | null,
+  seenUpdated: string | null,
+  reason: ReasonArg = AUTO_REASON,
+): Promise<void> {
+  if (await hasReviewReasons(db)) {
+    await db.as(reviewer, 'select public.connect_review_publisher($1, $2, $3, $4, $5::timestamptz)', [
+      account,
+      decision,
+      publisherReasonFor(decision, reason),
+      note,
+      seenUpdated,
+    ]);
+  } else {
+    await db.as(reviewer, 'select public.connect_review_publisher($1, $2, $3, $4::timestamptz)', [account, decision, note, seenUpdated]);
+  }
+}
+
+/** 以审核人身份审核任务（准备步骤用；按库里有的版本调用）。出错时抛出。 */
+export async function reviewQuestAs(
+  db: TestDb,
+  reviewer: string,
+  quest: string,
+  decision: string,
+  note: string | null,
+  seenSubmitted: string | null,
+  reason: ReasonArg = AUTO_REASON,
+): Promise<void> {
+  if (await hasReviewReasons(db)) {
+    await db.as(reviewer, 'select public.connect_review_quest($1, $2, $3, $4, $5::timestamptz)', [
+      quest,
+      decision,
+      questReasonFor(decision, reason),
+      note,
+      seenSubmitted,
+    ]);
+  } else {
+    await db.as(reviewer, 'select public.connect_review_quest($1, $2, $3, $4::timestamptz)', [quest, decision, note, seenSubmitted]);
+  }
+}
+
 /** 新的成年账号注册成发布者；缺省由 reviewer 核实。 */
 export async function newPublisher(
   db: TestDb,
@@ -88,10 +163,10 @@ export async function newPublisher(
   ]);
   const status = opts.status ?? 'verified';
   if (status !== 'unverified') {
-    await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, $2::timestamptz)`, [id, await seenUpdatedAt(db, id)]);
+    await reviewPublisherAs(db, reviewer, id, 'verify', null, await seenUpdatedAt(db, id));
   }
   if (status === 'suspended') {
-    await db.as(reviewer, `select public.connect_review_publisher($1, 'suspend', 'Suspended for the test.', null)`, [id]);
+    await reviewPublisherAs(db, reviewer, id, 'suspend', 'Suspended for the test.', null);
   }
   return id;
 }
@@ -127,7 +202,7 @@ export async function newDraft(
 export async function newPublishedQuest(db: TestDb, reviewer: string, publisher: string, fields: Row = {}): Promise<string> {
   const id = await newDraft(db, publisher, fields);
   await db.as(publisher, 'select public.connect_submit_quest($1)', [id]);
-  await db.as(reviewer, `select public.connect_review_quest($1, 'approve', null, $2::timestamptz)`, [id, await seenSubmittedAt(db, id)]);
+  await reviewQuestAs(db, reviewer, id, 'approve', null, await seenSubmittedAt(db, id));
   return id;
 }
 

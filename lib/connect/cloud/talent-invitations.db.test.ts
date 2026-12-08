@@ -21,7 +21,9 @@ import {
   newReviewer,
   newSharingStudent,
   NO_USER,
+  publisherReasonFor,
   respond,
+  reviewQuestAs,
   saveSettings,
   seenSubmittedAt,
   SHARE_ALL,
@@ -162,8 +164,9 @@ describe('connect_0002 functions, triggers and tables', () => {
     db.refusal(publisher, 'select public.connect_send_invitation($1, $2)', [handle, quest]);
   const lock = (account: string) => db.admin('update public.connect_talent_settings set locked_by_review = true where account_id = $1', [account]);
   const clear = (uid: string) => db.refusal(uid, 'select public.connect_delete_talent_settings()');
+  // connect_0004：5 个参数（多 p_reason）；要原因的决定用 db-fixtures 的测试原因。
   const reviewPublisher = (account: string, decision: string, note: string) =>
-    db.as(reviewer, 'select public.connect_review_publisher($1, $2, $3, null)', [account, decision, note]);
+    db.as(reviewer, 'select public.connect_review_publisher($1, $2, $3, $4, null)', [account, decision, publisherReasonFor(decision), note]);
 
   describe('connect_looks_like_contact', () => {
     it('follows the shared definition: e-mail, web address, domain, spelled-out "at"/"dot", 7+ digits, over 1000 characters', async () => {
@@ -730,7 +733,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       const inReview = await newDraft(db, publisher);
       await db.as(publisher, 'select public.connect_submit_quest($1)', [inReview]);
       const removed = await newPublishedQuest(db, reviewer, publisher);
-      await db.as(reviewer, `select public.connect_review_quest($1, 'remove', 'Off topic.', null)`, [removed]);
+      await reviewQuestAs(db, reviewer, removed, 'remove', 'Off topic.', null);
       const pastDue = await newPublishedQuest(db, reviewer, publisher);
       await db.admin('update public.connect_quests set deadline = $2::date where id = $1', [pastDue, await utcDay(db, -1)]);
       const othersQuest = await newPublishedQuest(db, reviewer, other);
@@ -866,9 +869,15 @@ describe('connect_0002 functions, triggers and tables', () => {
     });
 
     it('a student whose sharing is locked by review cannot accept (sharing_locked), checked after the age band and before availability; declining still works', async () => {
-      // 由 admin 直接加锁，检查函数自己的这一道关（维持卡片举报的完整流程见 reports.db.test.ts：待回应的邀请保持待回应）。
+      // 由 admin 直接加锁，检查函数自己的这一道关（维持卡片举报的完整流程见 reports.db.test.ts）。
+      // connect_0004 改了这里：锁定让卡片消失，待回应的邀请随即改为已拒绝（以前保持待回应）；所以由 admin 把邀请改回
+      // 待回应，再检查函数自己的这一道关。
       const a = await pendingInvitation();
       await lock(a.student.id);
+      expect(await invitationRow(a.inv)).toEqual({ status: 'declined', responded: true });
+      const backToPending = (inv: string) =>
+        db.admin(`update public.connect_invitations set status = 'pending', responded_at = null where id = $1`, [inv]);
+      await backToPending(a.inv);
       expect(await respond(db, a.student.id, a.inv, 'accept')).toBe('connect:sharing_locked');
       expect(await invitationRow(a.inv)).toEqual({ status: 'pending', responded: false });
       await db.admin(`update public.connect_quests set status = 'in_review' where id = $1`, [a.quest]);
@@ -877,6 +886,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await respond(db, a.student.id, a.inv, 'decline')).toBeNull();
       const minor = await pendingInvitation(await newSharingStudent(db, '13_17', SHARE_SKILLS));
       await lock(minor.student.id);
+      await backToPending(minor.inv);
       expect(await respond(db, minor.student.id, minor.inv, 'accept')).toBe('connect:adults_only_accept');
     });
 
@@ -1051,7 +1061,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await row()).toEqual({ ...hiddenQuest, quest_status: 'draft', ...lab });
       // 重新提交、审核通过后又能看到（这一版是审核人看过的）。
       await db.as(publisher, 'select public.connect_submit_quest($1)', [quest]);
-      await db.as(reviewer, `select public.connect_review_quest($1, 'approve', null, $2::timestamptz)`, [quest, await seenSubmittedAt(db, quest)]);
+      await reviewQuestAs(db, reviewer, quest, 'approve', null, await seenSubmittedAt(db, quest));
       expect(await row()).toMatchObject({ quest_title: 'Pay a deposit to join', quest_status: 'published', publisher_name: 'Inbox Lab' });
       // 发布者改名：回到未核实，新名字（还没审核）和任务文字都不给。
       await db.as(publisher, `select public.connect_update_publisher('Renamed Lab', 'research_group', null, null)`);
@@ -1095,7 +1105,7 @@ describe('connect_0002 functions, triggers and tables', () => {
       await db.as(publisher, 'select public.connect_withdraw_quest($1)', [toDraft]);
       expect(await invitationRow(pending)).toMatchObject({ status: 'withdrawn' });
       expect(await invitationRow(accepted)).toMatchObject({ status: 'accepted' });
-      await db.as(reviewer, `select public.connect_review_quest($1, 'remove', 'Off topic.', null)`, [toRemove]);
+      await reviewQuestAs(db, reviewer, toRemove, 'remove', 'Off topic.', null);
       expect(await invitationRow(pendingOnRemoved)).toMatchObject({ status: 'withdrawn' });
     });
   });
@@ -1113,7 +1123,9 @@ describe('connect_0002 functions, triggers and tables', () => {
       expect(await settingsRow(student.id)).toMatchObject({ sharing_on: false, share_note: false, collaboration_note: null, skills: SHARE_ALL.skills });
       expect(await cardOf(student.handle)).toBeUndefined();
       expect(await invitationRow(accepted)).toEqual({ status: 'declined', responded: true });
-      expect(await invitationRow(pending)).toMatchObject({ status: 'pending' });
+      // connect_0004 改了这一条：以前待回应的邀请保持待回应；现在卡片随分享关掉而消失，待回应的邀请也改为已拒绝
+      // （connect_talent_cards_decline_pending，和学生自己拒绝时一样）。
+      expect(await invitationRow(pending)).toEqual({ status: 'declined', responded: true });
       // 要再分享得先确认和大人谈过。
       expect(await saveSettings(db, student.id, SHARE_SKILLS, false)).toBe('connect:adult_confirmation_required');
     });

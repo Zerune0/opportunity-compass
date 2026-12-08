@@ -5,8 +5,9 @@
  * - 读的时候（after = 'read'，默认）：'error' 是网络或其他问题，'bad_response' 是回答的形状不对（什么都不显示）。
  * - 写的时候（after = 'write'）：这两个代码说明「不知道做没做成」，用另外两句（error_write、bad_response_write），
  *   页面应当重读当前的状态再让人决定。
- * - 句子只说发生了什么，不猜原因；审核人的理由在这里永远读不到（决定 1），所以 suspended / sharing_locked 只说
- *   「理由不在这里显示」。各页面需要更具体的说法时在自己的目录里另写一句。
+ * - 句子只说发生了什么，不猜原因；审核人写的说明在这里永远读不到（决定 1）。suspended：connect_0004 起发布者自己的
+ *   页面显示记下的固定原因，所以这一句说「原因在你的发布者页面上」；sharing_locked：锁定卡片不记原因，所以说
+ *   「原因不在这里显示」。各页面需要更具体的说法时在自己的目录里另写一句。
  * - 审核页面上 own_record 与 not_found 指同一件事时应当显示同一句（接口说明第 7 节第 24 条），由审核页面自己处理。
  */
 import type { ConnectClientError } from '@/lib/connect/cloud/client';
@@ -45,6 +46,8 @@ export const CLOUD_ERROR_KEYS: Readonly<Record<ConnectClientError, CloudMessageK
   no_longer_available: 'connect.cloud.error.no_longer_available',
   bad_target: 'connect.cloud.error.bad_target',
   already_reported: 'connect.cloud.error.already_reported',
+  reason_required: 'connect.cloud.error.reason_required',
+  draft_limit: 'connect.cloud.error.draft_limit',
   error: 'connect.cloud.error.error',
   bad_response: 'connect.cloud.error.bad_response',
 };

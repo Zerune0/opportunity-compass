@@ -109,6 +109,7 @@ export function reviewQuest(over: Partial<ReviewQuestRow> = {}): ReviewQuestRow 
     first_submitted_at: '2026-12-02T08:00:00.654321+00:00',
     reviewed_at: null,
     published_at: null,
+    review_reason: null,
     publisher: { display_name: 'Harbor Ecology Lab', kind: 'research_group', status: 'verified' },
     ...over,
   };
@@ -307,6 +308,7 @@ export const NO_ACTIONS: ReviewActions = {
   openEvidence: () => {},
   closeEvidence: () => {},
   ask: () => {},
+  reason: () => {},
   note: () => {},
   cancel: () => {},
   decide: () => {},

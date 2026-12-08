@@ -23,6 +23,8 @@ import {
   newDraft,
   newPublisher,
   newReviewer,
+  publisherReasonFor,
+  questReasonFor,
   respond,
   saveSettings,
   seenSubmittedAt,
@@ -34,6 +36,8 @@ import {
   CLOUD_QUEST_FORMATS,
   CONNECT_LIMITS,
   CONNECT_MAX,
+  CONNECT_PUBLISHER_REASONS,
+  CONNECT_QUEST_REASONS,
   PUBLISHER_DECISIONS,
   PUBLISHER_STATUSES,
   QUEST_ACTIONS,
@@ -58,6 +62,7 @@ import {
   respondInvitationRefusal,
   reviewPublisherRefusal,
   reviewQuestRefusal,
+  saveQuestDraftRefusal,
   saveTalentSettingsRefusal,
   sendInvitationRefusal,
   settingsForAgeBand,
@@ -783,6 +788,14 @@ describe('publishers and quests', () => {
 
   const callers = () => ({ reviewer, student, publisherReviewer, minorReviewer });
   type CallerKind = keyof ReturnType<typeof callers>;
+  /**
+   * connect_0004 起每个发布者最多 20 条草稿（对表所有者也算）。下面表驱动的用例给同一个发布者插很多条，所以插草稿之前
+   * 先清掉它已有的草稿——只是准备步骤；草稿上限本身由 saveQuestDraftRefusal 的用例比对。
+   */
+  const insertFreshQuest = async (publisher: string, content: Row, status: QuestStatus = 'draft') => {
+    if (status === 'draft') await db.admin(`delete from public.connect_quests where publisher_id = $1 and status = 'draft'`, [publisher]);
+    return insertQuest(db, publisher, content, status);
+  };
   const register = (uid: string) =>
     db.refusal(uid, 'select public.connect_register_publisher($1, $2, $3, $4)', ['Tide Pool Club', 'student_club', null, null]);
 
@@ -819,7 +832,7 @@ describe('publishers and quests', () => {
     expect(canRegisterPublisher('18_plus', ['student', 'reviewer'])).toBe('reviewers_cannot_publish');
     // 这个账号也不算审核人（有发布者身份）。
     const target = await newPublisher(db, reviewer, { status: 'unverified' });
-    const db_ = answer(await db.refusal(id, `select public.connect_review_publisher($1, 'suspend', 'x', null)`, [target]));
+    const db_ = answer(await db.refusal(id, `select public.connect_review_publisher($1, 'suspend', 'rules_broken', 'x', null)`, [target]));
     expect(db_.code, String(db_.message)).toBe('not_reviewer');
   });
 
@@ -828,11 +841,13 @@ describe('publishers and quests', () => {
     let checked = 0;
     for (const status of PUBLISHER_STATUSES) {
       for (const decision of [...PUBLISHER_DECISIONS, 'approve', 'VERIFY', '']) {
-        await db.admin('update public.connect_publishers set status = $2 where account_id = $1', [target, status]);
+        // connect_0004：已核验的行原因必须为空（表约束），准备步骤一起清掉；要原因的决定带一个审核人可选的原因。
+        await db.admin('update public.connect_publishers set status = $2, status_reason = null where account_id = $1', [target, status]);
         const db_ = answer(
-          await db.refusal(reviewer, 'select public.connect_review_publisher($1, $2, $3, $4::timestamptz)', [
+          await db.refusal(reviewer, 'select public.connect_review_publisher($1, $2, $3, $4, $5::timestamptz)', [
             target,
             decision,
+            publisherReasonFor(decision),
             'Checked by the review team.',
             await seenUpdatedAt(db, target),
           ]),
@@ -865,6 +880,8 @@ describe('publishers and quests', () => {
     minor?: boolean;
     decision: unknown;
     note?: unknown;
+    /** 原因（缺省：unverify / suspend 用 rules_broken，其余 null）。 */
+    reason?: unknown;
     /** 带回的 updated_at（缺省 T，与资料现在的 updated_at 相同）。 */
     seen?: string | null;
   }
@@ -896,14 +913,15 @@ describe('publishers and quests', () => {
     rp('verify a suspended publisher', 'bad_transition', { decision: 'verify', status: 'suspended' }),
     rp('unverify with a note (seen is not looked at)', null, { decision: 'unverify', status: 'verified', note: 'Checking again.', seen: null }),
     rp('unverify, an old seen value is not looked at', null, { decision: 'unverify', status: 'verified', note: 'Checking again.', seen: T_OTHER[1][1] }),
-    rp('unverify without a note', 'note_required', { decision: 'unverify', status: 'verified' }),
-    rp('unverify with a blank note', 'note_required', { decision: 'unverify', status: 'verified', note: '   ' }),
-    rp('unverify with an empty note', 'note_required', { decision: 'unverify', status: 'verified', note: '' }),
+    // connect_0004 改了这三条和下面 suspend、reinstate 各一条：备注改为可选（以前是 note_required）。
+    rp('unverify without a note', null, { decision: 'unverify', status: 'verified' }),
+    rp('unverify with a blank note', null, { decision: 'unverify', status: 'verified', note: '   ' }),
+    rp('unverify with an empty note', null, { decision: 'unverify', status: 'verified', note: '' }),
     rp('unverify, a note that is too long', 'invalid_input', { decision: 'unverify', status: 'verified', note: TOO_LONG }),
     rp('unverify an unverified publisher', 'bad_transition', { decision: 'unverify', note: 'x' }),
     rp('suspend an unverified publisher', null, { decision: 'suspend', note: 'Spam.' }),
     rp('suspend a verified publisher', null, { decision: 'suspend', status: 'verified', note: 'Spam.' }),
-    rp('suspend without a note', 'note_required', { decision: 'suspend' }),
+    rp('suspend without a note', null, { decision: 'suspend' }),
     rp('suspend a suspended publisher', 'bad_transition', { decision: 'suspend', status: 'suspended', note: 'x' }),
     rp('reinstate a suspended publisher', null, { decision: 'reinstate', status: 'suspended', note: 'Appeal accepted.' }),
     rp('reinstate a suspended 13–17 account (only verify looks at the age band)', null, {
@@ -913,6 +931,32 @@ describe('publishers and quests', () => {
       note: 'Appeal accepted.',
     }),
     rp('reinstate a verified publisher', 'bad_transition', { decision: 'reinstate', status: 'verified', note: 'x' }),
+    rp('reinstate without a note', null, { decision: 'reinstate', status: 'suspended' }),
+    // connect_0004：原因。审核人可选的每一项都能用；其余（空、大小写不同、自动的那几项）都是 reason_required。
+    ...CONNECT_PUBLISHER_REASONS.reviewer.flatMap((reason) => [
+      rp(`unverify, reason ${reason}`, null, { decision: 'unverify', status: 'verified', reason }),
+      rp(`suspend, reason ${reason}`, null, { decision: 'suspend', reason }),
+    ]),
+    ...[null, '', '  ', 'RULES_BROKEN', ' rules_broken', 'other', ...CONNECT_PUBLISHER_REASONS.automatic].flatMap((reason) => [
+      rp(`unverify, reason ${show(reason)}`, 'reason_required', { decision: 'unverify', status: 'verified', note: 'x', reason }),
+      rp(`suspend, reason ${show(reason)}`, 'reason_required', { decision: 'suspend', note: 'x', reason }),
+    ]),
+    ...['rules_broken', 'reinstated', '', 'x'].flatMap((reason) => [
+      rp(`verify with reason ${show(reason)}`, 'invalid_input', { decision: 'verify', reason }),
+      rp(`reinstate with reason ${show(reason)}`, 'invalid_input', { decision: 'reinstate', status: 'suspended', reason }),
+    ]),
+    rp('unverify, no reason and a note that is too long (reason first)', 'reason_required', {
+      decision: 'unverify',
+      status: 'verified',
+      reason: null,
+      note: TOO_LONG,
+    }),
+    rp('verify, stale and a reason (stale first)', 'stale', { decision: 'verify', seen: null, reason: 'rules_broken' }),
+    rp('verify a verified publisher with a reason (bad_transition first)', 'bad_transition', { decision: 'verify', status: 'verified', reason: 'x' }),
+    rp('verify a 13–17 account with a reason (invalid_input before adults_only)', 'invalid_input', { decision: 'verify', minor: true, reason: 'x' }),
+    rp('unverify an unverified publisher without a reason (bad_transition first)', 'bad_transition', { decision: 'unverify', reason: null }),
+    rp('an unknown decision with a reason (bad_transition first)', 'bad_transition', { decision: 'x', reason: 'rules_broken' }),
+    rp('a student, suspend without a reason (not_reviewer first)', 'not_reviewer', { caller: 'student', decision: 'suspend', reason: null }),
     ...['approve', 'VERIFY', '', null].map((decision) => rp(`decision ${show(decision)}`, 'bad_transition', { decision, note: 'x' })),
     rp('a publisher that does not exist', 'not_found', { decision: 'verify', target: 'missing' }),
     rp('the reviewer reviews themselves (own_record before not_found)', 'own_record', { decision: 'verify', target: 'self' }),
@@ -943,8 +987,9 @@ describe('publishers and quests', () => {
     }
     const seen = 'seen' in c ? (c.seen ?? null) : T;
     const note = 'note' in c ? c.note : null;
+    const reason = 'reason' in c ? c.reason : publisherReasonFor(c.decision);
     const db_ = answer(
-      await db.refusal(caller, 'select public.connect_review_publisher($1, $2, $3, $4::timestamptz)', [target, c.decision, note, seen]),
+      await db.refusal(caller, 'select public.connect_review_publisher($1, $2, $3, $4, $5::timestamptz)', [target, c.decision, reason, note, seen]),
     );
     const ts = reviewPublisherRefusal({
       isReviewer: callerKind === 'reviewer',
@@ -952,13 +997,23 @@ describe('publishers and quests', () => {
       publisher,
       ageBand: c.minor ? '13_17' : '18_plus',
       decision: bad(c.decision),
+      reason: bad(reason),
       note: bad(note),
       seenUpdatedAt: seen,
     });
     expect(ts, 'ts').toBe(c.expected);
     expect(db_.code, `sql: ${db_.message}`).toBe(c.expected);
     if (publisher !== null) {
-      expect(await publisherStatusOf(db, target)).toBe(c.expected === null ? publisherTransition(status, bad(c.decision)) : status);
+      const next = publisherTransition(status, bad(c.decision));
+      expect(await publisherStatusOf(db, target)).toBe(c.expected === null ? next : status);
+      // 接受时存下的原因：核验清空，恢复自动填 reinstated，其余是审核人选的那一项。
+      if (c.expected === null) {
+        const [{ status_reason }] = await db.admin<{ status_reason: string | null }>(
+          'select status_reason from public.connect_publishers where account_id = $1',
+          [target],
+        );
+        expect(status_reason).toBe(next === 'verified' ? null : c.decision === 'reinstate' ? 'reinstated' : reason);
+      }
     }
   });
 
@@ -1028,10 +1083,11 @@ describe('publishers and quests', () => {
         publisher: { status: 'unverified', updated_at: fresh },
         ageBand: '18_plus',
         decision: 'verify',
+        reason: null,
         note: null,
         seenUpdatedAt: seen,
       };
-      const db_ = answer(await db.refusal(reviewer, `select public.connect_review_publisher($1, 'verify', null, $2::timestamptz)`, [p, seen]));
+      const db_ = answer(await db.refusal(reviewer, `select public.connect_review_publisher($1, 'verify', null, null, $2::timestamptz)`, [p, seen]));
       expect(reviewPublisherRefusal(facts), `ts, seen ${seen}`).toBe(expected);
       expect(db_.code, `sql, seen ${seen}: ${db_.message}`).toBe(expected);
     }
@@ -1050,9 +1106,10 @@ describe('publishers and quests', () => {
             ? await db.refusal(verified, 'select public.connect_submit_quest($1)', [id])
             : action === 'withdraw'
               ? await db.refusal(verified, 'select public.connect_withdraw_quest($1)', [id])
-              : await db.refusal(reviewer, 'select public.connect_review_quest($1, $2, $3, $4::timestamptz)', [
+              : await db.refusal(reviewer, 'select public.connect_review_quest($1, $2, $3, $4, $5::timestamptz)', [
                   id,
                   action,
+                  questReasonFor(action),
                   'Checked by the review team.',
                   await seenSubmittedAt(db, id),
                 ]);
@@ -1087,6 +1144,10 @@ describe('publishers and quests', () => {
     publisherStatus?: PublisherStatus;
     decision: unknown;
     note?: unknown;
+    /** 原因（缺省：reject / remove 用 missing_information，其余 null）。 */
+    reason?: unknown;
+    /** 任务的截止日期（缺省 UTC 今天之后 30 天）。 */
+    deadline?: 'yesterday' | 'today';
     /** 带回的 submitted_at（缺省 T）。 */
     seen?: string | null;
   }
@@ -1112,8 +1173,9 @@ describe('publishers and quests', () => {
     }),
     rq('approve, publisher unverified and stale (stale first)', 'stale', { decision: 'approve', publisherStatus: 'unverified', seen: null }),
     rq('reject with a note', null, { decision: 'reject', note: 'Add the official link.' }),
-    rq('reject without a note', 'note_required', { decision: 'reject' }),
-    rq('reject with a blank note', 'note_required', { decision: 'reject', note: '  ' }),
+    // connect_0004 改了这两条和下面 remove 的一条：备注改为可选（以前是 note_required）。
+    rq('reject without a note', null, { decision: 'reject' }),
+    rq('reject with a blank note', null, { decision: 'reject', note: '  ' }),
     rq('reject, a note that is too long', 'invalid_input', { decision: 'reject', note: TOO_LONG }),
     rq('reject, stale and no note (stale first)', 'stale', { decision: 'reject', seen: null }),
     rq('reject, seen cut to milliseconds', 'stale', { decision: 'reject', note: 'x', seen: T_OTHER[0][1] }),
@@ -1121,13 +1183,53 @@ describe('publishers and quests', () => {
     rq('remove a published quest (seen is not looked at)', null, { decision: 'remove', status: 'published', note: 'Out of date.', seen: null }),
     rq('remove, an old seen value is not looked at', null, { decision: 'remove', status: 'published', note: 'Out of date.', seen: T_OTHER[1][1] }),
     rq('remove a published quest that has no submitted_at', null, { decision: 'remove', status: 'published', note: 'x', submittedAt: null }),
-    rq('remove without a note', 'note_required', { decision: 'remove', status: 'published' }),
+    rq('remove without a note', null, { decision: 'remove', status: 'published' }),
     rq('approve a published quest, no seen value (bad_transition first)', 'bad_transition', { decision: 'approve', status: 'published', seen: null }),
     rq('reject a published quest', 'bad_transition', { decision: 'reject', status: 'published', note: 'x' }),
     rq('remove a quest in review', 'bad_transition', { decision: 'remove', note: 'x' }),
     rq('approve a rejected quest', 'bad_transition', { decision: 'approve', status: 'rejected' }),
     rq('remove a removed quest', 'bad_transition', { decision: 'remove', status: 'removed', note: 'x' }),
     ...['publish', 'APPROVE', '', null].map((decision) => rq(`decision ${show(decision)}`, 'bad_transition', { decision, note: 'x' })),
+    // connect_0004：原因。
+    ...CONNECT_QUEST_REASONS.reviewer.flatMap((reason) => [
+      rq(`reject, reason ${reason}`, null, { decision: 'reject', reason }),
+      rq(`remove, reason ${reason}`, null, { decision: 'remove', status: 'published', reason }),
+    ]),
+    ...[null, '', ' ', 'DUPLICATE', 'other', ...CONNECT_QUEST_REASONS.automatic].flatMap((reason) => [
+      rq(`reject, reason ${show(reason)}`, 'reason_required', { decision: 'reject', note: 'x', reason }),
+      rq(`remove, reason ${show(reason)}`, 'reason_required', { decision: 'remove', status: 'published', note: 'x', reason }),
+    ]),
+    ...['duplicate', 'upheld_report', ''].map((reason) => rq(`approve with reason ${show(reason)}`, 'invalid_input', { decision: 'approve', reason })),
+    rq('reject, no reason and a note that is too long (reason first)', 'reason_required', { decision: 'reject', reason: null, note: TOO_LONG }),
+    rq('reject, stale and no reason (stale first)', 'stale', { decision: 'reject', reason: null, seen: null }),
+    rq('reject a published quest without a reason (bad_transition first)', 'bad_transition', { decision: 'reject', status: 'published', reason: null }),
+    rq('approve with a reason, the publisher unverified (invalid_input first)', 'invalid_input', {
+      decision: 'approve',
+      reason: 'duplicate',
+      publisherStatus: 'unverified',
+    }),
+    // connect_0004：批准时检查截止日期（在 not_verified 之后）；拒绝和移除不看。
+    rq('approve, the deadline was yesterday', 'deadline_passed', { decision: 'approve', deadline: 'yesterday' }),
+    rq('approve, the deadline is today', null, { decision: 'approve', deadline: 'today' }),
+    rq('approve, deadline passed and the publisher unverified (not_verified first)', 'not_verified', {
+      decision: 'approve',
+      deadline: 'yesterday',
+      publisherStatus: 'unverified',
+    }),
+    rq('approve, deadline passed and stale (stale first)', 'stale', { decision: 'approve', deadline: 'yesterday', seen: null }),
+    rq('approve, deadline passed and a note that is too long (invalid_input first)', 'invalid_input', {
+      decision: 'approve',
+      deadline: 'yesterday',
+      note: TOO_LONG,
+    }),
+    rq('approve, deadline passed and a reason (invalid_input first)', 'invalid_input', { decision: 'approve', deadline: 'yesterday', reason: 'duplicate' }),
+    rq('approve a published quest whose deadline passed (bad_transition first)', 'bad_transition', {
+      decision: 'approve',
+      status: 'published',
+      deadline: 'yesterday',
+    }),
+    rq('reject, the deadline was yesterday (only approve looks)', null, { decision: 'reject', deadline: 'yesterday' }),
+    rq('remove a published quest whose deadline was yesterday', null, { decision: 'remove', status: 'published', deadline: 'yesterday' }),
     rq('a draft (drafts do not exist for reviewers)', 'not_found', { decision: 'approve', status: 'draft', submittedAt: null }),
     rq('a draft with an unknown decision (not_found first)', 'not_found', { decision: 'publish', status: 'draft', submittedAt: null }),
     rq('a quest that does not exist', 'not_found', { decision: 'approve', missing: true }),
@@ -1143,9 +1245,10 @@ describe('publishers and quests', () => {
     const publisherStatus = c.publisherStatus ?? 'verified';
     let quest = MISSING_ID;
     let questFacts: ReviewQuestFacts['quest'] = null;
+    const deadline = c.deadline === 'yesterday' ? yesterday : c.deadline === 'today' ? today : later;
     if (!c.missing) {
       const owner = await newPublisher(db, reviewer);
-      quest = await insertQuest(db, owner, { ...QUEST, deadline: later }, status);
+      quest = await insertQuest(db, owner, { ...QUEST, deadline }, status);
       await db.admin('update public.connect_quests set submitted_at = $2::timestamptz where id = $1', [quest, 'submittedAt' in c ? (c.submittedAt ?? null) : T]);
       if (publisherStatus !== 'verified') {
         await db.admin('update public.connect_publishers set status = $2 where account_id = $1', [owner, publisherStatus]);
@@ -1154,21 +1257,36 @@ describe('publishers and quests', () => {
     }
     const seen = 'seen' in c ? (c.seen ?? null) : T;
     const note = 'note' in c ? c.note : null;
+    const reason = 'reason' in c ? c.reason : questReasonFor(c.decision);
     const db_ = answer(
-      await db.refusal(callers()[callerKind], 'select public.connect_review_quest($1, $2, $3, $4::timestamptz)', [quest, c.decision, note, seen]),
+      await db.refusal(callers()[callerKind], 'select public.connect_review_quest($1, $2, $3, $4, $5::timestamptz)', [
+        quest,
+        c.decision,
+        reason,
+        note,
+        seen,
+      ]),
     );
     const ts = reviewQuestRefusal({
       isReviewer: callerKind === 'reviewer',
       quest: questFacts,
       ownRecord: false,
       decision: bad(c.decision),
+      reason: bad(reason),
       note: bad(note),
       seenSubmittedAt: seen,
       publisherStatus: c.missing ? null : publisherStatus,
+      deadline: c.missing ? null : deadline,
+      today,
     });
     expect(ts, 'ts').toBe(c.expected);
     expect(db_.code, `sql: ${db_.message}`).toBe(c.expected);
     if (!c.missing) expect(await questStatusOf(db, quest)).toBe(c.expected === null ? questTransition(status, bad(c.decision)) : status);
+    // 接受时存下的原因：批准清空，拒绝和移除是审核人选的那一项。
+    if (!c.missing && c.expected === null) {
+      const [{ review_reason }] = await db.admin<{ review_reason: string | null }>('select review_reason from public.connect_quests where id = $1', [quest]);
+      expect(review_reason).toBe(c.decision === 'approve' ? null : reason);
+    }
   });
 
   it('reviewQuestRefusal ↔ connect_review_quest: withdrawn and submitted again while the reviewer was reading it', async () => {
@@ -1180,16 +1298,20 @@ describe('publishers and quests', () => {
     const first = await seenSubmittedAt(db, id);
     expect(await db.refusal(owner, 'select public.connect_withdraw_quest($1)', [id])).toBeNull();
 
+    const [{ deadline }] = await db.admin<{ deadline: string }>(`select to_char(deadline, 'YYYY-MM-DD') as deadline from public.connect_quests where id = $1`, [id]);
     const review = async (seen: string | null, quest: ReviewQuestFacts['quest'], expected: ConnectErrorCode | null) => {
-      const db_ = answer(await db.refusal(reviewer, `select public.connect_review_quest($1, 'approve', null, $2::timestamptz)`, [id, seen]));
+      const db_ = answer(await db.refusal(reviewer, `select public.connect_review_quest($1, 'approve', null, null, $2::timestamptz)`, [id, seen]));
       const facts: ReviewQuestFacts = {
         isReviewer: true,
         quest,
         ownRecord: false,
         decision: 'approve',
+        reason: null,
         note: null,
         seenSubmittedAt: seen,
         publisherStatus: 'verified',
+        deadline,
+        today,
       };
       expect(reviewQuestRefusal(facts), `ts, seen ${seen}`).toBe(expected);
       expect(db_.code, `sql, seen ${seen}: ${db_.message}`).toBe(expected);
@@ -1203,6 +1325,39 @@ describe('publishers and quests', () => {
     await review(second, { status: 'in_review', submitted_at: second }, null);
     expect(await questStatusOf(db, id)).toBe('published');
   });
+
+  it('saveQuestDraftRefusal ↔ the connect_quests triggers (connect_0004): publisher status × new or edited draft × drafts already there', async () => {
+    const LIMIT = CONNECT_LIMITS.drafts_per_publisher;
+    const seenCodes = new Set<Code>();
+    let checked = 0;
+    for (const status of PUBLISHER_STATUSES) {
+      for (const [isNew, drafts] of [
+        [true, 0],
+        [true, LIMIT - 1],
+        [true, LIMIT],
+        [false, 1],
+        [false, LIMIT],
+      ] as const) {
+        const p = await newPublisher(db, reviewer, { status: 'unverified' });
+        // 已有的草稿由表所有者放进去（触发器只拦登录用户自己写；上限对谁都算，这里不超过）。
+        const ids: string[] = [];
+        for (let i = 0; i < drafts; i += 1) ids.push(await insertQuest(db, p, { ...QUEST, title: `Draft ${i}`, deadline: later }));
+        await db.admin('update public.connect_publishers set status = $2, status_reason = null where account_id = $1', [p, status]);
+        const message = isNew
+          ? await db.refusal(p, `insert into public.connect_quests (publisher_id, title) values ($1, 'New draft')`, [p])
+          : await db.refusal(p, `update public.connect_quests set title = 'Edited draft' where id = $1`, [ids[0]]);
+        const db_ = answer(message);
+        const label = `${status}, ${isNew ? 'new' : 'edited'}, ${drafts} drafts: ${db_.message}`;
+        expect(saveQuestDraftRefusal({ publisherStatus: status, isNew, draftCount: drafts }), label).toBe(db_.code);
+        const [{ n }] = await db.admin<{ n: number }>(`select count(*)::int as n from public.connect_quests where publisher_id = $1 and status = 'draft'`, [p]);
+        expect(n, label).toBe(db_.code === null && isNew ? drafts + 1 : drafts);
+        seenCodes.add(db_.code);
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(PUBLISHER_STATUSES.length * 5);
+    expect([...seenCodes].sort()).toEqual(['draft_limit', null, 'suspended'].sort());
+  }, TIMEOUT);
 
   it('questIsComplete ↔ the connect_quests_complete check (an owner update of a draft to in_review)', async () => {
     const BLANKS: (string | null)[] = [null, '', ' ', '   ', '\t', '\n', ' \t\n ', NBSP, '\u{3000}'];
@@ -1235,7 +1390,7 @@ describe('publishers and quests', () => {
     let complete = 0;
     for (const [label, patch] of cases) {
       const quest: Row = { ...QUEST, deadline: later, ...patch };
-      const id = await insertQuest(db, verified, quest);
+      const id = await insertFreshQuest(verified, quest);
       const message = await adminRefusal(db, `update public.connect_quests set status = 'in_review' where id = $1`, [id]);
       if (message !== null) expect(message, label).toContain('connect_quests_complete');
       expect(message === null, `${label}: ${message}`).toBe(questIsComplete(bad(quest)));
@@ -1312,7 +1467,7 @@ describe('publishers and quests', () => {
       const problems = questProblems(bad(quest), today).filter((p) => COLUMN_CODES.has(p.code));
       let message: string | null = null;
       try {
-        await insertQuest(db, verified, quest);
+        await insertFreshQuest(verified, quest);
       } catch (e) {
         message = e instanceof Error ? e.message : String(e);
       }
@@ -1342,7 +1497,7 @@ describe('publishers and quests', () => {
       expect(questProblems(bad(quest), today).some((p) => COLUMN_CODES.has(p.code))).toBe(expected.tsRefuses);
       let sqlRefuses = false;
       try {
-        await insertQuest(db, verified, quest);
+        await insertFreshQuest(verified, quest);
       } catch {
         sqlRefuses = true;
       }
@@ -1409,7 +1564,7 @@ describe('publishers and quests', () => {
     const status = c.status ?? 'draft';
     const content: Row = { ...QUEST, deadline, ...c.patch };
     let questId = MISSING_ID;
-    if (!c.missing) questId = await insertQuest(db, c.owner === 'other' ? other : caller, content, status);
+    if (!c.missing) questId = await insertFreshQuest(c.owner === 'other' ? other : caller, content, status);
     await setUsedToday(db, caller, 'quest_submission', c.used ?? 0);
 
     const db_ = answer(await db.refusal(caller, 'select public.connect_submit_quest($1)', [questId]));
@@ -1460,7 +1615,7 @@ describe('deleting a draft (connect_delete_quest)', () => {
   };
   const reject = async (quest: string) =>
     expect(
-      await db.refusal(reviewer, `select public.connect_review_quest($1, 'reject', 'Please add a schedule.', $2::timestamptz)`, [
+      await db.refusal(reviewer, `select public.connect_review_quest($1, 'reject', 'missing_information', 'Please add a schedule.', $2::timestamptz)`, [
         quest,
         await seenSubmittedAt(db, quest),
       ]),
@@ -2409,6 +2564,14 @@ describe('invitations', () => {
   }
   const setInvitationStatus = (id: string, status: string) =>
     db.admin('update public.connect_invitations set status = $2 where id = $1', [id, status]);
+  /**
+   * connect_0004：加锁让卡片消失，待回应的邀请随即改为已拒绝（connect_talent_cards_decline_pending）。下面几条比对的是
+   * connect_respond_invitation 自己的「已锁定」这一道关，所以加锁后由表所有者把邀请改回待回应。
+   */
+  const lockKeepingPending = async (student: string, invitation: string) => {
+    await lockSettings(db, student);
+    await db.admin(`update public.connect_invitations set status = 'pending', responded_at = null where id = $1`, [invitation]);
+  };
 
   type RespondCase = [string, ConnectErrorCode | null, () => Promise<RespondSetup>];
   const fromStatus = (action: 'accept' | 'decline' | 'block', status: 'accepted' | 'declined' | 'blocked', expected: ConnectErrorCode | null): RespondCase => [
@@ -2543,7 +2706,7 @@ describe('invitations', () => {
         action === 'accept' ? 'sharing_locked' : null,
         async () => {
           const w = await invited();
-          await lockSettings(db, w.s.id);
+          await lockKeepingPending(w.s.id, w.inv);
           return { student: w.s.id, invitation: w.inv, action, facts: { locked: true } };
         },
       ],
@@ -2563,7 +2726,7 @@ describe('invitations', () => {
       'adults_only_accept',
       async () => {
         const w = await invited('13_17');
-        await lockSettings(db, w.s.id);
+        await lockKeepingPending(w.s.id, w.inv);
         return { student: w.s.id, invitation: w.inv, action: 'accept', facts: { ageBand: '13_17', locked: true } };
       },
     ],
@@ -2572,7 +2735,7 @@ describe('invitations', () => {
       'sharing_locked',
       async () => {
         const w = await invited();
-        await lockSettings(db, w.s.id);
+        await lockKeepingPending(w.s.id, w.inv);
         await withoutTrigger('connect_quests', 'connect_quests_status_changed', async () => {
           await db.admin(`update public.connect_quests set status = 'removed' where id = $1`, [w.q]);
         });
@@ -2584,7 +2747,7 @@ describe('invitations', () => {
       null,
       async () => {
         const w = await invited();
-        await lockSettings(db, w.s.id);
+        await lockKeepingPending(w.s.id, w.inv);
         await lockSettings(db, w.s.id, false);
         return { student: w.s.id, invitation: w.inv, action: 'accept' };
       },
@@ -2634,7 +2797,7 @@ describe('invitations', () => {
       'not_found',
       async () => {
         const w = await invited();
-        await db.as(reviewer, `select public.connect_review_publisher($1, 'unverify', 'Checking again.', null)`, [w.p]);
+        await db.as(reviewer, `select public.connect_review_publisher($1, 'unverify', 'rules_broken', 'Checking again.', null)`, [w.p]);
         return { student: w.s.id, invitation: w.inv, action: 'accept', facts: { status: 'withdrawn', publisherStatus: 'unverified' } };
       },
     ],
@@ -2643,8 +2806,17 @@ describe('invitations', () => {
       'not_found',
       async () => {
         const w = await invited();
-        await db.as(reviewer, `select public.connect_review_quest($1, 'remove', 'Out of date.', null)`, [w.q]);
+        await db.as(reviewer, `select public.connect_review_quest($1, 'remove', 'missing_information', 'Out of date.', null)`, [w.q]);
         return { student: w.s.id, invitation: w.inv, action: 'accept', facts: { status: 'withdrawn', questStatus: 'removed' } };
+      },
+    ],
+    [
+      'locked with the triggers on: the pending invitation is declined, as if the student had (connect_0004)',
+      'bad_transition',
+      async () => {
+        const w = await invited();
+        await lockSettings(db, w.s.id);
+        return { student: w.s.id, invitation: w.inv, action: 'accept', facts: { locked: true, status: 'declined' } };
       },
     ],
     [
@@ -2734,7 +2906,7 @@ describe('invitations', () => {
     expect(await storedSettings(db, nobody)).toBeUndefined();
   }, TIMEOUT);
 
-  it('an age band corrected to 13–17: sharing off, the note cleared (settingsForAgeBand), accepted invitations declined', async () => {
+  it('an age band corrected to 13–17: sharing off, the note cleared (settingsForAgeBand), accepted and pending invitations declined', async () => {
     const s = await sharingStudent();
     const inv = await invitationsOfEveryStatus(s);
     const before = await storedSettings(db, s.id);
@@ -2748,19 +2920,25 @@ describe('invitations', () => {
     expect(await cardOf(db, s.id)).toEqual(cardFromSettings(after, '13_17', false));
     expect(await cardOf(db, s.id)).toBeNull();
     expect(await invitationRow(inv.accepted)).toEqual({ status: 'declined', responded: true });
-    expect((await invitationRow(inv.pending)).status).toBe('pending');
+    // connect_0004 改了这一条：卡片消失，待回应的邀请也改为已拒绝（以前保持待回应）。
+    expect(await invitationRow(inv.pending)).toEqual({ status: 'declined', responded: true });
     expect((await invitationRow(inv.declined)).status).toBe('declined');
     expect((await invitationRow(inv.blocked)).status).toBe('blocked');
 
-    // 待回应的那条：不能接受，可以拒绝。
-    const facts: RespondInvitationFacts = {
+    // 原来待回应的那条已经是已拒绝：两边都是 bad_transition。
+    const declinedFacts: RespondInvitationFacts = {
       ageBand: '13_17',
       action: 'accept',
-      status: 'pending',
+      status: 'declined',
       publisherStatus: 'verified',
       questStatus: 'published',
       locked: false,
     };
+    expect(respondInvitationRefusal(declinedFacts)).toBe('bad_transition');
+    expect(answer(await respond(db, s.id, inv.pending, 'accept')).code).toBe('bad_transition');
+    // 由表所有者改回待回应，再比对 13–17 这一道关：不能接受，可以拒绝。
+    await db.admin(`update public.connect_invitations set status = 'pending', responded_at = null where id = $1`, [inv.pending]);
+    const facts: RespondInvitationFacts = { ...declinedFacts, status: 'pending' };
     expect(respondInvitationRefusal(facts)).toBe('adults_only_accept');
     expect(answer(await respond(db, s.id, inv.pending, 'accept')).code).toBe('adults_only_accept');
     // 再打开分享要先确认和大人谈过。
@@ -2854,13 +3032,13 @@ describe('reports and automatic suspension', () => {
     w.suspendedInviter = await newPublisher(db, reviewer);
     w.suspendedInviterQuest = await published(w.suspendedInviter);
     expect(await respond(db, w.reporter, await invite(db, w.suspendedInviter, reporter.handle, w.suspendedInviterQuest), 'decline')).toBeNull();
-    await db.as(reviewer, `select public.connect_review_publisher($1, 'suspend', 'Suspended for the test.', null)`, [w.suspendedInviter]);
+    await db.as(reviewer, `select public.connect_review_publisher($1, 'suspend', 'rules_broken', 'Suspended for the test.', null)`, [w.suspendedInviter]);
     // 只给另一个学生发过一条、又撤回了的发布者，之后被退回未核实。
     w.withdrawnInviter = await newPublisher(db, reviewer);
     w.withdrawnInviterQuest = await published(w.withdrawnInviter);
     const inv3 = await invite(db, w.withdrawnInviter, other.handle, w.withdrawnInviterQuest);
     await db.as(w.withdrawnInviter, 'select public.connect_withdraw_invitation($1)', [inv3]);
-    await db.as(reviewer, `select public.connect_review_publisher($1, 'unverify', 'Checking again.', null)`, [w.withdrawnInviter]);
+    await db.as(reviewer, `select public.connect_review_publisher($1, 'unverify', 'rules_broken', 'Checking again.', null)`, [w.withdrawnInviter]);
 
     w.pubWithCard = await newPublisher(db, reviewer);
     expect(await saveSettings(db, w.pubWithCard, SETTINGS, true)).toBeNull();
@@ -3117,7 +3295,7 @@ describe('reports and automatic suspension', () => {
     expect([(await storedReport(questReport)).status, (await storedReport(publisherReport)).status]).toEqual(['upheld', 'dismissed']);
   });
 
-  it('upholding a card report locks sharing but leaves pending invitations pending: accept → sharing_locked, decline still works', async () => {
+  it('upholding a card report locks sharing and declines pending invitations as if the student had; put back to pending: accept → sharing_locked, decline still works', async () => {
     const student = await db.newAccount('18_plus');
     expect(await saveSettings(db, student, SETTINGS, true)).toBeNull();
     const handle = await handleOf(db, student);
@@ -3139,7 +3317,10 @@ describe('reports and automatic suspension', () => {
     expect(await cardOf(db, student)).toBeNull();
     const invitationOf = async (id: string) =>
       (await db.admin<{ status: CloudInvitationStatus; responded_at: string | null }>('select status, responded_at from public.connect_invitations where id = $1', [id]))[0];
-    for (const id of [toAccept, toDecline]) expect(await invitationOf(id)).toEqual({ status: 'pending', responded_at: null });
+    // connect_0004 改了这一条：以前两条都保持待回应；现在卡片消失，两条都改为已拒绝、写上 responded_at。
+    for (const id of [toAccept, toDecline]) expect(await invitationOf(id)).toEqual({ status: 'declined', responded_at: expect.anything() });
+    // 由表所有者改回待回应，再比对 connect_respond_invitation 自己的「已锁定」这一道关。
+    await db.admin(`update public.connect_invitations set status = 'pending', responded_at = null where id = any($1::uuid[])`, [[toAccept, toDecline]]);
 
     const factsFor = async (id: string, action: 'accept' | 'decline'): Promise<RespondInvitationFacts> => ({
       ageBand: '18_plus',
@@ -3187,8 +3368,8 @@ describe('reports and automatic suspension', () => {
     const outcomes: boolean[] = [];
     for (const step of steps) {
       if (step === 'reinstate') {
-        await db.as(reviewer, `select public.connect_review_publisher($1, 'reinstate', 'Appeal accepted.', null)`, [x]);
-        await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, $2::timestamptz)`, [x, await seenUpdatedAt(db, x)]);
+        await db.as(reviewer, `select public.connect_review_publisher($1, 'reinstate', null, 'Appeal accepted.', null)`, [x]);
+        await db.as(reviewer, `select public.connect_review_publisher($1, 'verify', null, null, $2::timestamptz)`, [x, await seenUpdatedAt(db, x)]);
         expect(await publisherStatusOf(db, x)).toBe('verified');
         continue;
       }
@@ -3256,6 +3437,7 @@ const ROW_TYPES: Record<string, Record<string, 'YES' | 'NO'>> = {
     organization_url: 'YES',
     description: 'YES',
     status: 'NO',
+    status_reason: 'YES',
     verified_at: 'YES',
     suspended_at: 'YES',
     created_at: 'NO',
@@ -3272,6 +3454,7 @@ const ROW_TYPES: Record<string, Record<string, 'YES' | 'NO'>> = {
     first_submitted_at: 'YES',
     reviewed_at: 'YES',
     published_at: 'YES',
+    review_reason: 'YES',
   } satisfies Nullability<CloudQuest>,
   connect_talent_settings: {
     ...TALENT_SETTINGS_NULLABILITY,

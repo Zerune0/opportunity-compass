@@ -11,7 +11,7 @@ import type { PublisherKind } from "@/lib/types";
 import { isolate } from "../text";
 import { CATEGORY_KEYS, EVIDENCE_KIND_KEYS, EVIDENCE_STATUS_KEYS, FORMAT_KEYS, PUBLISHER_KIND_KEYS, SKILL_LEVEL_KEYS } from "../../text";
 import { CloudLineT, CloudT } from "../cloud-t";
-import { hoursLine, payLine, PUBLISHER_STATUS_KEYS, timeLine } from "./present";
+import { hoursLine, payLine, PUBLISHER_REASON_KEYS, PUBLISHER_STATUS_KEYS, timeLine } from "./present";
 import { DL, ExternalLink, Field, KeyField, MaybeText, UserText } from "./ui";
 
 /** 没有填的一项。 */
@@ -57,6 +57,11 @@ export function PublisherRowFields({ row }: { row: PublisherRow }) {
       <KeyField label="connect.cloud.review.field.status">
         <CloudT id={PUBLISHER_STATUS_KEYS[row.status]} />
       </KeyField>
+      {row.status_reason !== null && (
+        <KeyField label="connect.cloud.review.field.reason">
+          <CloudT id={PUBLISHER_REASON_KEYS[row.status_reason]} />
+        </KeyField>
+      )}
       <KeyField label="connect.cloud.review.field.website">
         {row.organization_url === null ? (
           <CloudT id="connect.cloud.review.website_none" />

@@ -36,6 +36,7 @@ import {
   upholdLines,
   deadlinePostedLine,
   deadlineWarningLine,
+  approveBlockedLine,
   type DecisionTarget,
 } from './present';
 
@@ -47,8 +48,42 @@ const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/
 const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
 const english = (key: CloudMessageKey) => CLOUD_REVIEW_MESSAGES[key as keyof typeof CLOUD_REVIEW_MESSAGES];
 
-/** P3 keys that are not in messages/ yet (or whose English changed after they were translated), in catalog order. */
-const PENDING_REVIEW = [] as const;
+/**
+ * P3 keys that are not in messages/ yet (or whose English changed after they were translated), in catalog order.
+ * connect_0004: field.reason and the reason keys are new; intro, published.intro, quest.deadline_passed, uphold.lock_card, effect.unverify,
+ * effect.suspend, effect.reject and effect.remove were reworded.
+ */
+const PENDING_REVIEW = [
+  'connect.cloud.review.intro',
+  'connect.cloud.review.field.reason',
+  'connect.cloud.review.published.intro',
+  'connect.cloud.review.quest.deadline_passed',
+  'connect.cloud.review.uphold.lock_card',
+  'connect.cloud.review.effect.unverify',
+  'connect.cloud.review.effect.suspend',
+  'connect.cloud.review.effect.reject',
+  'connect.cloud.review.effect.remove',
+  'connect.cloud.review.reason.label',
+  'connect.cloud.review.reason.choose',
+  'connect.cloud.review.reason.hint',
+  'connect.cloud.review.reason.publisher.identity_not_confirmed',
+  'connect.cloud.review.reason.publisher.website_mismatch',
+  'connect.cloud.review.reason.publisher.email_domain_mismatch',
+  'connect.cloud.review.reason.publisher.contact_person_unclear',
+  'connect.cloud.review.reason.publisher.rules_broken',
+  'connect.cloud.review.reason.publisher.profile_changed',
+  'connect.cloud.review.reason.publisher.upheld_reports',
+  'connect.cloud.review.reason.publisher.account_not_eligible',
+  'connect.cloud.review.reason.publisher.reinstated',
+  'connect.cloud.review.reason.quest.missing_information',
+  'connect.cloud.review.reason.quest.fee_or_upfront_payment',
+  'connect.cloud.review.reason.quest.source_not_official',
+  'connect.cloud.review.reason.quest.eligibility_unclear',
+  'connect.cloud.review.reason.quest.not_an_opportunity',
+  'connect.cloud.review.reason.quest.unsafe_or_inappropriate',
+  'connect.cloud.review.reason.quest.duplicate',
+  'connect.cloud.review.reason.unknown',
+] as const;
 
 /** The P3 source files (not tests, not fixtures) that name its keys. */
 const P3_FILES = ['./page.tsx', './review-page.tsx', './present.ts', './ui.tsx', './content.tsx', './review-view.tsx', './reports-view.tsx'];
@@ -56,7 +91,7 @@ const VIEW_FILES = ['./ui.tsx', './content.tsx', './review-view.tsx', './reports
 
 describe('P3 keys and the dictionaries', () => {
   it('exactly the keys in PENDING_REVIEW fall back to English; every other P3 key uses the dictionaries', () => {
-    expect(KEYS).toHaveLength(250);
+    expect(KEYS).toHaveLength(271);
     expect(PENDING).toEqual([...PENDING_REVIEW]);
     expect(TRANSLATED).toEqual(KEYS.filter((key) => !(PENDING_REVIEW as readonly string[]).includes(key)));
   });
@@ -113,6 +148,7 @@ describe('P3 keys are used, and only defined keys are used', () => {
       hoursLine(6),
       ...paymentLines(reviewQuest({ title: 'fee', goal: 'fee', eligibility: 'tuition', schedule: 'deposit', compensation: 'application fee' })),
       deadlineWarningLine('2026-11-30'),
+      approveBlockedLine({ status: 'in_review', deadline: '2026-11-30' }, '2026-12-07')!,
       deadlinePostedLine('2026-11-30'),
       ...reporterLines([report()], 'me'),
       ...upholdLines(report(), { now: null, reports: [report()] }),
@@ -191,6 +227,28 @@ describe('wording', () => {
     expect(english('connect.cloud.review.effect.unlock')).toMatch(/sharing stays off/);
     expect(english('connect.cloud.review.locked.intro')).toMatch(/sharing stays off/);
     for (const [key, text] of all) expect(text, key).not.toMatch(/13[–-]17|18 or over|\bage\b|\baged\b/i);
+  });
+
+  it('connect_0004: the automatic reasons name no count and no condition; the publisher sees the reason, not the note', () => {
+    // No count and no hint of one: no plural "reports", no number, no "multiple", "several", "repeated" or "again".
+    const upheld = english('connect.cloud.review.reason.publisher.upheld_reports');
+    expect(upheld).not.toMatch(/\breports\b|multiple|several|repeated|again|\d/i);
+    expect(upheld).not.toMatch(/\b(one|two|three|many|times|count)\b/i);
+    expect(english('connect.cloud.review.reason.publisher.account_not_eligible')).not.toMatch(/age|adult|18|13|birth|student|role|reviewer|country/i);
+    expect(english('connect.cloud.review.reason.hint')).toMatch(/publisher sees this reason/);
+    expect(english('connect.cloud.review.reason.hint')).toMatch(/note is only for reviewers/);
+    expect(english('connect.cloud.review.uphold.lock_card')).toMatch(/Invitations to the student that have not been answered are declined/);
+    // Every decision that needs a reason says that the publisher sees it, and not the note.
+    for (const key of [
+      'connect.cloud.review.effect.unverify',
+      'connect.cloud.review.effect.suspend',
+      'connect.cloud.review.effect.reject',
+      'connect.cloud.review.effect.remove',
+    ] as const) {
+      expect(english(key), key).toMatch(/The publisher sees .*the reason you choose, but not your note\.$/);
+    }
+    expect(english('connect.cloud.review.intro')).toMatch(/review log with your note, and with the reason/);
+    expect(english('connect.cloud.review.published.intro')).not.toMatch(/so a (reason|note) is required/);
   });
 
   it('external links say they open in a new tab', () => {

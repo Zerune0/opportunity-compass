@@ -110,7 +110,7 @@ async function pendingRow(reviewer: string, publisher: string): Promise<client.P
 
 async function verify(reviewer: string, publisher: string): Promise<void> {
   const row = await pendingRow(reviewer, publisher);
-  await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'verify', note: null, seenUpdatedAt: row.updated_at }));
+  await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'verify', reason: null, note: null, seenUpdatedAt: row.updated_at }));
 }
 
 async function newPublisher(reviewer: string, name: string, verified = true): Promise<string> {
@@ -131,7 +131,7 @@ async function publishedQuest(reviewer: string, publisher: string, title: string
   const draft = await value(client.insertQuestDraft(as(publisher), publisher, await content({ title })));
   await value(client.submitQuest(as(publisher), draft.id));
   const row = await inReviewRow(reviewer, draft.id);
-  await value(client.reviewQuest(as(reviewer), { questId: draft.id, decision: 'approve', note: null, seenSubmittedAt: row.submitted_at }));
+  await value(client.reviewQuest(as(reviewer), { questId: draft.id, decision: 'approve', reason: null, note: null, seenSubmittedAt: row.submitted_at }));
   return draft.id;
 }
 
@@ -213,6 +213,18 @@ describe('who is who, limits and vocabulary', () => {
     const r = await as(await db.newAccount('18_plus')).rpc('connect_review_publisher', { p_account: MISSING_ID, p_decision: 'verify', p_note: null });
     expect(r.error).toMatchObject({ code: 'PGRST202' });
   });
+
+  it('connect_0004: the old four-parameter review functions are gone (a call with the old parameters finds no function), the new ones answer', async () => {
+    const sb = as(await newReviewer());
+    const oldPublisher = await sb.rpc('connect_review_publisher', { p_account: MISSING_ID, p_decision: 'verify', p_note: null, p_seen_updated_at: null });
+    expect(oldPublisher.error).toMatchObject({ code: 'PGRST202' });
+    const oldQuest = await sb.rpc('connect_review_quest', { p_quest: MISSING_ID, p_decision: 'approve', p_note: null, p_seen_submitted_at: null });
+    expect(oldQuest.error).toMatchObject({ code: 'PGRST202' });
+    // The same calls with p_reason reach the functions (which find nothing to review).
+    const seen = '2026-01-01T00:00:00.000001+00:00';
+    expect(await codeOf(client.reviewPublisher(sb, { accountId: MISSING_ID, decision: 'verify', reason: null, note: null, seenUpdatedAt: seen }))).toBe('not_found');
+    expect(await codeOf(client.reviewQuest(sb, { questId: MISSING_ID, decision: 'approve', reason: null, note: null, seenSubmittedAt: seen }))).toBe('not_found');
+  });
 });
 
 // ───────────────────────────── 验收 1 ─────────────────────────────
@@ -261,10 +273,10 @@ describe('1. an unverified publisher cannot get a quest out', () => {
   it('a verification with the seen version passed through a JS Date is stale; with the exact text it works', async () => {
     const row = await pendingRow(reviewer, publisher);
     expect(row.updated_at).toMatch(/\.\d{1,6}\+00:00$/);
-    expect(await codeOf(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'verify', note: null, seenUpdatedAt: viaDate(row.updated_at) }))).toBe('stale');
+    expect(await codeOf(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'verify', reason: null, note: null, seenUpdatedAt: viaDate(row.updated_at) }))).toBe('stale');
     expect(await statusOf('connect_publishers', publisher)).toBe('unverified');
-    expect(await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'verify', note: null, seenUpdatedAt: row.updated_at }))).toBeNull();
-    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ activePublisher: true, publisher: { status: 'verified' } });
+    expect(await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'verify', reason: null, note: null, seenUpdatedAt: row.updated_at }))).toBeNull();
+    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ activePublisher: true, publisher: { status: 'verified', status_reason: null } });
   });
 
   it('once verified it can submit; a submitted quest is no longer editable as a draft and can never be deleted', async () => {
@@ -283,7 +295,7 @@ describe('1. an unverified publisher cannot get a quest out', () => {
 
   it('editing the verified profile sends it back to unverified (and the quest cannot be submitted again)', async () => {
     expect(await value(client.updatePublisher(as(publisher), { displayName: 'Tideline Club', kind: 'student_club', organizationUrl: null, description: 'We study tide pools.' }))).toBeNull();
-    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ activePublisher: false, publisher: { status: 'unverified', description: 'We study tide pools.' } });
+    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ activePublisher: false, publisher: { status: 'unverified', status_reason: 'profile_changed', description: 'We study tide pools.' } });
     expect(await codeOf(client.submitQuest(as(publisher), quest))).toBe('not_verified');
   });
 });
@@ -318,25 +330,28 @@ describe('2. students do not see a quest before it is approved', () => {
   it('the reviewer sees both with the publisher; an approval with a Date-rounded submitted_at is stale', async () => {
     const row = await inReviewRow(reviewer, approved);
     expect(row.publisher).toEqual({ display_name: 'Harbor Science Lab', kind: 'research_group', status: 'verified' });
-    expect(await codeOf(client.reviewQuest(as(reviewer), { questId: approved, decision: 'approve', note: null, seenSubmittedAt: viaDate(row.submitted_at as string) }))).toBe('stale');
+    expect(await codeOf(client.reviewQuest(as(reviewer), { questId: approved, decision: 'approve', reason: null, note: null, seenSubmittedAt: viaDate(row.submitted_at as string) }))).toBe('stale');
     const other = await inReviewRow(reviewer, rejected);
-    expect(await codeOf(client.reviewQuest(as(reviewer), { questId: rejected, decision: 'reject', note: '  ', seenSubmittedAt: other.submitted_at }))).toBe('note_required');
-    expect(await value(client.reviewQuest(as(reviewer), { questId: rejected, decision: 'reject', note: 'Please describe the schedule.', seenSubmittedAt: other.submitted_at }))).toBeNull();
+    // connect_0004 改了这一条：拒绝不再要求备注，而是要求原因（以前没有备注是 note_required）。
+    expect(await codeOf(client.reviewQuest(as(reviewer), { questId: rejected, decision: 'reject', reason: null, note: 'Please describe the schedule.', seenSubmittedAt: other.submitted_at }))).toBe('reason_required');
+    expect(await value(client.reviewQuest(as(reviewer), { questId: rejected, decision: 'reject', reason: 'missing_information', note: '  ', seenSubmittedAt: other.submitted_at }))).toBeNull();
     expect(await listedIds(student)).not.toContain(approved);
   });
 
   it('approved: now listed, with the publisher name; the rejected one never is', async () => {
     const row = await inReviewRow(reviewer, approved);
-    expect(await value(client.reviewQuest(as(reviewer), { questId: approved, decision: 'approve', note: null, seenSubmittedAt: row.submitted_at }))).toBeNull();
+    expect(await value(client.reviewQuest(as(reviewer), { questId: approved, decision: 'approve', reason: null, note: null, seenSubmittedAt: row.submitted_at }))).toBeNull();
     const listed = await value(client.fetchPublishedQuests(as(student)));
     expect(listed.find((q) => q.id === approved)).toMatchObject({ title: 'Approved later', publisher_id: publisher, publisher_name: 'Harbor Science Lab', publisher_kind: 'research_group' });
     expect(listed.map((q) => q.id)).not.toContain(rejected);
-    expect((await rows(client.fetchMyQuests(as(publisher), publisher))).map((q) => [q.id, q.status]).sort()).toEqual(
+    expect((await rows(client.fetchMyQuests(as(publisher), publisher))).map((q) => [q.id, q.status, q.review_reason]).sort()).toEqual(
       [
-        [approved, 'published'],
-        [rejected, 'rejected'],
+        [approved, 'published', null],
+        [rejected, 'rejected', 'missing_information'],
       ].sort(),
     );
+    // The student list has no review fields.
+    expect(Object.keys(listed.find((q) => q.id === approved) ?? {})).not.toContain('review_reason');
   });
 
   it('withdrawn back to a draft: gone from the list at once', async () => {
@@ -522,6 +537,7 @@ describe('4. report → reviewer decision → suspension', () => {
     expect(await codeOf(client.handleReport(as(reviewer), { reportId: r1, decision: 'uphold', note: ' ' }))).toBe('note_required');
     expect(await value(client.handleReport(as(reviewer), { reportId: r1, decision: 'uphold', note: 'A deposit is a fee.' }))).toBeNull();
     expect(await statusOf('connect_quests', q1)).toBe('removed');
+    expect((await rows(client.fetchMyQuests(as(publisher), publisher))).find((q) => q.id === q1)?.review_reason).toBe('upheld_report');
     expect((await rows(client.fetchQuestsForReview(as(reviewer), 'published'))).map((q) => q.id)).not.toContain(q1);
     expect(await statusOf('connect_publishers', publisher)).toBe('verified');
     expect(await codeOf(client.handleReport(as(reviewer), { reportId: r1, decision: 'dismiss', note: 'Again.' }))).toBe('bad_transition');
@@ -539,7 +555,7 @@ describe('4. report → reviewer decision → suspension', () => {
     });
     expect(await value(client.handleReport(as(reviewer), { reportId: r2, decision: 'uphold', note: 'Second independent report.' }))).toBeNull();
 
-    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ activePublisher: false, publisher: { status: 'suspended' } });
+    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ activePublisher: false, publisher: { status: 'suspended', status_reason: 'upheld_reports' } });
     expect((await rows(client.fetchPublishersForReview(as(reviewer), 'suspended'))).map((p) => p.account_id)).toContain(publisher);
     // Its other published quest went back to review, and nothing of it is listed.
     expect((await inReviewRow(reviewer, q2)).publisher).toMatchObject({ status: 'suspended' });
@@ -548,9 +564,13 @@ describe('4. report → reviewer decision → suspension', () => {
     expect(listed).not.toContain(q2);
   });
 
-  it('a suspended publisher cannot submit, invite or edit its profile; the log records who decided what', async () => {
-    const draft = await value(client.insertQuestDraft(as(publisher), publisher, await content({ title: 'After suspension' })));
-    expect(await codeOf(client.submitQuest(as(publisher), draft.id))).toBe('suspended');
+  it('a suspended publisher cannot save a draft, submit, invite or edit its profile, but can still delete a draft; the log records who decided what', async () => {
+    // connect_0004 改了这里：停用的发布者连草稿也存不了、改不了（以前能存、只是提交不了）；删除仍然可以。
+    expect(await codeOf(client.insertQuestDraft(as(publisher), publisher, await content({ title: 'After suspension' })))).toBe('suspended');
+    const [{ id: draft }] = await db.admin<{ id: string }>(`insert into public.connect_quests (publisher_id, title) values ($1, 'Saved by the service') returning id`, [publisher]);
+    expect(await codeOf(client.updateQuestDraft(as(publisher), draft, await content({ title: 'Edited after suspension' })))).toBe('suspended');
+    expect(await codeOf(client.submitQuest(as(publisher), draft))).toBe('suspended');
+    expect(await value(client.deleteQuest(as(publisher), draft))).toBeNull();
     expect(await codeOf(client.sendInvitation(as(publisher), MISSING_ID, q2))).toBe('suspended');
     expect(await codeOf(client.updatePublisher(as(publisher), { displayName: 'New name', kind: 'nonprofit', organizationUrl: null, description: null }))).toBe('suspended');
 
@@ -562,10 +582,12 @@ describe('4. report → reviewer decision → suspension', () => {
     expect(await rows(client.fetchReviewLog(as(reviewer), { targetKind: 'report', targetId: r2, limit: 1 }))).toHaveLength(1);
   });
 
-  it('reinstating needs a note and does not republish anything', async () => {
-    expect(await codeOf(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', note: null, seenUpdatedAt: null }))).toBe('note_required');
-    expect(await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', note: 'Appeal accepted.', seenUpdatedAt: null }))).toBeNull();
+  it('reinstating takes no reason, the note is optional, and it does not republish anything', async () => {
+    // connect_0004 改了这一条：以前没有备注是 note_required；现在备注可选，选了原因是 invalid_input（原因由数据库自动填 reinstated）。
+    expect(await codeOf(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', reason: 'rules_broken', note: 'Appeal accepted.', seenUpdatedAt: null }))).toBe('invalid_input');
+    expect(await value(client.reviewPublisher(as(reviewer), { accountId: publisher, decision: 'reinstate', reason: null, note: null, seenUpdatedAt: null }))).toBeNull();
     expect(await statusOf('connect_publishers', publisher)).toBe('unverified');
+    expect(await value(client.fetchIdentity(as(publisher)))).toMatchObject({ publisher: { status: 'unverified', status_reason: 'reinstated' } });
     expect(await statusOf('connect_quests', q2)).toBe('in_review');
     expect(await listedIds(s2)).not.toContain(q2);
   });
@@ -643,7 +665,7 @@ describe('B1. values the database stores never take a reviewer queue down', () =
     for (const id of odd) expect(ids).toContain(id);
     // The honest one can still be verified from the queue.
     const row = queue.rows.find((p) => p.account_id === honest);
-    expect(await value(client.reviewPublisher(as(reviewer), { accountId: honest, decision: 'verify', note: null, seenUpdatedAt: row?.updated_at ?? null }))).toBeNull();
+    expect(await value(client.reviewPublisher(as(reviewer), { accountId: honest, decision: 'verify', reason: null, note: null, seenUpdatedAt: row?.updated_at ?? null }))).toBeNull();
   });
 
   it('a year-10000 end date, a BC start date and a U+00A0 in the source address: the in-review queue and the own list still load', async () => {
@@ -662,7 +684,7 @@ describe('B1. values the database stores never take a reviewer queue down', () =
     expect((await rows(client.fetchMyQuests(as(publisher), publisher))).map((q) => q.id).sort()).toEqual([far, spacey].sort());
     // The reviewer can still decide with the seen version.
     expect(
-      await value(client.reviewQuest(as(reviewer), { questId: far, decision: 'reject', note: 'Please check the dates.', seenSubmittedAt: farRow?.submitted_at ?? null })),
+      await value(client.reviewQuest(as(reviewer), { questId: far, decision: 'reject', reason: 'missing_information', note: 'Please check the dates.', seenSubmittedAt: farRow?.submitted_at ?? null })),
     ).toBeNull();
   });
 });

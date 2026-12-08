@@ -3,7 +3,8 @@
  * - 容器（./review-page）是 "use client" 文件；视图、界面小件、纯函数和服务器页面不是；服务器页面只给元数据、看开关、渲染容器。
  * - Supabase 只在容器里：getSupabase 只在 effect（账号准备好之后）和事件处理里；读数据的 effect 在没有账号时
  *   getSupabase 之前就返回，读都在 window.setTimeout 里，离开时取消计时器、丢掉晚到的结果。页面从不直接 sb.from / sb.rpc。
- * - cloudToday() 只有一处，在读任务的那个加载函数里（只在计时器里调用）；没有 Date、浏览器存储、window.confirm。
+ * - cloudToday() 只在读任务的那个加载函数里（只在计时器里调用）和事件处理里（打开决定、重读任务、发送之前，connect_0004）；
+ *   没有 Date、浏览器存储、window.confirm。
  * - 写（reviewPublisher / reviewQuest / handleReport / unlockTalent）只在 send 里，看到的那一版原样传回（第 1 条）。
  * - 容器按账号重新挂载（key）；只有审核人才读。
  */
@@ -95,10 +96,14 @@ describe('the container', () => {
     expect(src).toMatch(/fetchReviewLog\(sb, \{ targetKind: null, targetId: null, limit: LOG_LIMIT \}\)/);
   });
 
-  it('cloudToday() once, in the quests loader, which only useLoad calls (inside its timer)', () => {
-    expect(src.match(/cloudToday\(\)/g)).toHaveLength(1);
+  it('cloudToday() only in the quests loader (inside its timer) and in event handlers: ask, the quest re-read and decide (connect_0004)', () => {
+    expect(src.match(/cloudToday\(\)/g)).toHaveLength(4);
     expect(src).toMatch(/const loadQuests = useCallback\(\(sb: ConnectSupabase, alive: \(\) => boolean\) => \{\s*setToday\(cloudToday\(\)\);/);
     expect(src.match(/\bloadQuests\b/g)).toHaveLength(2);
+    const handler = (name: string) => new RegExp(`const ${name} = (?:async )?\\([^)]*\\)[^=]*=> \\{([\\s\\S]*?)\\n {2}\\};`).exec(src)?.[1] ?? '';
+    expect(handler('ask')).toMatch(/const day = cloudToday\(\);\s*setToday\(day\);\s*if \(decisionBlocked\(target, lists, day\)\)/);
+    expect(handler('decide')).toMatch(/const day = cloudToday\(\);\s*setToday\(day\);\s*const refusal = decisionRefusal\(d, me, lists, day\);/);
+    expect(handler('recheck')).toMatch(/target\.kind === "quest"\) \{\s*setToday\(cloudToday\(\)\);\s*const q = await readQuests\(sb\)/);
   });
 
   it('remounts per account; one write at a time', () => {

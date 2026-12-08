@@ -10,7 +10,12 @@
  *   日期不对、结束早于开始）挡住保存；提交审核时 questProblems 的全部问题都要先解决，再按 submitQuestRefusal 的顺序预先检查。
  * - 审核 T-1：正式链接和组织网址还要页面能把它做成链接（../safe-link 的 safeHttpsUrl）；不能的（link_not_exact）存草稿、
  *   送审、保存资料都挡住，请发布者照地址栏复制出来的样子粘贴。数据库的规则不变。
- * - 「verified」只说审核人核对过机构身份；被退回、被移除时说是审核人决定的、理由不在这里显示（决定 1）；
+ * - 「verified」只说审核人核对过机构身份；被退回、被移除时说是审核人决定的；审核人的说明不在这里显示（决定 1）。
+ *   connect_0004 起显示记下的固定原因（PUBLISHER_REASON_KEYS / QUEST_REASON_KEYS：资料的「Reason」、任务下面的「Reason」，
+ *   撤回成草稿的被退回任务也留着；本页不认识的原因说一句中性的话；暂停却没有记下原因时说这个决定没有记下原因）。
+ * - connect_0004 的两道防护（同数据库的触发器，saveQuestDraftRefusal）：暂停时不能新建、修改草稿；已有
+ *   CONNECT_LIMITS.drafts_per_publisher 条草稿时不能新建。「Write a new quest」是灰的，上方说为什么；数据库说
+ *   draft_limit 时用同一句，说 suspended 时说看本页的资料（原因在那里）。写着的时候被暂停了，表单只读地留着。
  *   删除被拒绝只说「提交过审核的不能删除」（接口说明第 7 节第 29 条）。
  * - 用户打的字（任务标题）嵌进句子时经 ../text 的 isolate 包起来；单独显示时界面用 <bdi>。
  */
@@ -36,6 +41,7 @@ import {
   publisherUpdateResets,
   questProblems,
   questTransition,
+  saveQuestDraftRefusal,
   type CloudQuestContent,
   type CloudQuestContentField,
   type CloudQuestFormat,
@@ -43,8 +49,11 @@ import {
   type CloudQuestProblemCode,
   type PublisherProfileFields,
   type PublisherProfileProblem,
+  type PublisherReason,
   type PublisherStatus,
+  type QuestReason,
   type QuestStatus,
+  type UnknownReason,
 } from '@/lib/connect/cloud/rules';
 import type { OpportunityCategory, PublisherKind } from '@/lib/types';
 import { OPPORTUNITY_CATEGORIES } from '@/lib/validation';
@@ -444,12 +453,84 @@ export const QUEST_FORM_GROUPS: readonly { legend: TextKey; fields: readonly Clo
   { legend: { cloud: 'connect.cloud.publisher.group.deadline_link' }, fields: ['deadline', 'source_url'] },
 ];
 
-/** 发布者状态的白话（与「你在 Connect 里是谁」那一行相同的句子，../messages/common.en.ts）。 */
+/**
+ * 发布者状态的白话（与「你在 Connect 里是谁」那一行相同的句子，../messages/common.en.ts）。暂停那一句是本页自己的
+ * （connect_0004：原因就在下面一行，所以不说「原因不在这里显示」）。
+ */
 export const PUBLISHER_STATUS_KEYS: Readonly<Record<PublisherStatus, CloudMessageKey>> = {
   unverified: 'connect.cloud.common.publisher_status.unverified',
   verified: 'connect.cloud.common.publisher_status.verified',
-  suspended: 'connect.cloud.common.publisher_status.suspended',
+  suspended: 'connect.cloud.publisher.profile.status_suspended',
 };
+
+// ───────────────────────────── 原因（connect_0004） ─────────────────────────────
+
+/** 发布者现在不是「已核验」的原因（status_reason），给发布者本人看的那一句；本页不认识的原因说一句中性的话。 */
+export const PUBLISHER_REASON_KEYS: Readonly<Record<PublisherReason | UnknownReason, CloudMessageKey>> = {
+  identity_not_confirmed: 'connect.cloud.publisher.reason.identity_not_confirmed',
+  website_mismatch: 'connect.cloud.publisher.reason.website_mismatch',
+  email_domain_mismatch: 'connect.cloud.publisher.reason.email_domain_mismatch',
+  contact_person_unclear: 'connect.cloud.publisher.reason.contact_person_unclear',
+  rules_broken: 'connect.cloud.publisher.reason.rules_broken',
+  profile_changed: 'connect.cloud.publisher.reason.profile_changed',
+  upheld_reports: 'connect.cloud.publisher.reason.upheld_reports',
+  account_not_eligible: 'connect.cloud.publisher.reason.account_not_eligible',
+  reinstated: 'connect.cloud.publisher.reason.reinstated',
+  unknown: 'connect.cloud.publisher.reason.unknown',
+};
+
+/** 任务被退回或移除的原因（review_reason），给发布者本人看的那一句。 */
+export const QUEST_REASON_KEYS: Readonly<Record<QuestReason | UnknownReason, CloudMessageKey>> = {
+  missing_information: 'connect.cloud.publisher.quest_reason.missing_information',
+  fee_or_upfront_payment: 'connect.cloud.publisher.quest_reason.fee_or_upfront_payment',
+  source_not_official: 'connect.cloud.publisher.quest_reason.source_not_official',
+  eligibility_unclear: 'connect.cloud.publisher.quest_reason.eligibility_unclear',
+  not_an_opportunity: 'connect.cloud.publisher.quest_reason.not_an_opportunity',
+  unsafe_or_inappropriate: 'connect.cloud.publisher.quest_reason.unsafe_or_inappropriate',
+  duplicate: 'connect.cloud.publisher.quest_reason.duplicate',
+  upheld_report: 'connect.cloud.publisher.quest_reason.upheld_report',
+  unknown: 'connect.cloud.publisher.reason.unknown',
+};
+
+/**
+ * 资料的「Reason」那一行：未核验、暂停时是记下的原因；暂停却没有记下原因（connect_0004 之前）时说没有记下；
+ * 已核验（原因一定为空）、或未核验又没有原因（刚注册）时没有这一行（null）。
+ */
+export function publisherReasonLine(p: Pick<PublisherRow, 'status' | 'status_reason'>): CloudLine | null {
+  if (p.status === 'verified') return null;
+  if (p.status_reason !== null) return cloudLine(PUBLISHER_REASON_KEYS[p.status_reason]);
+  return p.status === 'suspended' ? cloudLine('connect.cloud.publisher.reason.none') : null;
+}
+
+/**
+ * 任务下面的原因：被退回、被移除的是记下的原因（没有记下时说没有）；撤回成草稿的被退回任务留着原因（重新送审时清空），
+ * 草稿上也显示；其余没有（null）。
+ */
+export function questReasonLine(q: Pick<QuestRow, 'status' | 'review_reason'>): CloudLine | null {
+  if (q.status === 'rejected' || q.status === 'removed') {
+    return cloudLine(q.review_reason === null ? 'connect.cloud.publisher.reason.none' : QUEST_REASON_KEYS[q.review_reason]);
+  }
+  return q.status === 'draft' && q.review_reason !== null ? cloudLine(QUEST_REASON_KEYS[q.review_reason]) : null;
+}
+
+/** 自己现在的草稿数（包括撤回成草稿的）；列表还没读到时为 null。列表只读了一部分时是「至少这么多」，数据库按全部算。 */
+export const draftCountOf = (quests: Loadable<QuestRow[]>): number | null =>
+  quests.status === 'ready' ? quests.value.filter((q) => q.status === 'draft').length : null;
+
+/**
+ * 存草稿之前（connect_0004，同数据库的触发器，rules 的 saveQuestDraftRefusal）：暂停 → suspended（新建、修改都不行）；
+ * 新建、已有 CONNECT_LIMITS.drafts_per_publisher 条草稿 → draft_limit（修改不看数量）。questId 为 null = 新建。
+ * 列表还没读到时不知道有几条：不按数量拦（数据库再查）。
+ */
+export function draftSaveRefusal(status: PublisherStatus, quests: Loadable<QuestRow[]>, questId: string | null): 'suspended' | 'draft_limit' | null {
+  return saveQuestDraftRefusal({ publisherStatus: status, isNew: questId === null, draftCount: draftCountOf(quests) ?? 0 });
+}
+
+/** 「Write a new quest」不能用时，按钮上方的那一句。 */
+export const newDraftLine = (refusal: 'suspended' | 'draft_limit'): CloudLine =>
+  refusal === 'suspended'
+    ? cloudLine('connect.cloud.publisher.quests.suspended')
+    : cloudLine('connect.cloud.publisher.quests.draft_limit', { limit: CONNECT_LIMITS.drafts_per_publisher });
 
 /** 可能表示「学生要付钱」的词：每个字段一句提醒（不挡保存或提交，只提醒）。 */
 export function paymentWarnings(form: QuestForm): { field: CloudQuestContentField; line: CloudLine }[] {
@@ -487,7 +568,7 @@ export function questGroups(quests: readonly QuestRow[]): { status: QuestStatus;
 
 /**
  * 一个任务的状态，用白话：草稿（提交过的说明不能删除）、等审核、已发布（资料没核实时说对学生隐藏；截止日期过了说学生看不到了）、
- * 被退回 / 被移除（审核人决定的，理由不在这里显示；移除是最终的）。
+ * 被退回 / 被移除（审核人决定的；移除是最终的）。原因另起一行（questReasonLine）。
  */
 export function questStatusLine(q: QuestRow, publisherStatus: PublisherStatus, today: string | null): CloudLine {
   switch (q.status) {
@@ -547,9 +628,20 @@ export function dailyLine(limits: ConnectDailyNumbers | null, counts: ConnectDai
 /** 写失败时的一句话：网络 / 读不懂时说「不知道做没做成」（../errors 的 write）。 */
 export const writeProblemLine = (code: ConnectClientError): CloudLine => cloudLine(cloudErrorKey(code, 'write'));
 
+/**
+ * 本页写被拒绝时的一句：暂停（connect_0004）说看本页的资料（原因在那里）；草稿已到上限用「Write a new quest」上方的
+ * 同一句（newDraftLine，页面自己挡住和数据库拒绝说的一样）；其余同 writeProblemLine。
+ */
+export const publisherProblemLine = (code: ConnectClientError): CloudLine =>
+  code === 'suspended'
+    ? cloudLine('connect.cloud.publisher.suspended_refused')
+    : code === 'draft_limit'
+      ? newDraftLine('draft_limit')
+      : writeProblemLine(code);
+
 /** 改草稿时数据库没改任何一行：任务已经不是草稿了。 */
 export const updateProblemLine = (code: ConnectClientError): CloudLine =>
-  code === 'bad_transition' ? cloudLine('connect.cloud.publisher.no_longer_draft') : writeProblemLine(code);
+  code === 'bad_transition' ? cloudLine('connect.cloud.publisher.no_longer_draft') : publisherProblemLine(code);
 
 /** 删除被拒绝：只说提交过的不能删除（不暗示举报）。 */
 export const deleteProblemLine = (code: ConnectClientError): CloudLine =>
@@ -683,6 +775,8 @@ export const FOCUS_IDS = {
   questEditor: 'cloud-quest-editor',
   questConfirm: 'cloud-quest-confirm',
   questNew: 'cloud-quest-new',
+  /** 「Write a new quest」不能用的原因（按钮是灰的时，关掉表单后焦点到这里）。 */
+  questNewUnavailable: 'cloud-quest-new-unavailable',
 } as const;
 
 /** 新的焦点请求（n 加一：同一个目标也会再移一次）。 */

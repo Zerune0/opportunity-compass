@@ -6,8 +6,9 @@
  * - 框架的各种状态；不能用这个页面的身份（13–17 岁、审核人）只看到一句和回首页的链接。
  * - 注册：说明发布者是什么、一开始没有核实、核实前只能存草稿、审核人核对什么（官方网站、机构域名的邮箱、负责人）；
  *   表单的问题清单、逐项问题、写失败、注册成功之后。
- * - 资料：状态的白话（不说是谁、为什么）；已核实时编辑先说明会退回未核实，保存前在页面里再问一次（决定 9）；暂停时只读。
- * - 任务：按状态分组、每组 20 条和「Show more」（决定 11）、被退回 / 被移除只说是审核人决定的、理由不在这里（决定 1）、
+ * - 资料：状态的白话（不说是谁）、存下的理由用白话写在自己的一行（connect_0004）；已核实时编辑先说明会退回未核实，
+ *   保存前在页面里再问一次（决定 9）；暂停时只读，写到一半的表单留着、只读、只能关掉，上面说为什么（L7）。
+ * - 任务：按状态分组、每组 20 条和「Show more」（决定 11）、被退回 / 被移除说是审核人决定的、存下的理由用白话（connect_0004）、
  *   撤回已发布的任务之前说清楚会发生什么（决定 9）、删除只有从没提交过的草稿、删除被拒绝不暗示举报。
  * - 写任务的表单：16 个字段都有标签，五个部分，两个确认，逐项问题，付款的词只是提醒。
  * - 可访问性：一个 h1、标题按顺序、按钮有 type 和 min-h-11、每个控件有标签、结果 role="status"、问题 role="alert"。
@@ -16,6 +17,8 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PublisherRow } from '@/lib/connect/cloud/client';
+import { CONNECT_LIMITS } from '@/lib/connect/cloud/rules';
 import type { ReadyIdentity } from '../access';
 import {
   ALL_READY,
@@ -101,6 +104,7 @@ const buttons = (html: string) => [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)
 const buttonTexts = (html: string) => buttons(html).map((b) => b.text);
 const alerts = (html: string) => [...html.matchAll(/<(\w+)[^>]*role="alert"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOf(m[2]));
 const statuses = (html: string) => [...html.matchAll(/<(\w+)[^>]*role="status"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOf(m[2]));
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function expectAccessible(html: string) {
   expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
@@ -319,18 +323,26 @@ describe('the publisher profile', () => {
     expectNoPromises(html);
   });
 
-  it('suspended: read-only, never says who or why; no edit, no new quest, no quest editor', () => {
+  it('suspended: read-only, never says who; the reason in its own row (connect_0004); "Write a new quest" disabled with why; no edit, no quest editor', () => {
     for (const me of [PUBLISHER_SUSPENDED, PUBLISHER_13_17]) {
       const html = page(ready(me), {
         ...quests(questRow(), questRow({ first_submitted_at: '2026-12-02T10:00:00+00:00' }), questRow({ status: 'published', first_submitted_at: '2026-12-02T10:00:00+00:00' })),
-        editor: { questId: null, form: emptyQuestForm(), problems: [], heading: null },
       });
       const text = textOf(body(html));
       expect(text).toContain(t('connect.cloud.publisher.profile.suspended'));
-      expect(text).toContain('The reason is not shown here.');
+      expect(text).toContain(`Status ${t('connect.cloud.publisher.profile.status_suspended')} Reason ${t('connect.cloud.publisher.reason.none')}`);
+      expect(text).not.toContain('The reason is not shown here.');
       expect(text).not.toMatch(/\breviewer suspended|suspended by|because\b/i);
       const labels = buttonTexts(body(html));
-      for (const label of ['Edit profile', 'Write a new quest', 'Edit', 'Send for review', 'Save draft']) expect(labels, label).not.toContain(label);
+      for (const label of ['Edit profile', 'Edit', 'Send for review', 'Save draft']) expect(labels, label).not.toContain(label);
+      // "Write a new quest" is shown but cannot be pressed; the sentence above it says why, with the reason.
+      const newQuest = buttons(body(html)).filter((b) => b.text === 'Write a new quest');
+      expect(newQuest).toHaveLength(1);
+      expect(newQuest[0].tag).toContain('disabled=""');
+      expect(newQuest[0].tag).toContain('aria-describedby="cloud-quest-new-unavailable"');
+      expect(textOf(from(html, 'cloud-quest-new-unavailable'))).toMatch(
+        new RegExp(`^${escapeRegExp(`${t('connect.cloud.publisher.quests.suspended')} Reason ${t('connect.cloud.publisher.reason.none')} Write a new quest`)}`),
+      );
       // What is still possible: withdraw, and delete a draft that was never sent for review.
       expect(labels.filter((l) => l === 'Delete draft')).toHaveLength(1);
       expect(labels.filter((l) => l === 'Withdraw to draft')).toHaveLength(1);
@@ -339,6 +351,88 @@ describe('the publisher profile', () => {
       expect(text).not.toMatch(/\b(aged?|adult|minor|13|17|18)\b/i);
       expectAccessible(html);
     }
+  });
+
+  it('L7: suspended while a form was open: the form stays read-only with what was typed, why is above it, only "Close without saving" is left', () => {
+    const draft = questRow();
+    const typed = { ...emptyQuestForm(), title: 'Robot club open day', goal: 'Build a robot together.', format: 'online' as const, no_fee: true };
+    for (const questId of [null, draft.id]) {
+      const html = page(ready(PUBLISHER_SUSPENDED), {
+        ...quests(draft),
+        editor: { questId, form: typed, problems: [], heading: null },
+        questNotice: problem(cloudLine('connect.cloud.publisher.suspended_refused')),
+      });
+      const editor = from(html, 'cloud-quest-editor').split('</form>')[0];
+      // What was typed is still there and can be selected and copied: text fields are read-only, choices disabled.
+      const title = /<input id="cloud-quest-title"[^>]*>/.exec(editor)?.[0] ?? '';
+      expect(title).toContain('value="Robot club open day"');
+      expect(title).toContain('readOnly=""');
+      expect(title).not.toContain('disabled');
+      expect(editor).toMatch(/<textarea id="cloud-quest-goal"[^>]*readOnly=""[^>]*>Build a robot together\.<\/textarea>/);
+      for (const field of editor.match(/<(input|textarea)\b[^>]*>/g) ?? []) {
+        if (/type="(radio|checkbox)"/.test(field)) expect(field).toContain('disabled=""');
+        else expect(field).toContain('readOnly=""');
+      }
+      const choices = editor.match(/<select\b[^>]*>|<input\b[^>]*type="(radio|checkbox)"[^>]*>/g) ?? [];
+      expect(choices.length).toBe(6); // category, three formats, two confirmations
+      for (const choice of choices) expect(choice).toContain('disabled=""');
+      expect(editor).toMatch(/<input id="cloud-quest-no_fee"[^>]*disabled=""[^>]*checked=""/);
+      expect(editor).toMatch(/<input id="cloud-quest-format"[^>]*disabled=""[^>]*checked=""[^>]*value="online"/);
+      // Nothing can be saved; the form can be closed.
+      expect(buttonTexts(editor)).toEqual(['Close without saving']);
+      expect(editor).not.toContain(t('connect.cloud.publisher.editor.intro'));
+      // Why: the sentence and the reason, above the form, and the form points to it.
+      expect(textOf(from(html, 'cloud-quest-new-unavailable'))).toMatch(
+        new RegExp(`^${escapeRegExp(`${t('connect.cloud.publisher.quests.suspended')} Reason ${t('connect.cloud.publisher.reason.none')}`)}`),
+      );
+      expect(html.indexOf('id="cloud-quest-new-unavailable"')).toBeLessThan(html.indexOf('id="cloud-quest-editor"'));
+      expect(/<form id="cloud-quest-editor"[^>]*>/.exec(html)?.[0]).toContain('aria-describedby="cloud-quest-new-unavailable"');
+      expect(alerts(html)).toContain(`Problem: ${t('connect.cloud.publisher.suspended_refused')}`);
+      // "Write a new quest" is not shown while the form is open.
+      expect(buttonTexts(body(html))).not.toContain('Write a new quest');
+      expectAccessible(html);
+    }
+    // Not suspended: the form is editable, with its buttons and intro.
+    const open = page(ready(PUBLISHER_VERIFIED), { ...quests(draft), editor: { questId: null, form: typed, problems: [], heading: null } });
+    const form = from(open, 'cloud-quest-editor').split('</form>')[0];
+    expect(form).not.toContain('readOnly');
+    expect(form).not.toContain('disabled');
+    expect(form).not.toContain('aria-describedby="cloud-quest-new-unavailable"');
+    expect(buttonTexts(form)).toEqual(['Save draft', 'Save and send for review', 'Close without saving']);
+    expect(open).not.toContain('cloud-quest-new-unavailable');
+  });
+
+  it('connect_0004: the stored reason in words: automatic ones name no count or condition; one this page does not know is neutral; none when verified', () => {
+    const suspendedWith = (status_reason: PublisherRow['status_reason']): ReadyIdentity => ({
+      ...PUBLISHER_SUSPENDED,
+      publisher: { ...PUBLISHER_SUSPENDED.publisher!, status_reason },
+    });
+    const CASES: [ReadyIdentity, string][] = [
+      [suspendedWith('upheld_reports'), 'A review upheld what was reported about you and your quests, so your profile is suspended.'],
+      [suspendedWith('account_not_eligible'), 'Your account no longer meets the conditions for publishers.'],
+      [suspendedWith('rules_broken'), 'You broke the posting rules.'],
+      [suspendedWith('unknown'), 'A reason this page does not know.'],
+      [
+        { ...PUBLISHER_UNVERIFIED, publisher: { ...PUBLISHER_UNVERIFIED.publisher!, status_reason: 'profile_changed' } },
+        "Your profile changed, so a reviewer has to check your organization's identity again.",
+      ],
+      [
+        { ...PUBLISHER_UNVERIFIED, publisher: { ...PUBLISHER_UNVERIFIED.publisher!, status_reason: 'identity_not_confirmed' } },
+        "A reviewer could not confirm your organization's identity.",
+      ],
+    ];
+    for (const [me, line] of CASES) {
+      const html = page(ready(me), quests());
+      const text = textOf(body(html));
+      expect(text, line).toContain(`Reason ${line}`);
+      expect(text, line).not.toMatch(/\b\d+ (reports?|times)\b/);
+      expectAccessible(html);
+      expectNoPromises(html);
+    }
+    // The unverified ones can still write drafts.
+    const unverified = page(ready(CASES[4][0]), quests());
+    expect(unverified).not.toContain('cloud-quest-new-unavailable');
+    for (const me of [PUBLISHER_VERIFIED, PUBLISHER_UNVERIFIED]) expect(textOf(body(page(ready(me), quests())))).not.toMatch(/\bReason\b/);
   });
 });
 
@@ -380,13 +474,13 @@ describe('own quests', () => {
     expectAccessible(html);
   });
 
-  it('groups in order, each with its status in plain words; rejected and removed never show a reason (decision 1)', () => {
+  it('groups in order, each with its status in plain words; rejected and removed show the stored reason (connect_0004)', () => {
     const sent = '2026-12-02T10:00:00+00:00';
     const html = page(
       ready(PUBLISHER_VERIFIED),
       quests(
-        questRow({ status: 'removed', title: 'Removed one', first_submitted_at: sent }),
-        questRow({ status: 'rejected', title: 'Rejected one', first_submitted_at: sent }),
+        questRow({ status: 'removed', title: 'Removed one', first_submitted_at: sent, review_reason: 'upheld_report' }),
+        questRow({ status: 'rejected', title: 'Rejected one', first_submitted_at: sent, review_reason: 'fee_or_upfront_payment' }),
         questRow({ status: 'published', title: 'Posted one', first_submitted_at: sent }),
         questRow({ status: 'in_review', title: 'Waiting one', first_submitted_at: sent }),
         questRow({ title: null }),
@@ -395,8 +489,11 @@ describe('own quests', () => {
     expect([...html.matchAll(/<h3 [^>]*>([\s\S]*?)<\/h3>/g)].map((m) => textOf(m[1]))).toEqual(['Drafts', 'Waiting for review', 'Posted', 'Not accepted', 'Removed']);
     expect([...html.matchAll(/<h4 [^>]*>([\s\S]*?)<\/h4>/g)].map((m) => textOf(m[1]))).toEqual(['Untitled draft', 'Waiting one', 'Posted one', 'Rejected one', 'Removed one']);
     const text = textOf(html);
-    expect(text).toContain(`Rejected one ${t('connect.cloud.publisher.status.rejected')}`);
-    expect(text).toContain(`Removed one ${t('connect.cloud.publisher.status.removed')}`);
+    expect(text).toContain(`Rejected one ${t('connect.cloud.publisher.status.rejected')} Reason ${t('connect.cloud.publisher.quest_reason.fee_or_upfront_payment')}`);
+    expect(text).toContain(`Removed one ${t('connect.cloud.publisher.status.removed')} Reason ${t('connect.cloud.publisher.quest_reason.upheld_report')}`);
+    expect(text).not.toContain('The reason is not shown here.');
+    // The quests waiting or posted have no reason row.
+    expect(text.match(/\bReason\b/g)).toHaveLength(2);
     // The removed quest has no actions at all; the others can be withdrawn.
     const removed = from(html, html.match(/id="(cloud-quest-item-[^"]+)"[^>]*><bdi>Removed one/)![1]);
     expect(buttons(removed)).toEqual([]);
@@ -404,6 +501,51 @@ describe('own quests', () => {
     expect(html).toContain('<bdi>Posted one</bdi>');
     expectAccessible(html);
     expectNoPromises(html);
+  });
+
+  it('connect_0004: no reason recorded, a reason this page does not know, and a rejected quest withdrawn to a draft ("Why it was not accepted")', () => {
+    const sent = '2026-12-02T10:00:00+00:00';
+    const html = page(
+      ready(PUBLISHER_VERIFIED),
+      quests(
+        questRow({ status: 'rejected', title: 'No reason', first_submitted_at: sent }),
+        questRow({ status: 'removed', title: 'Unknown reason', first_submitted_at: sent, review_reason: 'unknown' }),
+        questRow({ title: 'Withdrawn after a rejection', first_submitted_at: sent, review_reason: 'eligibility_unclear' }),
+      ),
+    );
+    const text = textOf(html);
+    expect(text).toContain(`No reason ${t('connect.cloud.publisher.status.rejected')} Reason ${t('connect.cloud.publisher.reason.none')}`);
+    expect(text).toContain(`Unknown reason ${t('connect.cloud.publisher.status.removed')} Reason ${t('connect.cloud.publisher.reason.unknown')}`);
+    expect(text).toContain(
+      `Withdrawn after a rejection ${t('connect.cloud.publisher.status.draft_sent_before')} Why it was not accepted ${t('connect.cloud.publisher.quest_reason.eligibility_unclear')}`,
+    );
+    expectAccessible(html);
+  });
+
+  it('connect_0004: at the draft limit, "Write a new quest" is disabled and the sentence above it says why; drafts can still be edited', () => {
+    const limit = CONNECT_LIMITS.drafts_per_publisher;
+    const drafts = Array.from({ length: limit }, (_, i) => questRow({ title: `Draft ${i + 1}` }));
+    for (const me of [PUBLISHER_VERIFIED, PUBLISHER_UNVERIFIED]) {
+      const html = page(ready(me), quests(...drafts));
+      const newQuest = buttons(body(html)).filter((b) => b.text === 'Write a new quest');
+      expect(newQuest).toHaveLength(1);
+      expect(newQuest[0].tag).toContain('disabled=""');
+      expect(newQuest[0].tag).toContain('aria-describedby="cloud-quest-new-unavailable"');
+      const sentence = t('connect.cloud.publisher.quests.draft_limit', { limit });
+      expect(sentence).toBe(
+        "You have reached the limit of 20 drafts, so you cannot start a new quest. Delete a draft that was never sent for review. If your profile is verified (a reviewer checked your organization's identity), you can also send one for review.",
+      );
+      expect(textOf(from(html, 'cloud-quest-new-unavailable'))).toMatch(new RegExp(`^${escapeRegExp(`${sentence} Write a new quest`)}`));
+      expect(html.indexOf('id="cloud-quest-new-unavailable"')).toBeLessThan(html.indexOf('id="cloud-quest-new"'));
+      expect(buttonTexts(body(html)).filter((l) => l === 'Edit')).toHaveLength(limit);
+      expectAccessible(html);
+    }
+    // One fewer draft (other quests do not count): "Write a new quest" can be pressed.
+    const fewer = page(ready(PUBLISHER_VERIFIED), quests(...drafts.slice(1), questRow({ status: 'published', first_submitted_at: '2026-12-02T10:00:00+00:00' })));
+    expect(fewer).not.toContain('cloud-quest-new-unavailable');
+    const button = buttons(body(fewer)).find((b) => b.text === 'Write a new quest');
+    expect(button?.tag).not.toContain('disabled');
+    expect(button?.tag).not.toContain('aria-describedby');
   });
 
   it('a draft that was sent for review before cannot be deleted, and says so', () => {

@@ -6,6 +6,8 @@
  * - 举报：「Now」按 id 读（B5）；打开和确认之间「Now」变了 → 说「变了」，这一次不发送（B9）。
  * - 解锁时卡片不存在了：从列表里拿掉，说「这张卡片已经不存在」（B8）。
  * - 焦点的 id 按行的号，重读之后行的位置变了也不变（B10）；读不懂的行不让列表读不了（B1）。
+ * - connect_0004：要原因的四个决定没选原因时什么都不发，数据库说 reason_required 时留在面板里、原因留着；
+ *   今天在打开、重读、发送之前重新取（过了 UTC 午夜也按今天判断）；数据库说 deadline_passed 时关掉面板、重读任务。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReviewLogRow, ReviewQuestRow } from '@/lib/connect/cloud/client';
@@ -33,16 +35,27 @@ import {
   waitingPublisher,
 } from './fixtures';
 import {
+  approveBlockedLine,
+  decisionBlockedId,
   decisionButtonId,
   decisionChangedId,
+  decisionProblemId,
+  noticeId,
   publisherAnchor,
+  questAnchor,
   valueOf,
   type DecisionTarget,
   type ReviewActions,
   type ReviewData,
 } from './present';
 
-const h = vi.hoisted(() => ({ rt: null as unknown as import('./container-harness').Runtime, sb: null as unknown, identity: null as unknown }));
+const h = vi.hoisted(() => ({
+  rt: null as unknown as import('./container-harness').Runtime,
+  sb: null as unknown,
+  identity: null as unknown,
+  /** What cloudToday() answers (a test moves it past UTC midnight). */
+  today: '2026-12-07',
+}));
 
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
@@ -52,7 +65,7 @@ vi.mock('react', async (importOriginal) => {
 vi.mock('@/app/connect/cloud/use-identity', () => ({ useIdentity: () => ({ identity: h.identity, retry: () => {}, refresh: () => {} }) }));
 vi.mock('@/lib/auth/supabase', () => ({ getSupabase: () => h.sb, cloudConfigured: () => true }));
 vi.mock('@/lib/connect/cloud/gate', () => ({ connectCloudOpen: () => true }));
-vi.mock('@/app/connect/cloud/today', () => ({ cloudToday: () => '2026-12-07' }));
+vi.mock('@/app/connect/cloud/today', () => ({ cloudToday: () => h.today }));
 
 const { default: ReviewPage } = await import('./review-page');
 
@@ -80,6 +93,8 @@ let tables: TableDb['tables'];
 let failNext: Record<string, string[]>;
 /** Who the browser client is signed in as (read on every getSession; a test changes it to switch accounts, R2-1). */
 let session: { session: string | null };
+/** How many times the browser client's session was read (accountChanged reads it just before a decision is sent). */
+let sessionReads: () => number;
 /** A call to this rpc or table waits for this before it is answered. */
 let gates: Record<string, Promise<void>>;
 const SOMEONE_ELSE = '00000000-0000-4000-8000-0000000000e9';
@@ -116,6 +131,7 @@ beforeEach(() => {
   rt = newRuntime();
   h.rt = rt;
   h.identity = { kind: 'ready', identity: REVIEWER };
+  h.today = '2026-12-07';
   failNext = {};
   tables = {
     connect_publishers: [waitingPublisher(), verifiedPublisher(), suspendedPublisher()],
@@ -142,6 +158,7 @@ beforeEach(() => {
   }, session);
   h.sb = fake.sb;
   calls = fake.calls;
+  sessionReads = fake.sessionReads;
   vi.stubGlobal('window', {
     setTimeout: (fn: () => void) => rt.timers.push(fn),
     clearTimeout: () => {},
@@ -175,7 +192,7 @@ describe('a decision is made on the row just read again, and sends exactly what 
     p.actions.decide();
     await settled();
     expect(writes().map((c) => [c.target, c.args])).toEqual([
-      ['connect_review_publisher', { p_account: PUB_A, p_decision: 'verify', p_note: null, p_seen_updated_at: T2 }],
+      ['connect_review_publisher', { p_account: PUB_A, p_decision: 'verify', p_reason: null, p_note: null, p_seen_updated_at: T2 }],
     ]);
   });
 
@@ -200,7 +217,7 @@ describe('a decision is made on the row just read again, and sends exactly what 
     p.actions.decide();
     await settled();
     expect(writes().map((c) => [c.target, c.args])).toEqual([
-      ['connect_review_quest', { p_quest: QUEST_1, p_decision: 'approve', p_note: null, p_seen_submitted_at: T2 }],
+      ['connect_review_quest', { p_quest: QUEST_1, p_decision: 'approve', p_reason: null, p_note: null, p_seen_submitted_at: T2 }],
     ]);
   });
 
@@ -249,6 +266,291 @@ describe('a decision is made on the row just read again, and sends exactly what 
     p.actions.decide();
     await settled();
     expect(writes()).toEqual([]);
+  });
+});
+
+describe('connect_0004: reject, remove, unverify and suspend need a reason chosen from the list', () => {
+  const REJECT: DecisionTarget = { kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'reject' };
+  const REMOVE: DecisionTarget = { kind: 'quest', section: 'published', id: QUEST_2, decision: 'remove' };
+  const SUSPEND: DecisionTarget = { kind: 'publisher', section: 'waiting', id: PUB_A, decision: 'suspend' };
+  const UNVERIFY: DecisionTarget = { kind: 'publisher', section: 'lookup', id: PUB_B, decision: 'unverify' };
+  const CASES: [DecisionTarget, string, string, string][] = [
+    [REJECT, 'reject', 'connect_review_quest', 'duplicate'],
+    [REMOVE, 'remove', 'connect_review_quest', 'unsafe_or_inappropriate'],
+    [SUSPEND, 'suspend', 'connect_review_publisher', 'rules_broken'],
+    [UNVERIFY, 'unverify', 'connect_review_publisher', 'website_mismatch'],
+  ];
+
+  for (const [target, decision, rpc, chosen] of CASES) {
+    it(`${target.kind} ${decision}: no reason chosen, the panel says so and nothing is sent (the session is not even read); with a reason it is sent`, async () => {
+      let p = await load();
+      p.actions.ask(target);
+      p = await settled();
+      expect(p.data.decision).toMatchObject({ phase: 'ready', reason: '' });
+      p.actions.note('Checked twice.');
+      p = render();
+      const sessions = sessionReads();
+
+      p.actions.decide();
+      p = await settled();
+      expect(writes()).toEqual([]);
+      expect(sessionReads()).toBe(sessions);
+      expect(p.data.decision).toMatchObject({ phase: 'ready', note: 'Checked twice.', problem: { key: 'connect.cloud.error.reason_required' } });
+      expect(p.data.focus?.id).toBe(decisionProblemId(p.data.decision!.anchor));
+
+      // A reason that only the system records (not on the reviewer's list) is not accepted either.
+      p.actions.reason(target.kind === 'quest' ? 'upheld_report' : 'upheld_reports');
+      p = render();
+      p.actions.decide();
+      p = await settled();
+      expect(writes()).toEqual([]);
+      expect(sessionReads()).toBe(sessions);
+
+      p.actions.reason(chosen);
+      p = render();
+      p.actions.decide();
+      p = await settled();
+      expect(writes().map((c) => [c.target, c.args?.p_decision, c.args?.p_reason, c.args?.p_note])).toEqual([
+        [rpc, decision, chosen, 'Checked twice.'],
+      ]);
+      expect(p.data.decision).toBeNull();
+      expect(p.data.notice?.tone).toBe('done');
+    });
+  }
+
+  it('verify, approve and reinstate send no reason, even with one left in the state', async () => {
+    let p = await load();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    p.actions.reason('duplicate');
+    p = render();
+    p.actions.decide();
+    p = await settled();
+    p.actions.ask(VERIFY);
+    p = await settled();
+    p.actions.reason('rules_broken');
+    p = render();
+    p.actions.decide();
+    p = await settled();
+    p.actions.lookupStatus('suspended');
+    p = render();
+    p.actions.ask({ kind: 'publisher', section: 'lookup', id: PUB_C, decision: 'reinstate' });
+    p = await settled();
+    p.actions.reason('rules_broken');
+    p = render();
+    p.actions.decide();
+    await settled();
+    expect(writes().map((c) => [c.args?.p_decision, c.args?.p_reason])).toEqual([
+      ['approve', null],
+      ['verify', null],
+      ['reinstate', null],
+    ]);
+  });
+
+  it('L1: choosing a reason clears "Choose a reason"; typing a note does not; a note problem is cleared by typing, not by a reason', async () => {
+    let p = await load();
+    p.actions.ask(REJECT);
+    p = await settled();
+    p.actions.decide();
+    p = await settled();
+    expect(p.data.decision?.problem?.key).toBe('connect.cloud.error.reason_required');
+    p.actions.note('Same as another quest.');
+    p = render();
+    expect(p.data.decision?.problem?.key).toBe('connect.cloud.error.reason_required');
+    p.actions.reason('duplicate');
+    p = render();
+    expect(p.data.decision).toMatchObject({ reason: 'duplicate', note: 'Same as another quest.', problem: null });
+
+    p.actions.cancel();
+    p = render();
+    p.actions.ask(UPHOLD);
+    p = await settled();
+    p.actions.decide();
+    p = await settled();
+    expect(p.data.decision?.problem?.key).toBe('connect.cloud.review.note.required');
+    p.actions.reason('duplicate');
+    p = render();
+    expect(p.data.decision?.problem?.key).toBe('connect.cloud.review.note.required');
+    p.actions.note('Confirmed.');
+    p = render();
+    expect(p.data.decision?.problem).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it('the database says reason_required (after a stale re-read): the problem stays in the panel and the chosen reason is kept', async () => {
+    let p = await load();
+    p.actions.ask(REJECT);
+    p = await settled();
+    p.actions.reason('missing_information');
+    p = render();
+    failNext.connect_review_quest = ['stale', 'reason_required'];
+    p.actions.decide();
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ phase: 'ready', changed: true, reason: 'missing_information' });
+    p.actions.decide();
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ reason: 'missing_information', problem: { key: 'connect.cloud.error.reason_required' } });
+    expect(p.data.focus?.id).toBe(decisionProblemId(p.data.decision!.anchor));
+    expect(writes().map((c) => [c.target, c.args?.p_reason])).toEqual([
+      ['connect_review_quest', 'missing_information'],
+      ['connect_review_quest', 'missing_information'],
+    ]);
+  });
+
+  it('the chosen reason does not carry over to another row or to a panel opened again', async () => {
+    let p = await load();
+    p.actions.ask(REJECT);
+    p = await settled();
+    p.actions.reason('duplicate');
+    p = render();
+    p.actions.ask(REMOVE);
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ target: REMOVE, reason: '' });
+    p.actions.ask(REJECT);
+    p = await settled();
+    p.actions.reason('duplicate');
+    p = render();
+    p.actions.cancel();
+    p = render();
+    p.actions.ask(REJECT);
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ target: REJECT, reason: '' });
+  });
+});
+
+describe('connect_0004: a quest in review whose deadline has passed cannot be approved', () => {
+  const REJECT: DecisionTarget = { kind: 'quest', section: 'in_review', id: QUEST_1, decision: 'reject' };
+
+  it('Approve does not open (nothing read again, nothing sent); Reject still opens', async () => {
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-06' }));
+    let p = await load();
+    const before = calls.length;
+    const sessions = sessionReads();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    expect(p.data.decision).toBeNull();
+    expect(calls.length).toBe(before);
+    expect(sessionReads()).toBe(sessions);
+
+    p.actions.ask(REJECT);
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ target: REJECT, phase: 'ready' });
+  });
+
+  it('the deadline is today: Approve opens and is sent', async () => {
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-07' }));
+    let p = await load();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ target: APPROVE, phase: 'ready' });
+    p.actions.decide();
+    await settled();
+    expect(writes().map((c) => [c.target, c.args?.p_decision])).toEqual([['connect_review_quest', 'approve']]);
+  });
+
+  /** The sentence on the card (and whether Approve is disabled) for the quest in review, as the view computes it. */
+  const blockedNow = (p: Props) => approveBlockedLine(valueOf(p.data.quests)!.inReview[0], p.data.today);
+  const DEADLINE_NOTICE = { section: 'in_review', tone: 'problem', line: { key: 'connect.cloud.error.deadline_passed', values: {} } };
+
+  it('the list read again after the panel opened shows a passed deadline: confirming closes the panel with why, nothing is sent', async () => {
+    let p = await load();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ phase: 'ready' });
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-06', updated_at: T2 }));
+    p.actions.reload('quests');
+    p = await settled();
+    const sessions = sessionReads();
+
+    p.actions.decide();
+    p = await settled();
+    expect(writes()).toEqual([]);
+    expect(sessionReads()).toBe(sessions);
+    expect(p.data.decision).toBeNull();
+    expect(p.data.notice).toEqual(DEADLINE_NOTICE);
+    expect(blockedNow(p)).toEqual({ key: 'connect.cloud.review.quest.deadline_passed', values: { deadline: '2026-12-06' } });
+  });
+
+  it('M4: past UTC midnight with the page still open, Approve does not open: today is taken again when it is clicked', async () => {
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-07' }));
+    let p = await load();
+    expect(p.data.today).toBe('2026-12-07');
+    expect(blockedNow(p)).toBeNull();
+    const before = calls.length;
+    const sessions = sessionReads();
+
+    h.today = '2026-12-08';
+    p.actions.ask(APPROVE);
+    p = await settled();
+    expect(p.data.decision).toBeNull();
+    expect(calls.length).toBe(before);
+    expect(sessionReads()).toBe(sessions);
+    expect(p.data.today).toBe('2026-12-08');
+    // The card now shows Approve disabled and why; focus goes to that sentence.
+    expect(blockedNow(p)).toEqual({ key: 'connect.cloud.review.quest.deadline_passed', values: { deadline: '2026-12-07' } });
+    expect(p.data.focus?.id).toBe(decisionBlockedId(questAnchor(QUEST_1)));
+  });
+
+  it('M4: the panel was opened before UTC midnight and confirmed after it: nothing is sent, the panel closes with why', async () => {
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-07' }));
+    let p = await load();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    expect(p.data.decision).toMatchObject({ target: APPROVE, phase: 'ready' });
+    const sessions = sessionReads();
+
+    h.today = '2026-12-08';
+    p.actions.decide();
+    p = await settled();
+    expect(writes()).toEqual([]);
+    expect(sessionReads()).toBe(sessions);
+    expect(p.data.decision).toBeNull();
+    expect(p.data.notice).toEqual(DEADLINE_NOTICE);
+    expect(p.data.today).toBe('2026-12-08');
+    expect(blockedNow(p)).not.toBeNull();
+  });
+
+  it('M4: the quest re-read (here after the database says stale) takes today again too; confirming again is refused by the page', async () => {
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-07' }));
+    let p = await load();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    failNext.connect_review_quest = ['stale'];
+    p.actions.decide();
+    // UTC midnight passes while the answer is on its way; only the re-read after "stale" can see it.
+    h.today = '2026-12-08';
+    p = await settled();
+    expect(writes()).toHaveLength(1);
+    expect(p.data.decision).toMatchObject({ target: APPROVE, phase: 'ready', changed: true });
+    expect(p.data.today).toBe('2026-12-08');
+    expect(blockedNow(p)).not.toBeNull();
+
+    p.actions.decide();
+    p = await settled();
+    expect(writes()).toHaveLength(1);
+    expect(p.data.decision).toBeNull();
+    expect(p.data.notice).toEqual(DEADLINE_NOTICE);
+  });
+
+  it('M4: the database says deadline_passed (the page did not know): the panel closes with why and the quests are read again', async () => {
+    tables.connect_quests[0] = questRow(reviewQuest({ deadline: '2026-12-07' }));
+    let p = await load();
+    p.actions.ask(APPROVE);
+    p = await settled();
+    failNext.connect_review_quest = ['deadline_passed'];
+    const questReads = reads('connect_quests').length;
+    // The page checks with its own today (still the 7th) and sends; the database already counts the 8th. By the time
+    // the list is read again, the page's clock has passed midnight too.
+    p.actions.decide();
+    h.today = '2026-12-08';
+    p = await settled();
+    expect(writes().map((c) => [c.target, c.args?.p_decision])).toEqual([['connect_review_quest', 'approve']]);
+    expect(p.data.decision).toBeNull();
+    expect(p.data.notice).toEqual(DEADLINE_NOTICE);
+    expect(p.data.focus?.id).toBe(noticeId('in_review'));
+    expect(reads('connect_quests').length).toBeGreaterThan(questReads);
+    expect(p.data.today).toBe('2026-12-08');
+    expect(blockedNow(p)).not.toBeNull();
   });
 });
 
