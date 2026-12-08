@@ -41,7 +41,11 @@ export function InfoTip({ label, labelId, children, className }: {
       const active = document.activeElement;
       setOpen(false);
       // Return focus to the button unless the student has moved on to something else.
-      if (!active || active === document.body || wrapRef.current?.contains(active)) buttonRef.current?.focus();
+      if (!active || active === document.body || wrapRef.current?.contains(active)) {
+        // In a modal, Escape dismisses this tip first and leaves the form open.
+        if (wrapRef.current?.closest("dialog[open]")) event.preventDefault();
+        buttonRef.current?.focus();
+      }
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);

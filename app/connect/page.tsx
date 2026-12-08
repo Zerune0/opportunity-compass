@@ -14,8 +14,8 @@ export const metadata: Metadata = connectMetadata(isDemoMode(), {
 export default function ConnectPage() {
   if (!isDemoMode()) return null;
   return (
-    <div className="space-y-6">
-      <header className="space-y-2">
+    <div className="rpg-stack">
+      <header className="rpg-head crt">
         <h1 className="text-2xl font-bold">
           <T id="connect.home.title" />
         </h1>
@@ -24,7 +24,7 @@ export default function ConnectPage() {
         </p>
       </header>
       <ul className="grid gap-4 sm:grid-cols-2">
-        <li className="space-y-2 rounded border border-gray-300 p-3">
+        <li className="rpg-card">
           <h2 className="text-lg font-semibold">
             <Link href="/connect/create" className="inline-flex min-h-11 items-center">
               <T id="connect.name.quest_creator" />
@@ -34,7 +34,7 @@ export default function ConnectPage() {
             <T id="connect.home.creator_desc" />
           </p>
         </li>
-        <li className="space-y-2 rounded border border-gray-300 p-3">
+        <li className="rpg-card">
           <h2 className="text-lg font-semibold">
             <Link href="/connect/talent" className="inline-flex min-h-11 items-center">
               <T id="connect.name.talent_board" />
@@ -45,6 +45,13 @@ export default function ConnectPage() {
           </p>
         </li>
       </ul>
+      <section className="rpg-card">
+        <h2><T id="data.row.share_settings" /></h2>
+        <p><T id="connect.home.talent_desc" /></p>
+        <Link href="/connect/talent#share-heading" className="rpg-button rpg-button--secondary">
+          <T id="connect.talent.share_heading" />
+        </Link>
+      </section>
     </div>
   );
 }
