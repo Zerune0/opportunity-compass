@@ -3799,5 +3799,7 @@
   "passport.review.reason.content_mismatch": "El contenido no coincidía con la descripción",
   "passport.review.error.contact_in_title": "El título parece incluir datos de contacto. Elimínalos del título e inténtalo de nuevo.",
   "passport.review.error.contact_in_description": "La descripción parece incluir datos de contacto. Elimínalos de la descripción e inténtalo de nuevo.",
-  "passport.statusHelp.detail": "Autodeclarado: lo afirmas tú. Evidencia adjunta: añadiste un enlace o referencia a un archivo. Sin verificar: no hay una decisión de revisión aplicable a esta evidencia. Un enlace por sí solo no es una certificación. «Revisado» requiere una decisión del servidor que coincida con el contenido actual."
+  "passport.statusHelp.detail": "Autodeclarado: lo afirmas tú. Evidencia adjunta: añadiste un enlace o referencia a un archivo. Sin verificar: no hay una decisión de revisión aplicable a esta evidencia. Un enlace por sí solo no es una certificación. «Revisado» requiere una decisión del servidor que coincida con el contenido actual.",
+  "passport.review.refresh": "Actualizar el estado de revisión",
+  "passport.review.error.generic": "No se pudo completar la solicitud. Actualiza el estado antes de volver a intentarlo."
 }

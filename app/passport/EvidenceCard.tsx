@@ -7,7 +7,7 @@ import { useId, useRef, useState } from "react";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import type { EvidenceItem, ViewPreference } from "@/lib/types";
 import { EvidenceEditForm } from "./EvidenceEditForm";
-import { EvidenceReviewPanel, matchingReview, type EvidenceReviewPreview, type ReviewEligibility } from "./EvidenceReviewPanel";
+import { EvidenceReviewPanel, type EvidenceReviewPreview, type ReviewEligibility } from "./EvidenceReviewPanel";
 import { EvidenceLinks } from "./EvidenceLinks";
 import { isHttpUrl, kindLabel, statusLabels, type LinkContext } from "./evidence-shared";
 
@@ -23,14 +23,13 @@ type Props = {
   review?: EvidenceReviewPreview | null;
 };
 
-export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic", reviewEligibility = "unavailable", review }: Props) {
+export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic", reviewEligibility = "unavailable" }: Props) {
   const { t, label: uiLabel, locale } = useTranslation();
   const editId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
-  const currentReview = matchingReview(item, review);
-  const visibleStatus = currentReview?.state === "reviewed" ? "reviewed" : item.status === "reviewed" ? "unverified" : item.status;
+  const visibleStatus = item.status === "reviewed" ? "unverified" : item.status;
 
   function closeEditor(text: string) {
     setEditing(false);
@@ -51,7 +50,7 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic", 
         onCancel={() => closeEditor("")} />}
       <p role="status" className="rpg-small">{uiLabel(message)}</p>
       {ctx && <EvidenceLinks item={item} ctx={ctx} onChange={onChange} />}
-      <EvidenceReviewPanel item={item} eligibility={reviewEligibility} review={currentReview} />
+      <EvidenceReviewPanel item={item} eligibility={reviewEligibility} />
       <RpgButton type="button" variant="secondary" onClick={() => onDelete(item)}>{t("Delete evidence: {title}", { title: evidenceTitle(item, t) })}</RpgButton>
   </>;
 

@@ -3799,5 +3799,7 @@
   "passport.review.reason.content_mismatch": "内容与描述不符",
   "passport.review.error.contact_in_title": "标题似乎包含联系方式。请从标题中删除后重试。",
   "passport.review.error.contact_in_description": "说明似乎包含联系方式。请从说明中删除后重试。",
-  "passport.statusHelp.detail": "自行报告：由你本人声明。已附证据：你添加了链接或文件引用。未经核实：目前没有适用于这条证据的审核决定。仅有链接不代表认证。“已审核”必须来自与当前内容匹配的服务端决定。"
+  "passport.statusHelp.detail": "自行报告：由你本人声明。已附证据：你添加了链接或文件引用。未经核实：目前没有适用于这条证据的审核决定。仅有链接不代表认证。“已审核”必须来自与当前内容匹配的服务端决定。",
+  "passport.review.refresh": "刷新审核状态",
+  "passport.review.error.generic": "未能完成审核请求。请先刷新状态，再重试。"
 }

@@ -7,7 +7,7 @@ import { useTranslation } from "@/components/rpg/translation";
 import type { EvidenceItem } from "@/lib/types";
 
 import { getSupabase } from "@/lib/auth/supabase";
-import { evidenceFingerprint, snapshotOf, reviewStateOf, fetchMyRequests, submitRequest, withdrawRequest, pendingRequestIdFor, type MyRequest } from "@/lib/evidence-review";
+import { evidenceFingerprint, snapshotOf, reviewStateOf, fetchMyRequests, submitRequest, withdrawRequest, pendingRequestIdFor, snapshotProblems, firstSnapshotCode, fetchUsedToday, EVIDENCE_REVIEW_LIMITS, type MyRequest } from "@/lib/evidence-review";
 
 export type ReviewEligibility = "checking" | "signed_out" | "minor" | "adult" | "unavailable";
 export type ReviewReason = "link_unavailable" | "content_unavailable" | "content_mismatch";
@@ -71,18 +71,23 @@ export function EvidenceReviewPanel({ item, eligibility, submitError }: {
   const reason = eligibility === "minor" ? t("passport.review.minor") :
     eligibility === "signed_out" ? t("passport.review.sign_in") :
     eligibility === "checking" ? t("passport.review.checking") :
-    eligibility !== "adult" ? t("passport.review.unavailable") : "";
+    eligibility !== "adult" ? t("passport.review.unavailable") : !valid ? t("passport.review.checking") : "";
   async function submit() {
     const sb = getSupabase();
     if (!sb || !valid || !enabled) return;
     setBusy(true); setError(null);
     try {
+      const problem = firstSnapshotCode(snapshotProblems(snapshotOf(item)));
+      if (problem) { setError(problem); return; }
+      const used = await fetchUsedToday(sb);
+      if (!used.ok) { setError(used.code); return; }
+      if (used.value >= EVIDENCE_REVIEW_LIMITS.requests_per_day) { setError("limit_reached"); return; }
       const old = pendingRequestIdFor(item.id, valid.rows);
       if (old) { const result = await withdrawRequest(sb, old); if (!result.ok) { setError(result.code); return; } }
       const result = await submitRequest(sb, item.id, snapshotOf(item));
       if (!result.ok) setError(result.code);
       setRevision(value => value + 1);
-    } finally { setBusy(false); }
+    } catch { setError("error"); } finally { setBusy(false); }
   }
 
   return <section className="rpg-stack" lang={locale} aria-label={t("passport.review.heading")}>
@@ -96,6 +101,7 @@ export function EvidenceReviewPanel({ item, eligibility, submitError }: {
     {current?.state === "not_confirmed" ? <p className="rpg-small">
       {t("passport.review.not_confirmed")}: {t(REASON_KEYS[current.reason])} · {current.decidedOn}
     </p> : null}
+    <RpgButton type="button" variant="secondary" disabled={busy || eligibility !== "adult"} onClick={() => setRevision(value => value + 1)}>{t("passport.review.refresh")}</RpgButton>
     {pending && <p className="rpg-small" role="status">{t("passport.review.pending")}</p>}
     {submitError && <p className="rpg-small" role="alert">{t(`passport.review.error.${submitError}`)}</p>}
     {state.state !== "reviewed" && !pending && <>
@@ -105,6 +111,6 @@ export function EvidenceReviewPanel({ item, eligibility, submitError }: {
       </RpgButton>
       <p className="rpg-small rpg-muted">{reason}</p>
     </>}
-    {error && <p role="alert">{t(error === "contact_in_title" || error === "contact_in_description" ? `passport.review.error.${error}` : "passport.review.unavailable")}</p>}
+    {error && <p role="alert">{t(error === "contact_in_title" || error === "contact_in_description" ? `passport.review.error.${error}` : "passport.review.error.generic")}</p>}
   </section>;
 }

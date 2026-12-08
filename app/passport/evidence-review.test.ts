@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { translate } from "@/messages/catalog";
 import type { EvidenceItem } from "@/lib/types";
-import { EvidenceReviewPanel, matchingReview, type EvidenceReviewPreview } from "./EvidenceReviewPanel";
+import { EvidenceReviewPanel, type EvidenceReviewPreview } from "./EvidenceReviewPanel";
 
 const item: EvidenceItem = {
   id: "fixture-evidence", title: "Fixture project", kind: "project", skills: ["coding"],
@@ -19,26 +19,14 @@ describe("Passport evidence review mock contract", () => {
     expect(render("minor")).toMatch(/<button disabled=""[^>]*>Submit for review<\/button>/);
     expect(render("minor")).toContain("ages 13–17");
     expect(render("adult")).toMatch(/<button disabled=""[^>]*>Submit for review<\/button>/);
-    expect(render("adult")).toContain("not available yet");
+    expect(render("adult")).toContain("Checking account eligibility");
     expect(render("adult")).toContain("Do not include contact details or other personal information.");
   });
 
-  it("shows the fixed reviewer label, decision date and certification limit only for a matching decision", () => {
+  it("does not trust a caller-provided mock decision as a server review", () => {
     const html = render("adult", reviewed);
-    expect(html).toContain("Reviewed · Opportunity Compass reviewer · 2026-12-07");
-    expect(html).toContain("not a skill certification");
-    expect(html).not.toContain("Submit for review");
-    for (const change of [
-      { title: "Changed" }, { kind: "portfolio" as const }, { skills: ["design"] },
-      { url: "https://example.com/other" }, { description: "Changed" },
-    ]) expect(matchingReview({ ...item, ...change }, reviewed)).toBeNull();
-  });
-
-  it("shows only the fixed reason for an unconfirmed decision", () => {
-    const html = render("adult", { state: "not_confirmed", content, reason: "content_mismatch", decidedOn: "2026-12-07" });
-    expect(html).toContain("Not confirmed");
-    expect(html).toContain("The content did not match the description");
-    expect(html).not.toContain("Opportunity Compass reviewer");
+    expect(html).not.toContain("Reviewed · Opportunity Compass reviewer");
+    expect(html).toContain("Submit for review");
   });
 
   it("has Chinese and Spanish translations with the same date parameter", () => {
