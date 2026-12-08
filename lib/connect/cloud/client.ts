@@ -987,9 +987,12 @@ const DAILY_KINDS = { quest_submission: 'questSubmissions', invitation: 'invitat
  * 数据库按它自己的 UTC 日期计数，跨午夜时两边可能不一致：以数据库的拒绝为准。todayUtc 写法不对时不发请求（invalid_input）。
  */
 export async function fetchDailyCounts(sb: ConnectSupabase, todayUtc: string): Promise<ConnectResult<ConnectDailyNumbers>> {
-  // 一天最多三行（每种一行），不用分页。
+  // 一天最多三行（每种只读这三类，一种一行），不用分页。
   if (!isStrictISODate(todayUtc)) return fail('invalid_input');
-  const r = await run(() => sb.from('connect_daily_counts').select('day, kind, n').eq('day', todayUtc));
+  // 只读这里认识的三类：同一张表里还有别的功能的计数（evidence_review_0001 的 evidence_review），读到不认识的 kind 会整体判为 bad_response。
+  const r = await run(() =>
+    sb.from('connect_daily_counts').select('day, kind, n').eq('day', todayUtc).in('kind', Object.keys(DAILY_KINDS)),
+  );
   if (!r.ok) return r;
   const out: ConnectDailyNumbers = { questSubmissions: 0, invitations: 0, reports: 0 };
   const seen = new Set<string>();
