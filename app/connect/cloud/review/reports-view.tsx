@@ -74,11 +74,7 @@ export function ReportsSection({ me, data, actions }: { me: ReadyIdentity; data:
       section="reports"
       heading="connect.cloud.review.reports.heading"
       notice={data.notice}
-      intro={
-        <p className="text-sm">
-          <CloudT id="connect.cloud.review.reports.intro" />
-        </p>
-      }
+      info="connect.cloud.review.reports.intro"
     >
       {r.kind === "loading" ? (
         <Loading />
@@ -357,11 +353,7 @@ export function LockedSection({ data, actions }: { data: ReviewData; actions: Re
       section="locked"
       heading="connect.cloud.review.locked.heading"
       notice={data.notice}
-      intro={
-        <p className="text-sm">
-          <CloudT id="connect.cloud.review.locked.intro" />
-        </p>
-      }
+      info="connect.cloud.review.locked.intro"
     >
       {l.kind === "loading" ? (
         <Loading />

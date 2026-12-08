@@ -118,11 +118,7 @@ function WaitingSection({ data, actions }: { data: ReviewData; actions: ReviewAc
       section="waiting"
       heading="connect.cloud.review.waiting.heading"
       notice={data.notice}
-      intro={
-        <p className="text-sm">
-          <CloudT id="connect.cloud.review.waiting.intro" />
-        </p>
-      }
+      info="connect.cloud.review.waiting.intro"
     >
       <PublisherLoad data={data} actions={actions}>
         {(lists) => {
@@ -333,11 +329,7 @@ function QuestSection({ section, data, actions }: { section: "in_review" | "publ
       section={section}
       heading={text.heading}
       notice={data.notice}
-      intro={
-        <p className="text-sm">
-          <CloudT id={text.intro} />
-        </p>
-      }
+      info={text.intro}
     >
       {q.kind === "loading" ? (
         <Loading />
