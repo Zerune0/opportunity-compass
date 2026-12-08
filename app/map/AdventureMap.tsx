@@ -12,7 +12,7 @@ import { InfoTip } from "@/components/rpg/InfoTip";
 import { SourceText } from "@/components/rpg/SourceText";
 import { useViewPreference } from "@/components/rpg/view-preference";
 import { alternativeQuestHref } from "./alternative-links";
-import { splitOfficial, stepFields } from "./step-details";
+import { recordTarget, splitOfficial, stepFields } from "./step-details";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fitText, fontsReady, textMeasurers } from "./fit-text";
@@ -396,7 +396,10 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               }).join(", ") : t("None")}</dd></div></dl>
               {selectedStep.official === "official_requirement" && selectedPrep?.source_text && <SourceText text={selectedPrep.source_text} />}
               {competitionLink(selectedStep)}
-              <a className="rpg-button rpg-button--primary" href={passportEvidence}>{t("Open Skill Passport")}</a>
+              {/* A material such as a personal statement is recorded in the Journal's Materials tab, not as Passport evidence. */}
+              {recordTarget(selectedStep.evidence_needed) === "journal_materials"
+                ? <a className="rpg-button rpg-button--primary" href="/journal?tab=materials">{t("map.step.openJournalMaterials")}</a>
+                : <a className="rpg-button rpg-button--primary" href={passportEvidence}>{t("Open Skill Passport")}</a>}
             </QuestCard>}
             </div>
             <section className="rpg-stack">

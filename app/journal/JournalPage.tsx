@@ -75,8 +75,9 @@ export function JournalPage() {
 
   const profile = context?.profile;
   // Overview lists (next action, current tasks, upcoming deadlines, active applications) skip withdrawn, past-deadline
-  // and organizer-rejected applications; the Applications tab still shows every entry.
-  const { active, tasks, next } = journalOverview(context?.entries ?? [], findOpportunity, context?.today ?? "");
+  // and organizer-rejected applications; the Applications tab still shows every entry. Tasks the student's evidence
+  // already covers (the steps the Adventure Map shows as skipped) are not listed as to-dos.
+  const { active, tasks, next } = journalOverview(context?.entries ?? [], findOpportunity, context?.today ?? "", profile);
 
   return (
     <div lang={locale} className="journal-page rpg-stack rpg-stack--loose print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">
@@ -153,6 +154,7 @@ export function JournalPage() {
                       entries={context.entries}
                       findOpportunity={findOpportunity}
                       profileId={profile.id}
+                      profile={profile}
                       today={context.today}
                       onChange={refresh}
                       view={renderedView(view, viewReady)}

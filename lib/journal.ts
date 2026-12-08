@@ -4,7 +4,18 @@
  * JournalEntry 的 application / eligibility_confirmation / decision / participated 四项互相独立，
  * 页面必须分开显示。journalHeadline 只是给列表用的一句话摘要，不能代替这四项的分开显示。
  */
-import { JOURNAL_EVENTS, type ISODate, type JournalEntry, type JournalEvent, type JournalHistoryItem } from './types';
+import { findCoveringEvidence } from './reachability/coverage';
+import {
+  JOURNAL_EVENTS,
+  type EvidenceItem,
+  type ISODate,
+  type JournalEntry,
+  type JournalEvent,
+  type JournalHistoryItem,
+  type JournalTask,
+  type Opportunity,
+  type StudentProfile,
+} from './types';
 
 export function isJournalEvent(v: unknown): v is JournalEvent {
   return typeof v === 'string' && (JOURNAL_EVENTS as readonly string[]).includes(v);
@@ -130,4 +141,23 @@ export function resolveRecordDate(input: string | null | undefined, today: ISODa
   const v = typeof input === 'string' ? input.trim() : '';
   if (!isValidISODate(v)) return today;
   return v > today ? today : v;
+}
+
+/**
+ * 这条 Journal 任务是否已被学生的证据覆盖：返回覆盖它的证据（保持档案顺序），没有为 []。
+ *
+ * 用的是路线规划同一条规则（lib/reachability/coverage.ts 的 findCoveringEvidence；planRoutes 据此把步骤标为
+ * skipped），所以 Journal 与 Adventure Map 对「哪一步已由证据完成」的判断始终一致，不另写一套。
+ * 任务没有 prep_item_id（学生自己加的）、机会里找不到该准备项、或没有档案 / 证据 → []（照常当作待办）。
+ * 不看 task.done：学生自己勾的「完成」是另一回事，由页面分开显示。
+ */
+export function evidenceCoveringTask(
+  profile: StudentProfile | null | undefined,
+  opportunity: Opportunity,
+  task: JournalTask,
+): EvidenceItem[] {
+  if (!profile || !Array.isArray(profile.evidence) || !task.prep_item_id) return [];
+  const preps = Array.isArray(opportunity.preparation) ? opportunity.preparation : [];
+  const prep = preps.find((item) => item && item.id === task.prep_item_id);
+  return prep ? findCoveringEvidence(profile, opportunity, prep) : [];
 }

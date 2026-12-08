@@ -4,11 +4,12 @@ import { useTranslation } from "@/components/rpg/translation";
 
 import Link from "next/link";
 import { QuestCard, StatusTag } from "@/components/rpg";
-import { resolveRecordDate } from "@/lib/journal";
+import { evidenceCoveringTask, resolveRecordDate } from "@/lib/journal";
 import { recordJournalEvent, removeJournalEntry, toggleJournalTask } from "@/lib/store";
 import { journalOfficialUrl } from "@/lib/official-link";
 import { CONNECT_POST_TAG, ORGANIZER_DEMO_JOURNAL_NOTE, ORGANIZER_DEMO_TAG, sampleOrigin } from "@/lib/sample-origin";
-import type { JournalEntry, JournalEvent, Opportunity, ViewPreference } from "@/lib/types";
+import type { JournalEntry, JournalEvent, Opportunity, StudentProfile, ViewPreference } from "@/lib/types";
+import { translateEngineText } from "@/messages/engine";
 import { FeedbackForm } from "./FeedbackForm";
 import { StatusLines } from "./StatusLines";
 import { eventLabels } from "./labels";
@@ -26,13 +27,18 @@ type Props = {
   entry: JournalEntry;
   opportunity: Opportunity | undefined;
   profileId: string;
+  /**
+   * The student's profile. A task whose preparation step their evidence already covers (the step the Adventure Map
+   * shows as skipped) is shown as covered instead of "Not done", with the same reason the map gives.
+   */
+  profile?: StudentProfile | null;
   today: string;
   onChange: () => void;
   /** Classic (default) is the plain card; Adventure is a quest card with the same content and controls. */
   view?: ViewPreference;
 };
 
-export function JournalEntryCard({ entry, opportunity, profileId, today, onChange, view = "classic" }: Props) {
+export function JournalEntryCard({ entry, opportunity, profileId, profile, today, onChange, view = "classic" }: Props) {
   const { t, label: ui, locale } = useTranslation();
   const title = opportunity?.title ?? entry.opportunity_id;
   // Sample / user-posted records and placeholder addresses (example.com) are never shown as an official page.
@@ -103,15 +109,23 @@ export function JournalEntryCard({ entry, opportunity, profileId, today, onChang
           <p className="rpg-muted">{t("The catalog lists no preparation steps for this opportunity yet. Check the official page for what to prepare.")}</p>
         ) : (
           <ul className="rpg-list">
-            {entry.tasks.map((task) => (
-              <li key={task.id}>
-                <label className="rpg-check">
-                  <input type="checkbox" checked={task.done} onChange={(event) => toggleTask(task.id, event.target.checked)} />
-                  <span><JournalTaskTitle title={task.title} /></span>
-                  <span className="rpg-muted rpg-small">{task.done ? (task.done_on ? t("Done on {date}", { date: task.done_on }) : t("Done")) : t("Not done")}</span>
-                </label>
-              </li>
-            ))}
+            {entry.tasks.map((task) => {
+              const covering = opportunity ? evidenceCoveringTask(profile, opportunity, task) : [];
+              // Same wording as the map's skip reason (lib/path/plan.ts), translated the same way.
+              const coveredText = covering.length > 0
+                ? translateEngineText(locale, `Already covered by ${covering.map((item) => `"${item.title}"`).join(", ")}`)
+                : null;
+              return (
+                <li key={task.id} data-covered={coveredText ? "true" : undefined}>
+                  <label className="rpg-check">
+                    <input type="checkbox" checked={task.done} onChange={(event) => toggleTask(task.id, event.target.checked)} />
+                    <span><JournalTaskTitle title={task.title} /></span>
+                    <span className="rpg-muted rpg-small">{task.done ? (task.done_on ? t("Done on {date}", { date: task.done_on }) : t("Done"))
+                      : coveredText ? <><StatusTag tone="success">{t("journal.task.coveredByEvidence")}</StatusTag> {coveredText}</> : t("Not done")}</span>
+                  </label>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

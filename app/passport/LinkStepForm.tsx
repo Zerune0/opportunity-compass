@@ -27,7 +27,7 @@ type Props = {
 // Same catalog the map page passes to planRoutes, so the replay does not show a competition route coming and going.
 const catalog = catalogOpportunities();
 
-function plannerVerdict(profile: StudentProfile, opp: Opportunity, prepId: string, today: string): LinkNotice {
+export function plannerVerdict(before: StudentProfile | null, profile: StudentProfile, opp: Opportunity, prepId: string, today: string): LinkNotice {
   const plan = planRoutes(profile, opp, { today, catalog });
   if (plan.status === "blocked") {
     const reason = plan.reasons[0] ?? "A required eligibility condition is not met.";
@@ -35,7 +35,13 @@ function plannerVerdict(profile: StudentProfile, opp: Opportunity, prepId: strin
   }
   const steps = plan.routes.flatMap((route) => route.steps).filter((step) => step.prep_item_id === prepId);
   if (steps.length === 0) return { key: "Linked. The planner does not show this step in any route, so there is nothing to skip." };
-  if (steps.some((step) => step.skipped)) return { key: "The planner now treats this step as covered." };
+  if (steps.some((step) => step.skipped)) {
+    // Do not say "now" when other evidence already covered this step: the routes did not change.
+    const earlier = before ? planRoutes(before, opp, { today, catalog }) : null;
+    const wasSkipped = earlier?.status === "routes"
+      && earlier.routes.flatMap((route) => route.steps).some((step) => step.prep_item_id === prepId && step.skipped);
+    return wasSkipped ? { key: "passport.link.alreadyCovered" } : { key: "The planner now treats this step as covered." };
+  }
   return { key: "Linked, but the planner still lists this step." };
 }
 
@@ -68,7 +74,7 @@ export function LinkStepForm({ id, item, ctx, onLinked }: Props) {
     }
     setError("");
     setPrepId("");
-    onLinked(profile ? plannerVerdict(profile, opp, prep.id, ctx.today) : { key: "Linked." }, opp.id);
+    onLinked(profile ? plannerVerdict(before, profile, opp, prep.id, ctx.today) : { key: "Linked." }, opp.id);
   }
 
   if (groups.length === 0) return <p id={id}>{t("No opportunity with preparation steps is available yet.")}</p>;

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PrepItem, RouteStep } from "@/lib/types";
-import { splitOfficial, stepFields } from "./step-details";
+import { recordTarget, splitOfficial, stepFields } from "./step-details";
+import { kinds as PASSPORT_KINDS } from "@/app/passport/evidence-shared";
+import { MATERIAL_KINDS } from "@/lib/types";
+import en from "@/messages/en.json";
 import { UNCLEAR_REQUIRED_RELATION } from "@/lib/path/plan";
 import { resolveViewPreference } from "@/components/rpg/view-preference";
 
@@ -36,6 +39,34 @@ describe("step details preserve the recorded contract", () => {
   });
   it("retains details for skipped steps", () => {
     expect(values({ ...step, skipped: true, relation: "Already evidenced", evidence_needed: "project" })["Why this step"]).toBe("Already evidenced");
+  });
+});
+
+// Reviewer report: a step said "Evidence you can record: Personal statement", but the Skill Passport's evidence type
+// list has no Personal statement. Material-only kinds are recorded in Quest Journal → Materials, so say that.
+describe("what a step lets the student record matches where they can record it", () => {
+  it("sends a personal statement (a material kind the Passport cannot hold) to Quest Journal → Materials", () => {
+    const result = values({ ...step, evidence_needed: "personal_statement" });
+    expect(result["Evidence you can record"]).toBe("map.step.material.personal_statement");
+    expect(en["map.step.material.personal_statement"]).toBe("Personal statement — add it in Quest Journal → Materials (not a Skill Passport evidence type)");
+    expect(recordTarget("personal_statement")).toBe("journal_materials");
+  });
+  it("keeps every kind the Passport evidence type list offers as Passport evidence", () => {
+    for (const kind of PASSPORT_KINDS) {
+      expect(recordTarget(kind)).toBe("passport_evidence");
+      expect(values({ ...step, evidence_needed: kind })["Evidence you can record"]).not.toBe("Not recorded");
+    }
+  });
+  it("sends every material kind the Passport cannot hold to the Journal, and only those", () => {
+    const journalOnly = MATERIAL_KINDS.filter((kind) => !(PASSPORT_KINDS as readonly string[]).includes(kind));
+    expect(journalOnly).toEqual(["resume", "transcript", "personal_statement", "essay"]);
+    for (const kind of journalOnly) {
+      expect(recordTarget(kind)).toBe("journal_materials");
+      const shown = values({ ...step, evidence_needed: kind })["Evidence you can record"] as keyof typeof en;
+      expect(en[shown]).toContain("Quest Journal → Materials");
+    }
+    expect(recordTarget(null)).toBeNull();
+    expect(recordTarget(undefined)).toBeNull();
   });
 });
 

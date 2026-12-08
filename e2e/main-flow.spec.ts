@@ -122,6 +122,19 @@ test("demo main line: sample map → details → journal → evidence → map �
     await expect(replay).toContainText("Climate data notebook (e2e sample)");
   });
 
+  await test.step("Quest Journal: steps the map skips are not current tasks, and show as covered", async () => {
+    await page.goto("/journal");
+    const current = page.locator("section").filter({ has: page.getByRole("heading", { name: "Current tasks" }) });
+    await expect(current).toContainText("Write a short statement of interest");
+    // Same skips as the map: the notebook (new evidence) and the Python set (Maya's course) are done with evidence.
+    await expect(current).not.toContainText("Explore one public climate dataset in a short notebook");
+    await expect(current).not.toContainText("Finish an intro Python exercise set");
+    await page.getByRole("tablist", { name: "Journal sections" }).getByRole("tab", { name: /Applications/ }).click();
+    const notebookTask = page.getByRole("article").getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: /Explore one public climate dataset/ }) });
+    await expect(notebookTask).toContainText("Covered by your evidence");
+    await expect(notebookTask).toContainText('Already covered by "Climate data notebook (e2e sample)"');
+  });
+
   await test.step("Organizer step 1 · Settings: choose the scenario that includes the loaded sample student", async () => {
     await page.goto("/organizer");
     await expect(page.getByText("Simulated results. They do not represent real-world impact.")).toBeVisible();
