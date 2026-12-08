@@ -5,6 +5,7 @@ import { SiteNav } from "@/components/rpg";
 import { DocumentLanguage, MainNavigation } from "@/components/rpg/site-language";
 import { MonitoringStart } from "@/components/MonitoringStart";
 import "./globals.css";
+import "./workspace-layout.css";
 import { PwaRegister } from "./pwa-register";
 import { isDemoMode } from "@/lib/data";
 

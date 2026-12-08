@@ -166,19 +166,13 @@ export function YourData() {
         <p className="rpg-small rpg-muted">{t("data.backup_note")}</p>
       </header>
 
-      {cloudConfigured() && (
-        <QuestCard>
-          <h2>{t("data.cloud.title")}</h2>
-          <p><Link href="/account">{t("data.cloud.link")}</Link>{t("data.cloud.after")}</p>
-        </QuestCard>
-      )}
-
+      <div className="workbench-grid data-workspace">
       <QuestCard aria-labelledby="stored-title">
         <h2 id="stored-title">{t("data.stored.title")}</h2>
         {current === undefined ? (
           <p className="rpg-muted">{t("data.stored.loading")}</p>
         ) : (
-          <dl className="rpg-facts">
+          <dl className="rpg-facts data-overview-facts">
             <div>
               <dt>{t("data.profile")}</dt>
               <dd>{profileLabel(current, t)} {current.profile_is_sample && <SampleTag />}</dd>
@@ -194,6 +188,7 @@ export function YourData() {
         <p className="rpg-small rpg-muted">{t("data.sample_note")}</p>
       </QuestCard>
 
+      <div className="rpg-stack">
       <QuestCard aria-labelledby="export-title">
         <h2 id="export-title">{t("data.export.title")}</h2>
         <p>{t("data.export.intro")}</p>
@@ -278,12 +273,25 @@ export function YourData() {
         )}
       </QuestCard>
 
-      <QuestCard aria-labelledby="delete-title">
+      {cloudConfigured() ? (
+        <QuestCard>
+          <h2>{t("data.cloud.title")}</h2>
+          <p><Link href="/account">{t("data.cloud.link")}</Link>{t("data.cloud.after")}</p>
+        </QuestCard>
+      ) : (
+        <QuestCard><h2>{t("data.cloudAccount")}</h2><p>{t("data.cloudUnavailable")}</p></QuestCard>
+      )}
+
+
+      <QuestCard className="data-danger" aria-labelledby="delete-title">
+        <p className="rpg-tag rpg-tag--danger">{t("data.dangerZone")}</p>
         <h2 id="delete-title">{t("data.delete.title")}</h2>
         <p>{t("data.delete.intro")} <StatusTag tone="danger">{t("data.delete.irreversible")}</StatusTag></p>
         <RpgButton variant="secondary" onClick={deleteAll}>{t("data.delete.button")}</RpgButton>
         <p role="status" className="rpg-small">{noticeText(deleteMessage)}</p>
       </QuestCard>
+      </div>
+      </div>
     </div>
   );
 }

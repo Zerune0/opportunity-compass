@@ -18,8 +18,9 @@ export default function Home() {
   // 正式模式下首页不放 Connect 入口：本地示例演示只在演示模式里有意义，真实 Connect 等有审核人员后再开放。
   const showConnect = isDemoMode();
   return (
-    <div className="rpg-stack rpg-stack--loose home-refresh">
+    <div className="rpg-stack home-refresh">
       <section className="home-hero" aria-labelledby="home-title">
+        <div className="rpg-stack home-intro">
         <p className="home-eyebrow"><T id="home.eyebrow" /></p>
         <h1 id="home-title"><T id="home.title.line1" /><br /><span><T id="home.title.line2" /></span></h1>
         <p className="home-description"><T id="home.description" /></p>
@@ -28,6 +29,14 @@ export default function Home() {
           <Link href="/passport" className="rpg-button rpg-button--secondary"><T id="home.cta.demo" /></Link>
         </div>
         <p className="rpg-small rpg-muted"><T id="home.noAccount" /></p>
+        </div>
+        <aside className="rpg-card home-demo-preview">
+          <p className="rpg-tag rpg-tag--warning"><T id="Sample" /></p>
+          <h2><T id="home.demo.summary" /></h2>
+          <ol className="rpg-list">
+            {steps.map(([href, title]) => <li key={title}><Link href={href}><T id={title} /></Link></li>)}
+          </ol>
+        </aside>
       </section>
 
       <section aria-labelledby="journey-title" className="rpg-stack">
