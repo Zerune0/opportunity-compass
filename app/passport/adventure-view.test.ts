@@ -24,13 +24,13 @@ const evidence: EvidenceItem[] = [
 const profile: StudentProfile = { id: "fixture-student", display_name: "Fixture Student", is_sample: false, evidence };
 const ctx: LinkContext = { userPosted: [], journalIds: [], savedIds: [], today: "2026-11-19" };
 
-function render(view: ViewPreference, p: StudentProfile | null | undefined = profile): string {
-  return renderToStaticMarkup(React.createElement(SavedEvidence, { profile: p, ctx, view, onChange: () => {}, onDelete: () => {} }));
+function render(view: ViewPreference, p: StudentProfile | null | undefined): string {
+  return renderToStaticMarkup(React.createElement(SavedEvidence, { profile: p, ctx, view, onChange: () => {}, onDelete: () => {}, action: null }));
 }
 
 describe("Skill Passport evidence: Adventure inventory and Classic grid offer the same controls", () => {
-  const classic = render("classic");
-  const adventure = render("adventure");
+  const classic = render("classic", profile);
+  const adventure = render("adventure", profile);
 
   it("has the same buttons, links and inputs in both views", () => {
     const classicControls = markupControls(classic);
@@ -69,12 +69,12 @@ describe("Skill Passport evidence: Adventure inventory and Classic grid offer th
 
   it("shows the same empty state, and nothing while the profile is loading", () => {
     const empty = { ...profile, evidence: [] };
-    expect(render("classic", empty)).toContain("No evidence saved yet.");
-    expect(render("adventure", empty)).toContain("No evidence saved yet.");
+    expect(render("classic", empty)).toContain("Your evidence library is empty");
+    expect(render("adventure", empty)).toContain("Your evidence library is empty");
     expect(render("adventure", empty)).not.toContain("<ul");
-    expect(render("adventure", null)).toContain("No evidence saved yet.");
-    expect(render("adventure", undefined)).not.toContain("No evidence");
-    expect(render("classic", undefined)).not.toContain("No evidence");
+    expect(render("adventure", null)).toContain("Your evidence library is empty");
+    expect(render("adventure", undefined)).not.toContain("Your evidence library is empty");
+    expect(render("classic", undefined)).not.toContain("Your evidence library is empty");
   });
 });
 

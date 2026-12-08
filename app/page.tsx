@@ -30,11 +30,11 @@ export default function Home() {
         </div>
         <p className="rpg-small rpg-muted"><T id="home.noAccount" /></p>
         </div>
-        <details className="home-demo">
-          <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
+        <section className="home-demo" aria-labelledby="home-demo-title">
+          <h2 id="home-demo-title"><T id="home.demo.summary" /></h2>
           <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
           <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
-        </details>
+        </section>
       </section>
 
       <section aria-labelledby="journey-title" className="rpg-stack">

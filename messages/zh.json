@@ -3779,5 +3779,19 @@
   "connect.cloud.common.more_about": "了解更多：{topic}",
   "connect.cloud.publisher.steps.to_quests": "继续查看你的任务",
   "connect.cloud.sharing.steps.invitations": "邀请",
-  "connect.cloud.sharing.steps.invitations_waiting": "邀请（{count} 条待回复）"
+  "connect.cloud.sharing.steps.invitations_waiting": "邀请（{count} 条待回复）",
+  "map.routeIntro": "选择路线，查看步骤之间的依赖，找到下一步。",
+  "map.estimate": "预计用时",
+  "map.taskCost": "步骤费用",
+  "map.resources": "资源与前置步骤",
+  "passport.intro": "管理用来规划下一步的档案、技能和证据。",
+  "passport.manageProfile": "管理档案",
+  "passport.evidenceLibrary": "证据库",
+  "passport.evidenceCount": "证据数量：{count}",
+  "passport.evidencePlaceholder": "按标题、类型或技能搜索",
+  "passport.evidenceStatus": "证据状态",
+  "passport.anyEvidenceStatus": "所有状态",
+  "passport.evidenceEmpty": "证据库暂无记录",
+  "passport.evidenceEmptyHint": "添加项目、课程或其他证据，并关联它体现的技能。",
+  "passport.evidenceBoundary": "链接和附件由你提交，Opportunity Compass 不核实这些材料。"
 }

@@ -8,11 +8,11 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
 
-  const map = page.locator(".rpg-route-svg");
-  const start = map.getByRole("listitem", { name: /Start here/ });
+  const map = page.locator(".route-map-grid");
+  const start = map.locator('[data-map-id="map-start"]');
   await start.focus();
   await page.keyboard.press("ArrowDown");
-  const firstStep = map.getByRole("listitem", { name: /Step 2 of/ });
+  const firstStep = map.getByRole("button", { name: /Finish an intro Python exercise set/ });
   await expect(firstStep).toBeFocused();
   await page.keyboard.press("Enter");
   const stepDetails = page.locator(".map-next-step");
@@ -85,7 +85,7 @@ test("reduced-motion preference removes heading and map motion", async ({ page }
   expect(await page.locator(".rpg-head h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
 
   await page.getByRole("button", { name: "Load Sample student Maya and show the map" }).click();
-  const mapNode = page.locator(".rpg-map-node rect").first();
+  const mapNode = page.locator(".rpg-map-node").first();
   await expect(mapNode).toBeVisible();
   const motion = await mapNode.evaluate((el) => {
     const style = getComputedStyle(el);

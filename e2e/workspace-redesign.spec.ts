@@ -89,7 +89,6 @@ test("home page has one copy of the sample demo steps", async ({ page }) => {
   await settle(page);
   const main = page.getByRole("main");
   await expect(main.getByText("How the sample demo works")).toHaveCount(1);
-  await main.getByText("How the sample demo works").click();
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toHaveCount(1);
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toBeVisible();
 });
@@ -171,23 +170,92 @@ for (const language of ["en", "zh"] as const) {
     if (language === "zh") await page.evaluate((key) => localStorage.setItem(key, "zh"), storeKey("language"));
     await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
     await settle(page);
-    const svg = page.locator("svg.rpg-route-svg").first();
-    await expect(svg).toBeVisible();
-    const report = await svg.evaluate((element: SVGSVGElement) => {
-      const scale = element.getBoundingClientRect().width / element.viewBox.baseVal.width;
-      return [...element.querySelectorAll<SVGGElement>(".rpg-map-node")].flatMap((node) => {
-        const box = node.querySelector("rect")!.getBoundingClientRect();
-        return [...node.querySelectorAll<SVGTextElement>("text.rpg-map-node-title, text.rpg-map-node-kind")].map((text) => {
-          const rect = text.getBoundingClientRect();
-          return { text: text.textContent, px: parseFloat(getComputedStyle(text).fontSize) * scale, inside: rect.left >= box.left - 1 && rect.right <= box.right + 1 };
-        });
-      });
+    const grid = page.locator(".route-map-grid");
+    await expect(grid).toBeVisible();
+    const report = await grid.evaluate((element) => {
+      const nodes = [...element.querySelectorAll<HTMLElement>(".rpg-map-node")];
+      return {
+        columns: new Set(nodes.map(node => node.getBoundingClientRect().left)).size,
+        labels: nodes.flatMap(node => {
+          const box = node.getBoundingClientRect();
+          return [...node.querySelectorAll<HTMLElement>(".rpg-map-node-title, .rpg-map-node-kind")].map(label => {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const rect = range.getBoundingClientRect();
+            return { text: label.textContent, px: parseFloat(getComputedStyle(label).fontSize), inside: rect.left >= box.left - 1 && rect.right <= box.right + 1 };
+          });
+        }),
+      };
     });
-    expect(report.length).toBeGreaterThan(4);
-    for (const label of report) {
+    expect(report.columns).toBe(1);
+    expect(report.labels.length).toBeGreaterThan(4);
+    for (const label of report.labels) {
       expect(label.px, label.text!).toBeGreaterThanOrEqual(12);
       expect(label.inside, label.text!).toBe(true);
     }
+    await expect(grid.getByText("Explore one public climate dataset in a short notebook", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 }
+
+test("desktop board wraps categories and scrolls the list and detail together", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/quests");
+  await settle(page);
+  const box = page.locator(".quest-category-shortcuts");
+  await expect(box.getByRole("button").last()).toBeVisible();
+  const categories = await box.evaluate(element => ({
+    wraps: new Set([...element.querySelectorAll("button")].map(button => button.offsetTop)).size > 1,
+    overflow: element.scrollWidth > element.clientWidth,
+  }));
+  expect(categories).toEqual({ wraps: true, overflow: false });
+  const workspace = page.locator(".quest-board-workspace");
+  const positions = () => workspace.evaluate(element => Array.from(element.children, child => child.getBoundingClientRect().top));
+  const before = await positions();
+  expect(before[0]).toBeCloseTo(before[1], 0);
+  await page.evaluate(() => window.scrollBy(0, 720));
+  await expect.poll(async () => (await positions())[0]).toBeLessThan(before[0] - 300);
+  const after = await positions();
+  expect(after[0] - before[0]).toBeCloseTo(after[1] - before[1], 0);
+});
+
+test("passport profile shortcut and evidence status filter work from the redesigned library", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/passport?tab=evidence");
+  const library = page.getByRole("region", { name: "Saved evidence" });
+  await expect(library.getByRole("heading", { name: "Evidence library", exact: true })).toBeVisible();
+  await library.getByRole("button", { name: "Add evidence", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add evidence" });
+  await form.getByLabel("Title").fill("Layout check");
+  await form.locator('select[name="status"]').selectOption("evidence_attached");
+  await form.getByRole("button", { name: "Save evidence" }).click();
+  await expect(library.getByRole("heading", { name: "Layout check" })).toBeVisible();
+  const statusFilter = library.getByRole("combobox", { name: /^Evidence status/ });
+  await statusFilter.selectOption("unverified");
+  await expect(library.getByRole("heading", { name: "Layout check" })).toHaveCount(0);
+  await statusFilter.selectOption("evidence_attached");
+  await expect(library.getByRole("heading", { name: "Layout check" })).toBeVisible();
+  await page.getByRole("link", { name: "Manage profile" }).click();
+  await expect(page.getByRole("tab", { name: "Profile" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#passport-profile-editor > summary")).toBeFocused();
+});
+
+test("desktop map shows the main dependency chain and Next Step side by side", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await loadSampleStudent(page, "Maya");
+  await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
+  const diagram = page.locator(".rpg-map-diagram");
+  const start = diagram.locator('[data-map-id="map-start"]');
+  const python = diagram.getByRole("button", { name: /Finish an intro Python exercise set/ });
+  const notebook = diagram.getByRole("button", { name: /Explore one public climate dataset in a short notebook/ });
+  await expect(notebook).toBeVisible();
+  const startBox = (await start.boundingBox())!;
+  const pythonBox = (await python.boundingBox())!;
+  const notebookBox = (await notebook.boundingBox())!;
+  const asideBox = (await page.locator(".map-next-step").boundingBox())!;
+  expect(pythonBox.y).toBeCloseTo(startBox.y, 0);
+  expect(notebookBox.y).toBeCloseTo(pythonBox.y, 0);
+  expect(notebookBox.x).toBeGreaterThan(pythonBox.x);
+  expect(asideBox.x).toBeGreaterThan(notebookBox.x + notebookBox.width);
+  await expect.poll(() => diagram.locator(".route-map-connectors > path").count()).toBeGreaterThan(3);
+});

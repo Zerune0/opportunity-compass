@@ -3779,5 +3779,19 @@
   "connect.cloud.common.more_about": "More about: {topic}",
   "connect.cloud.publisher.steps.to_quests": "Continue to your quests",
   "connect.cloud.sharing.steps.invitations": "Invitations",
-  "connect.cloud.sharing.steps.invitations_waiting": "Invitations ({count} waiting)"
+  "connect.cloud.sharing.steps.invitations_waiting": "Invitations ({count} waiting)",
+  "map.routeIntro": "Choose a route, inspect its dependencies, and find your next step.",
+  "map.estimate": "Estimated time",
+  "map.taskCost": "Task cost",
+  "map.resources": "Resources and prerequisites",
+  "passport.intro": "Manage the profile, skills, and evidence you use to plan your next step.",
+  "passport.manageProfile": "Manage profile",
+  "passport.evidenceLibrary": "Evidence library",
+  "passport.evidenceCount": "Evidence items: {count}",
+  "passport.evidencePlaceholder": "Search by title, type, or skill",
+  "passport.evidenceStatus": "Evidence status",
+  "passport.anyEvidenceStatus": "Any status",
+  "passport.evidenceEmpty": "Your evidence library is empty",
+  "passport.evidenceEmptyHint": "Add a project, course, or other evidence and link the skills it shows.",
+  "passport.evidenceBoundary": "Links and attachments are submitted by you. Opportunity Compass does not verify them."
 }

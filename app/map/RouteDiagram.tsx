@@ -1,0 +1,190 @@
+"use client";
+
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "@/components/rpg/translation";
+import type { RouteStep } from "@/lib/types";
+
+type Props = {
+  title: string;
+  opportunityTitle: string;
+  profileName: string;
+  steps: RouteStep[];
+  stepTitle: (step: RouteStep) => string;
+  selectedStepId?: string;
+  onOpen: (stepId: string) => void;
+  summary?: ReactNode;
+};
+
+type Edge = { from: string; to: string };
+type Box = { left: number; right: number; top: number; bottom: number; centerX: number; centerY: number };
+
+/** Keep a newly available successor next to its prerequisite when ordering parallel branches. */
+function branchOrder(steps: RouteStep[]) {
+  const remaining = [...steps];
+  const pending = new Set(steps.map(step => step.id));
+  const ordered: RouteStep[] = [];
+  while (remaining.length) {
+    const previous = ordered.at(-1);
+    const ready = (step: RouteStep) => step.depends_on.every(id => !pending.has(id));
+    const successor = previous
+      ? remaining.findIndex(step => step.depends_on.includes(previous.id) && ready(step))
+      : -1;
+    const index = successor >= 0 ? successor : remaining.findIndex(ready);
+    const [step] = remaining.splice(Math.max(0, index), 1);
+    pending.delete(step.id);
+    ordered.push(step);
+  }
+  return ordered;
+}
+
+function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
+  const origin = canvas.getBoundingClientRect();
+  const boxes = new Map<string, Box>();
+  for (const node of canvas.querySelectorAll<HTMLElement>("[data-map-id]")) {
+    const rect = node.getBoundingClientRect();
+    const left = rect.left - origin.left;
+    const top = rect.top - origin.top;
+    boxes.set(node.dataset.mapId!, {
+      left, top, right: left + rect.width, bottom: top + rect.height,
+      centerX: left + rect.width / 2, centerY: top + rect.height / 2,
+    });
+  }
+  const singleColumn = new Set(Array.from(boxes.values(), box => box.left)).size === 1;
+  return edges.flatMap(({ from, to }, index) => {
+    const start = boxes.get(from);
+    const end = boxes.get(to);
+    if (!start || !end) return [];
+    const lane = (index % 3 - 1) * 4;
+    let path;
+    if (singleColumn) {
+      const side = start.left / 2 + lane;
+      path = `M ${start.left} ${start.centerY + 6} H ${side} V ${end.centerY - 6} H ${end.left - 2}`;
+    } else if (start.top === end.top && end.left > start.right && end.left - start.right < start.right - start.left) {
+      path = `M ${start.right} ${start.centerY} H ${end.left - 2}`;
+    } else if (end.top > start.bottom && end.top - start.bottom < 45) {
+      // Adjacent rows only need the space between their cards.
+      const gap = (start.bottom + end.top) / 2 + lane;
+      path = `M ${start.centerX} ${start.bottom} V ${gap} H ${end.centerX} V ${end.top - 2}`;
+    } else {
+      // Cross rows in the gutters so the connectors never pass under a label.
+      const below = start.bottom + 9 + lane;
+      const above = end.top - 9 + lane;
+      const side = start.right + 12 + lane;
+      path = start.top === end.top
+        ? `M ${start.centerX} ${start.bottom} V ${below} H ${end.centerX} V ${end.bottom + 2}`
+        : `M ${start.centerX} ${start.bottom} V ${below} H ${side} V ${above} H ${end.centerX} V ${end.top - 2}`;
+    }
+    return [{ from, to, path }];
+  });
+}
+
+export function RouteDiagram({ title, opportunityTitle, profileName, steps, stepTitle, selectedStepId, onOpen, summary }: Props) {
+  const { t } = useTranslation();
+  const id = useId();
+  const canvas = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState("map-start");
+  const [zoom, setZoom] = useState(1);
+  const { ordered, links, dependencies } = useMemo(() => {
+    const stepIds = new Set(steps.map(step => step.id));
+    const dependencies = new Map(steps.map(step => [step.id, step.depends_on.filter(id => stepIds.has(id))]));
+    const usedAsDependency = new Set(steps.flatMap(step => step.depends_on));
+    const links = steps.flatMap(step => {
+      const required = dependencies.get(step.id) ?? [];
+      const incoming = (required.length ? required : ["map-start"]).map(from => ({ from, to: step.id }));
+      if (!usedAsDependency.has(step.id)) incoming.push({ from: step.id, to: "map-end" });
+      return incoming;
+    });
+    if (!steps.length) links.push({ from: "map-start", to: "map-end" });
+    return { ordered: branchOrder(steps), links, dependencies };
+  }, [steps]);
+  const titles = new Map(steps.map(step => [step.id, stepTitle(step)]));
+  const nodes = [
+    { id: "map-start", title: t("Start here"), label: profileName, kind: "start", english: false },
+    ...ordered.map(step => {
+      const required = dependencies.get(step.id) ?? [];
+      const kind = step.skipped ? "done" : step.official === "official_requirement" ? "official" : step.official === "application_step" ? "application" : "suggestion";
+      const label = { done: t("Completed evidence"), official: t("Official requirement"), application: t("Application step"), suggestion: t("Team suggestion") }[kind];
+      return {
+        id: step.id, title: titles.get(step.id)!, kind, label, english: step.prep_item_id != null || Boolean(step.related_opportunity_id),
+        description: required.length
+          ? t("Depends on: {dependencies}", { dependencies: required.map(dependency => titles.get(dependency)).join(", ") })
+          : t("No dependencies"),
+      };
+    }),
+    { id: "map-end", title: opportunityTitle, label: t("Opportunity destination"), kind: "end", english: true },
+  ];
+
+  // The HTML cards wrap naturally in every language. Measure their actual positions as the layout changes.
+  const [paths, setPaths] = useState<ReturnType<typeof connectorPaths>>([]);
+  useLayoutEffect(() => {
+    const area = canvas.current;
+    if (!area) return;
+    const draw = () => setPaths(connectorPaths(area, links));
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(area);
+    for (const node of area.querySelectorAll<HTMLElement>("[data-map-id]")) observer.observe(node);
+    return () => observer.disconnect();
+  }, [links, zoom]);
+
+  function move(event: KeyboardEvent, index: number) {
+    const offset = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>;
+    const direction = offset[event.key];
+    if (!direction && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? nodes.length - 1 : (index + direction + nodes.length) % nodes.length;
+    event.currentTarget.closest("ol")?.querySelectorAll<HTMLElement>("[data-map-id]")[next]?.focus();
+  }
+
+  return (
+    <section className="rpg-map-diagram rpg-card" aria-label={`${t("The map of preparation routes")}: ${title}`}>
+      <header className="route-map-head">
+        <h2>{title}</h2>
+        {summary}
+      </header>
+      <p id={`${id}-help`} className="sr-only">{t("Use arrow keys to move between map steps. Press Enter or Space to open step details.")}</p>
+      <div className="route-map-scroll">
+        <div className="route-map-canvas" ref={canvas} style={{ minWidth: zoom > 1 ? `${zoom * 100}%` : undefined, fontSize: `${Math.max(.8, zoom) * .9375}rem` }}>
+          <svg className="route-map-connectors" aria-hidden="true">
+            <defs><marker id={`${id}-arrow`} viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 6 3 0 6z" /></marker></defs>
+            {paths.map(({ from, to, path }) => <path key={`${from}-${to}`} d={path} markerEnd={`url(#${id}-arrow)`} />)}
+          </svg>
+          <ol className="route-map-grid" role="list" aria-describedby={`${id}-help`}>
+            {nodes.map((node, index) => {
+              const interactive = node.kind !== "start" && node.kind !== "end";
+              const props = {
+                id: `${id}-${index}`, "data-map-id": node.id, className: `rpg-map-node rpg-map-node--${node.kind}`,
+                tabIndex: node.id === focused ? 0 : -1,
+                onFocus: () => setFocused(node.id), onKeyDown: (event: KeyboardEvent) => move(event, index),
+              };
+              const content = <>
+                <span className="rpg-map-node-kind"><span aria-hidden="true" />{node.label}</span>
+                <strong className="rpg-map-node-title" lang={node.english ? "en" : undefined}>{node.title}</strong>
+              </>;
+              return <li key={node.id}>{interactive
+                ? <button {...props} type="button" aria-current={node.id === selectedStepId ? "step" : undefined}
+                    aria-describedby={`${props.id}-dependency`} onClick={() => onOpen(node.id)}>{content}</button>
+                : <div {...props}>{content}</div>}
+              </li>;
+            })}
+          </ol>
+        </div>
+      </div>
+      <div className="route-map-footer">
+        <div className="rpg-map-legend">
+          <span className="rpg-map-node--official">{t("Official requirement")}</span>
+          <span className="rpg-map-node--suggestion">{t("Team suggestion")}</span>
+          <span className="rpg-map-node--done">{t("Completed evidence")}</span>
+        </div>
+        <details className="rpg-small route-map-zoom">
+          <summary>{t("Map zoom controls")}</summary>
+          <div className="rpg-row" role="group" aria-label={t("Map zoom controls")}>
+            <button type="button" className="v2-outline-button" disabled={zoom <= .75} onClick={() => setZoom(value => value - .25)}>{t("Zoom out")}</button>
+            <output aria-live="polite">{t("Map zoom: {percent}%", { percent: zoom * 100 })}</output>
+            <button type="button" className="v2-outline-button" disabled={zoom >= 2} onClick={() => setZoom(value => value + .25)}>{t("Zoom in")}</button>
+          </div>
+        </details>
+      </div>
+    </section>
+  );
+}

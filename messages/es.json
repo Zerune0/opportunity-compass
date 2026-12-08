@@ -3779,5 +3779,19 @@
   "connect.cloud.common.more_about": "Más sobre: {topic}",
   "connect.cloud.publisher.steps.to_quests": "Continuar a tus misiones",
   "connect.cloud.sharing.steps.invitations": "Invitaciones",
-  "connect.cloud.sharing.steps.invitations_waiting": "Invitaciones (por responder: {count})"
+  "connect.cloud.sharing.steps.invitations_waiting": "Invitaciones (por responder: {count})",
+  "map.routeIntro": "Elige una ruta, consulta sus dependencias y encuentra el siguiente paso.",
+  "map.estimate": "Tiempo estimado",
+  "map.taskCost": "Costo de la tarea",
+  "map.resources": "Recursos y requisitos previos",
+  "passport.intro": "Gestiona el perfil, las habilidades y las evidencias que usas para planificar el siguiente paso.",
+  "passport.manageProfile": "Gestionar perfil",
+  "passport.evidenceLibrary": "Biblioteca de evidencias",
+  "passport.evidenceCount": "Evidencias: {count}",
+  "passport.evidencePlaceholder": "Busca por título, tipo o habilidad",
+  "passport.evidenceStatus": "Estado de la evidencia",
+  "passport.anyEvidenceStatus": "Cualquier estado",
+  "passport.evidenceEmpty": "Tu biblioteca de evidencias está vacía",
+  "passport.evidenceEmptyHint": "Añade un proyecto, un curso u otra evidencia y vincula las habilidades que demuestra.",
+  "passport.evidenceBoundary": "Tú proporcionas los enlaces y archivos adjuntos. Opportunity Compass no los verifica."
 }

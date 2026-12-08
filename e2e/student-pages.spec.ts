@@ -122,9 +122,9 @@ for (const view of ["adventure", "classic"] as const) {
     await expect(routes.getByRole("heading", { name: "Learning first", exact: true })).toHaveCount(0);
 
     if (view === "classic") await routes.getByText("Show the route as a diagram").click();
-    await expect(routes.getByRole("heading", { name: /^The map of preparation routes: Practice first/ })).toBeVisible();
-    const node = routes.locator("g.rpg-map-node").nth(1);
-    const stepTitle = (await node.getAttribute("aria-label"))!.split(". ")[0];
+    await expect(routes.getByRole("region", { name: /^The map of preparation routes: Practice first/ })).toBeVisible();
+    const node = routes.locator("button.rpg-map-node").first();
+    const stepTitle = await node.locator(".rpg-map-node-title").innerText();
     await node.click();
     if (view === "adventure") {
       const card = routes.locator(".map-next-step");

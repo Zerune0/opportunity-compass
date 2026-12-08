@@ -111,7 +111,10 @@ export default function QuestBoard() {
     const pendingPreviewFocus = useRef<string | null>(null);
     function focusPreviewHeading() {
         pendingPreviewFocus.current = null;
-        document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']")?.focus();
+        const heading = document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']");
+        // Scroll just enough to show the heading while the two columns remain in the same page flow.
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: "nearest" });
     }
     useEffect(() => {
         if (pendingPreviewFocus.current && pendingPreviewFocus.current === selected?.id) focusPreviewHeading();
