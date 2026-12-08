@@ -52,14 +52,17 @@
     place-items: center;
     text-align: center;
     min-height: 3rem;
-    /* No side padding: at 375px "Pasaporte" (es) needs the whole fifth of the bar to stay on one line. */
-    padding: var(--space-2xs) 0;
+    /* 2px at the sides: with the 4px gap, neighbouring labels stay at least 8px apart, and "Pasaporte" (es) still
+       fits on one line at 375px. Longer words (320px, 200% text) are hyphenated or wrap; nothing is clipped. */
+    padding: var(--space-2xs) 2px;
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .shell-more { position: relative; }
-  /* One line: with the grid above, the text and the "…" (::after) were two grid rows, so "More …" wrapped. */
-  .shell-more > summary { display: flex; justify-content: center; align-items: center; white-space: nowrap; overflow: hidden; cursor: pointer; list-style: none; }
+  /* "More…" on one line: with the grid above, the text and the "…" (::after) were two grid rows. As a flex row they
+     share a line, and still wrap (never clipped) when the bar is narrower or the text is larger. */
+  .shell-more > summary { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; align-content: center; cursor: pointer; list-style: none; }
   .shell-more > summary::-webkit-details-marker { display: none; }
   .shell-more > summary::after { content: "…"; }
   .shell-more__menu {

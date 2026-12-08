@@ -3811,5 +3811,14 @@
   "journal.cross.total.one": "总计：{hours} 小时（不复用时为 {without} 小时）",
   "journal.cross.total.other": "总计：{hours} 小时（不复用时为 {without} 小时）",
   "passport.overwrite.evidence.one": "此浏览器保存了{profile}，包含 {count} 项证据。",
-  "passport.overwrite.evidence.other": "此浏览器保存了{profile}，包含 {count} 项证据。"
+  "passport.overwrite.evidence.other": "此浏览器保存了{profile}，包含 {count} 项证据。",
+  "map.engine.routeWeeks.hoursOne": "按档案中每周 {hours} 小时计算，此路线约需 {weeks} 周。",
+  "map.engine.routeWeeks.bothOne": "按档案中每周 {hours} 小时计算，此路线约需 {weeks} 周。",
+  "map.engine.routeWeeksAtLeast.hoursOne": "部分耗时未说明。按档案中每周 {hours} 小时计算，至少需要 {weeks} 周，无法确定总耗时。",
+  "map.engine.routeWeeksAtLeast.bothOne": "部分耗时未说明。按档案中每周 {hours} 小时计算，至少需要 {weeks} 周，无法确定总耗时。",
+  "map.engine.noExtraWeeks.hoursOne": "按档案中每周 {hours} 小时计算，此路线无需额外准备周数。",
+  "organizer.ui.assume.mixed_samples.one": "其中一个机会是为本演示编写的示例，不是真实招募",
+  "organizer.ui.assume.mixed_samples.other": "其中 {count} 个机会是为本演示编写的示例，不是真实招募",
+  "organizer.ui.assume.mixed_real.one": "另一个是真实招募，这里搭配示例学生和模拟的支持方使用。它的真实主办方没有参与，也不提供这些支持措施。",
+  "organizer.ui.assume.mixed_real.other": "另外 {count} 个是真实招募，这里搭配示例学生和模拟的支持方使用。它们的真实主办方没有参与，也不提供这些支持措施。"
 }

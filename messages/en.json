@@ -3811,5 +3811,14 @@
   "journal.cross.total.one": "Total: {hours} hour ({without} without reuse)",
   "journal.cross.total.other": "Total: {hours} hours ({without} without reuse)",
   "passport.overwrite.evidence.one": "This browser has {profile} with {count} evidence item.",
-  "passport.overwrite.evidence.other": "This browser has {profile} with {count} evidence items."
+  "passport.overwrite.evidence.other": "This browser has {profile} with {count} evidence items.",
+  "map.engine.routeWeeks.hoursOne": "At the {hours} hour per week in your profile, this route takes about {weeks} weeks.",
+  "map.engine.routeWeeks.bothOne": "At the {hours} hour per week in your profile, this route takes about {weeks} week.",
+  "map.engine.routeWeeksAtLeast.hoursOne": "Some of the time this route needs is not stated, so at the {hours} hour per week in your profile it takes at least {weeks} weeks; we can't say how long in total.",
+  "map.engine.routeWeeksAtLeast.bothOne": "Some of the time this route needs is not stated, so at the {hours} hour per week in your profile it takes at least {weeks} week; we can't say how long in total.",
+  "map.engine.noExtraWeeks.hoursOne": "At the {hours} hour per week in your profile, this route needs no extra weeks of prep.",
+  "organizer.ui.assume.mixed_samples.one": "One opportunity is a sample written for this demo, not a real listing",
+  "organizer.ui.assume.mixed_samples.other": "{count} opportunities are samples written for this demo, not real listings",
+  "organizer.ui.assume.mixed_real.one": "the other is a real listing, used here with sample students and a simulated support provider. Its real organizer is not involved and offers none of these support measures.",
+  "organizer.ui.assume.mixed_real.other": "the other {count} are real listings, used here with sample students and a simulated support provider. Their real organizers are not involved and offer none of these support measures."
 }

@@ -68,30 +68,56 @@ test("the Organizer shows sample opportunities as samples, in every language", a
   await expect(page.getByText("Sample opportunity, not a real listing").first()).toBeVisible();
 });
 
-test("the phone bottom navigation stays on one line at 375px", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/quests");
-  for (const language of ["en", "zh", "es"] as const) {
-    await setLanguage(page, language);
-    await page.reload();
-    await settle(page);
-    const lines = await page.locator(".mobile-links").evaluate((list) => {
-      const items = [...list.querySelectorAll<HTMLElement>(":scope > li > .shell-link, .shell-more > summary")];
-      return items.map((item) => {
-        const style = getComputedStyle(item);
-        // Measure without the 3rem minimum height, so the height is the text's own.
-        item.style.minHeight = "0";
-        const content = item.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-        item.style.minHeight = "";
-        const range = document.createRange();
-        range.selectNodeContents(item);
-        const textLines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
-        // The summary's "…" is ::after, outside the range: its line count comes from the content height.
-        return { text: item.textContent, lines: Math.max(textLines, Math.round(content / parseFloat(style.lineHeight))) };
-      });
+/** Each bottom-navigation item: lines of text, whether any text is cut off, and the space to the next item's text. */
+async function bottomNav(page: Page) {
+  return page.locator(".mobile-links").evaluate((list) => {
+    const items = [...list.querySelectorAll<HTMLElement>(":scope > li > .shell-link, .shell-more > summary")];
+    const textBoxes = items.map((item) => {
+      const range = document.createRange();
+      range.selectNodeContents(item);
+      return [...range.getClientRects()];
     });
-    expect(lines.length, language).toBe(5);
-    for (const item of lines) expect(item.lines, `${language} ${item.text}`).toBeLessThanOrEqual(1);
+    return items.map((item, index) => {
+      const style = getComputedStyle(item);
+      // Measure without the 3rem minimum height, so the height is the text's own.
+      item.style.minHeight = "0";
+      const content = item.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      item.style.minHeight = "";
+      const box = item.getBoundingClientRect();
+      const rects = textBoxes[index];
+      const textLines = new Set(rects.map((rect) => Math.round(rect.top))).size;
+      const next = textBoxes[index + 1];
+      return {
+        text: item.textContent,
+        // The summary's "…" is ::after, outside the range: its line count comes from the content height.
+        lines: Math.max(textLines, Math.round(content / parseFloat(style.lineHeight))),
+        clipped: item.scrollWidth > item.clientWidth || rects.some((rect) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5),
+        gapToNext: next ? Math.min(...next.map((rect) => rect.left)) - Math.max(...rects.map((rect) => rect.right)) : null,
+      };
+    });
+  });
+}
+
+test("the phone bottom navigation: one line at 375px; at 320px and 200% text it wraps but nothing is cut off", async ({ page }) => {
+  test.setTimeout(120_000);
+  for (const [width, large] of [[375, false], [320, false], [375, true], [320, true]] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/quests");
+    for (const language of ["en", "zh", "es"] as const) {
+      await setLanguage(page, language);
+      await page.reload();
+      await settle(page);
+      // 200% text, as with the browser's text-size setting.
+      if (large) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      const items = await bottomNav(page);
+      const where = `${language} ${width}px${large ? " 200%" : ""}`;
+      expect(items.length, where).toBe(5);
+      for (const item of items) {
+        expect(item.clipped, `${where} ${item.text}`).toBe(false);
+        if (item.gapToNext !== null) expect(item.gapToNext, `${where} ${item.text}`).toBeGreaterThanOrEqual(8);
+        if (width === 375 && !large) expect(item.lines, `${where} ${item.text}`).toBeLessThanOrEqual(1);
+      }
+    }
   }
   await expect(page.locator(".shell-more > summary")).toHaveAccessibleName(/Más/);
 });

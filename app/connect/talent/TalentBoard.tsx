@@ -527,7 +527,7 @@ export function TalentBoard({ publishers }: { publishers: SamplePublisher[] }) {
                   <label className={CHOICE_CLASS}>
                     <input
                       type="checkbox"
-                      className="mt-1 shrink-0"
+                      className="shrink-0"
                       checked={sharingConfirmed}
                       onChange={(e) => setConfirmedFor(e.target.checked ? profile.id : null)}
                     />
@@ -990,7 +990,7 @@ function ShareCheckbox({
     <label className={disabled ? CHOICE_CLASS.replace("cursor-pointer", "cursor-not-allowed text-gray-600") : CHOICE_CLASS}>
       <input
         type="checkbox"
-        className="mt-1 shrink-0"
+        className="shrink-0"
         checked={item.checked}
         disabled={disabled}
         aria-describedby={disabled ? "talent-sharing-locked" : undefined}

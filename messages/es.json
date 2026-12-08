@@ -3811,5 +3811,14 @@
   "journal.cross.total.one": "Total: {hours} hora ({without} sin reutilización)",
   "journal.cross.total.other": "Total: {hours} horas ({without} sin reutilización)",
   "passport.overwrite.evidence.one": "Este navegador tiene {profile} con {count} evidencia.",
-  "passport.overwrite.evidence.other": "Este navegador tiene {profile} con {count} evidencias."
+  "passport.overwrite.evidence.other": "Este navegador tiene {profile} con {count} evidencias.",
+  "map.engine.routeWeeks.hoursOne": "Con la {hours} hora semanal de tu perfil, esta ruta requiere unas {weeks} semanas.",
+  "map.engine.routeWeeks.bothOne": "Con la {hours} hora semanal de tu perfil, esta ruta requiere aproximadamente {weeks} semana.",
+  "map.engine.routeWeeksAtLeast.hoursOne": "Parte del tiempo necesario no está indicada. Con la {hours} hora semanal de tu perfil requiere al menos {weeks} semanas; no podemos determinar el total.",
+  "map.engine.routeWeeksAtLeast.bothOne": "Parte del tiempo necesario no está indicada. Con la {hours} hora semanal de tu perfil requiere al menos {weeks} semana; no podemos determinar el total.",
+  "map.engine.noExtraWeeks.hoursOne": "Con la {hours} hora semanal de tu perfil, esta ruta no requiere semanas adicionales de preparación.",
+  "organizer.ui.assume.mixed_samples.one": "Una oportunidad es un ejemplo escrito para esta demostración, no una convocatoria real",
+  "organizer.ui.assume.mixed_samples.other": "{count} oportunidades son ejemplos escritos para esta demostración, no convocatorias reales",
+  "organizer.ui.assume.mixed_real.one": "la otra es una convocatoria real, usada aquí con estudiantes de ejemplo y un proveedor de apoyo simulado. Su organizador real no participa y no ofrece ninguna de estas medidas de apoyo.",
+  "organizer.ui.assume.mixed_real.other": "las otras {count} son convocatorias reales, usadas aquí con estudiantes de ejemplo y un proveedor de apoyo simulado. Sus organizadores reales no participan y no ofrecen ninguna de estas medidas de apoyo."
 }

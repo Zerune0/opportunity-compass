@@ -46,7 +46,7 @@ import { readLoadedProfileRef } from "./bridge-store";
 import { useImportText } from "./import/use-import-text";
 import type { ImportMessageKey } from "./import/messages.en";
 import { byId } from "./sample-text";
-import { sampleCopyKey } from "./sample-copy";
+import { sampleCopyText } from "./sample-copy";
 import {
   autoSelectedNote,
   chooseScenario,
@@ -1280,8 +1280,8 @@ function ResultsReference({ st, view }: { st: ST; view: WhatIfView }) {
         <MoreInfo summary={t("organizer.ui.more.assumptions")} className="mt-1 text-sm">
           <ul className="list-disc space-y-0.5 pl-5 text-gray-700">
             {view.assumptions.map((a) => {
-              const sample = sampleCopyKey(a);
-              return <li key={a}>{sample ? t(sample) : lib(a)}</li>;
+              const sample = sampleCopyText(a, st.locale, t);
+              return <li key={a}>{sample ?? lib(a)}</li>;
             })}
           </ul>
         </MoreInfo>

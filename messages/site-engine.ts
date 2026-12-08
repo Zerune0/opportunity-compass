@@ -82,12 +82,29 @@ export function machineValueLabel(locale: Locale, value: string): string {
 }
 
 /**
+ * Sentences that carry text a student typed (app/map/plan-snapshots.ts: the evidence title after "Added evidence: ").
+ * They are never rewritten: a title such as my_robot_v2 is the student's own wording.
+ */
+const USER_TEXT_SENTENCES = [/^Added evidence: /];
+
+/** Quoted data in any of the page languages: "…", “…”, «…». */
+const QUOTED_DATA = /("[^"]*"|“[^”]*”|«[^»]*»)/;
+
+/** Everything after this marker is the organizer's official text (which can itself contain straight quotes). */
+const OFFICIAL_TEXT = 'Official text: "';
+
+/**
  * English engine text with its snake_case machine values (interests, fields, statuses, skills) shown as words.
- * Quoted text (requirement labels, titles, official excerpts) is left exactly as written.
+ * Left exactly as written: sentences with a student's own text, quoted text ("…", “…”, «…»: requirement labels,
+ * titles), and everything from `Official text: "` to the end (official excerpts).
  */
 export function readableEngineText(text: string): string {
-  return text.split(/("[^"]*")/).map((part, index) =>
-    index % 2 === 1 ? part : part.replace(MACHINE_VALUE, (value) => machineValueLabel("en", value))).join("");
+  if (USER_TEXT_SENTENCES.some((pattern) => pattern.test(text))) return text;
+  const official = text.indexOf(OFFICIAL_TEXT);
+  const head = official < 0 ? text : text.slice(0, official);
+  const tail = official < 0 ? "" : text.slice(official);
+  return head.split(QUOTED_DATA).map((part, index) =>
+    index % 2 === 1 ? part : part.replace(MACHINE_VALUE, (value) => machineValueLabel("en", value))).join("") + tail;
 }
 
 function listLabels(locale: Locale, prefix: string, list: string): string {

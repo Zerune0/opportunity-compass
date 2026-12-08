@@ -32,6 +32,18 @@ describe("machine values are shown as words (no computer_science on screen)", ()
     expect(readableEngineText(plain)).toBe(plain);
   });
 
+  it("never rewrites a student's text, official text, or text in Chinese / Spanish quotes", () => {
+    expect(readableEngineText("Added evidence: my_robot_v2")).toBe("Added evidence: my_robot_v2");
+    expect(translateEngineText("en", "Added evidence: my_robot_v2")).toBe("Added evidence: my_robot_v2");
+    expect(translateEngineText("zh", "Added evidence: my_robot_v2")).toContain("my_robot_v2");
+    const official = 'You don\'t meet the hard requirement "Status": Your profile does not list any of the required statuses (high_school_student). If one does apply to you, add it to your profile. Official text: "Applicants must be a "high_school_student" or college_student at the time"."';
+    const shown = readableEngineText(official);
+    expect(shown).toContain("(high school student)");
+    expect(shown.slice(shown.indexOf("Official text:"))).toBe(official.slice(official.indexOf("Official text:")));
+    expect(readableEngineText("Already covered by “cool_project”")).toBe("Already covered by “cool_project”");
+    expect(readableEngineText("Ya cubierto por «x_y»")).toBe("Ya cubierto por «x_y»");
+  });
+
   it("Maya's real match and eligibility sentences have no snake_case value in any language", () => {
     const catalog = catalogOpportunities({ demo: true });
     const maya = sampleProfiles().find((item) => item.id === "sample-maya")!;
@@ -78,6 +90,11 @@ describe("singular units (no \"1 weeks\")", () => {
     expect(translateEngineText("es", "At the 4 hours per week in your profile, this route takes about 3 weeks.")).toContain("3 semanas");
     expect(translateEngineText("es", "Some of the time this route needs is not stated, so at the 4 hours per week in your profile it takes at least 1 week; we can't say how long in total."))
       .toContain("al menos 1 semana;");
+    expect(translateEngineText("es", "At the 1 hour per week in your profile, this route takes about 3 weeks.")).toContain("la 1 hora semanal");
+    expect(translateEngineText("es", "At the 1 hour per week in your profile, this route takes about 1 week.")).toMatch(/la 1 hora semanal.*1 semana\.$/);
+    expect(translateEngineText("es", "At the 1 hour per week in your profile, this route needs no extra weeks of prep.")).toContain("la 1 hora semanal");
+    expect(translateEngineText("es", "Some of the time this route needs is not stated, so at the 1 hour per week in your profile it takes at least 2 weeks; we can't say how long in total."))
+      .toMatch(/la 1 hora semanal.*al menos 2 semanas;/);
     expect(translatePlanNote("es", "Plus 1 optional hour of suggested prep, not counted here.")).toContain("1 hora opcional");
     expect(translatePlanNote("es", "Your resume is already prepared (marked ready), so its time (about 1 hour) is not counted.")).toContain("1 hora)");
     expect(translatePlanNote("es", "Your resume is already prepared (marked ready), so its time (about 2 hours) is not counted.")).toContain("2 horas)");
