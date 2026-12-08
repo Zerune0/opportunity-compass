@@ -4,14 +4,14 @@
  * anon key 是公开的浏览器密钥，安全靠数据库的行级权限（supabase/migrations/），不能放 service_role 密钥。
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { cloudConfigured } from './cloud-config';
 
 // 必须逐字写 process.env.NEXT_PUBLIC_…，Next.js 才会在构建时把值内联进浏览器代码。
 const URL_VALUE = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-export function cloudConfigured(): boolean {
-  return typeof URL_VALUE === 'string' && URL_VALUE !== '' && typeof ANON_KEY === 'string' && ANON_KEY !== '';
-}
+// cloudConfigured 在 ./cloud-config（不引入 supabase-js）；这里再导出，已有的引用不变。
+export { cloudConfigured };
 
 let client: SupabaseClient | null = null;
 

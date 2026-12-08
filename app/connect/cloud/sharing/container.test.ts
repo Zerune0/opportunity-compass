@@ -76,7 +76,8 @@ vi.mock('@/app/connect/cloud/use-identity', () => ({
     },
   }),
 }));
-vi.mock('@/lib/auth/supabase', () => ({ getSupabase: () => h.sb, cloudConfigured: () => true }));
+// The containers take the client ./use-identity already loaded (../supabase-client; see its comment).
+vi.mock('@/app/connect/cloud/supabase-client', () => ({ getSupabase: () => h.sb, loadSupabase: async () => h.sb }));
 vi.mock('@/lib/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/store')>()),
   loadProfile: () => h.profile,

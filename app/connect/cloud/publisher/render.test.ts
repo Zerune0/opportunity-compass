@@ -100,13 +100,30 @@ const from = (html: string, id: string) => {
   expect(at, id).toBeGreaterThan(-1);
   return html.slice(html.lastIndexOf('<', at));
 };
-const buttons = (html: string) => [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => ({ tag: m[1], text: textOf(m[2]) }));
+/**
+ * The page's own buttons. The (i) buttons of InfoTip (components/rpg/InfoTip: 24 px, named by aria-label, checked in
+ * expectAccessible and e2e/info-tip.spec.ts) and the step bar (../step-flow) are not part of what a test lists.
+ */
+const allButtons = (html: string) => [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => ({ tag: m[1], text: textOf(m[2]) }));
+const withoutStepBar = (html: string) => html.replace(/<nav id="[a-z]+-steps"[\s\S]*?<\/nav>/g, '');
+const buttons = (html: string) => allButtons(withoutStepBar(html)).filter((b) => !/class="info-tip__button"/.test(b.tag));
+/** The (i) buttons: a name that says what they explain, aria-expanded and aria-controls pointing at their panel. */
+function expectInfoTips(html: string) {
+  for (const b of allButtons(html).filter((x) => /class="info-tip__button"/.test(x.tag))) {
+    expect(b.tag).toMatch(/type="button"/);
+    expect(b.tag).toMatch(/aria-label="More about: [^"]+"/);
+    expect(b.tag).toMatch(/aria-expanded="false"/);
+    const id = /aria-controls="([^"]+)"/.exec(b.tag)?.[1];
+    expect(html).toContain(`id="${id}"`);
+  }
+}
 const buttonTexts = (html: string) => buttons(html).map((b) => b.text);
 const alerts = (html: string) => [...html.matchAll(/<(\w+)[^>]*role="alert"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOf(m[2]));
 const statuses = (html: string) => [...html.matchAll(/<(\w+)[^>]*role="status"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOf(m[2]));
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function expectAccessible(html: string) {
+  expectInfoTips(html);
   expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
   const levels = [...html.matchAll(/<h([1-6])[\s>]/g)].map((m) => Number(m[1]));
   for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1], levels.join(',')).toBeLessThanOrEqual(1);
@@ -463,14 +480,24 @@ describe('own quests', () => {
     const html = page(ready(PUBLISHER_UNVERIFIED), { ...quests(questRow()), counts: { questSubmissions: 1, invitations: 0, reports: 0 } });
     expect(textOf(html)).toContain(t('connect.cloud.publisher.quests.unverified'));
     expect(textOf(html)).not.toMatch(/Sends for review left today/);
-    expect(buttonTexts(body(html))).toEqual(['Edit profile', 'Write a new quest', 'Edit', 'Delete draft']);
+    // Step 1 (the profile, hidden while the quests step is shown) ends with the button to step 2; step 2 starts with the
+    // profile's summary and its Change button (../step-flow).
+    expect(buttonTexts(body(html))).toEqual(['Edit profile', 'Continue to your quests', 'Change : Your publisher profile', 'Write a new quest', 'Edit', 'Delete draft']);
     expectAccessible(html);
   });
 
   it('verified: the daily line and Send for review', () => {
     const html = page(ready(PUBLISHER_VERIFIED), { ...quests(questRow()), counts: { questSubmissions: 1, invitations: 0, reports: 0 }, limits: null });
     expect(textOf(html)).toContain('Sends for review left today: 4 of 5. The day is counted in UTC.');
-    expect(buttonTexts(body(html))).toEqual(['Edit profile', 'Write a new quest', 'Edit', 'Send for review', 'Delete draft']);
+    expect(buttonTexts(body(html))).toEqual([
+      'Edit profile',
+      'Continue to your quests',
+      'Change : Your publisher profile',
+      'Write a new quest',
+      'Edit',
+      'Send for review',
+      'Delete draft',
+    ]);
     expectAccessible(html);
   });
 

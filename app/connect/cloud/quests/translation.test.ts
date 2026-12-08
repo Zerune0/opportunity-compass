@@ -16,7 +16,7 @@ import { CLOUD_STUDENT_MESSAGES } from '../messages/student.en';
 import { CONNECT_CLOUD_META, type CloudMessageKey } from '../messages';
 import { formatCloudMessage, formatCloudMessageIn, isCloudKeyTranslated, sayLine, type CloudLine } from '../text';
 import { blockRow, invitationRow } from '../sharing/fixtures';
-import { blockViews, notShareableLine, noteProblem, unlistedHeadingLine, inboxRows } from '../sharing/present';
+import { blockViews, invitationsStepLine, notShareableLine, noteProblem, unlistedHeadingLine, inboxRows } from '../sharing/present';
 import { questRow } from './fixtures';
 import { countLine, datesLine, hoursLine, linkAddressLine, payLine, reportDetailsHintLine, reportLimitLine, reportProblem, openReportForm } from './present';
 
@@ -29,6 +29,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
 const english = (key: CloudMessageKey) => CLOUD_STUDENT_MESSAGES[key as keyof typeof CLOUD_STUDENT_MESSAGES];
 
 /** P2 keys that are not in messages/ yet (or whose English changed after they were translated), in catalog order. */
+/** New with the parts of the sharing page (../step-flow.tsx): not translated yet. */
 const PENDING_STUDENT = [] as const;
 
 /** The P2 source files (not tests, not fixtures) that name its keys. */
@@ -48,7 +49,7 @@ const VIEW_FILES = ['./ui.tsx', './quests-view.tsx', '../sharing/sharing-view.ts
 
 describe('P2 keys and the dictionaries', () => {
   it('exactly the keys in PENDING_STUDENT fall back to English; every other P2 key uses the dictionaries', () => {
-    expect(KEYS).toHaveLength(154);
+    expect(KEYS).toHaveLength(156);
     expect(PENDING).toEqual([...PENDING_STUDENT]);
     expect(TRANSLATED).toEqual(KEYS.filter((key) => !(PENDING_STUDENT as readonly string[]).includes(key)));
   });
@@ -108,6 +109,8 @@ describe('P2 keys are used, and only defined keys are used', () => {
       noteProblem('x'.repeat(1001))!,
       unlistedHeadingLine(inboxRows([invitationRow()], { ageBand: '18_plus', locked: false, today: null })[0]),
       blockViews([blockRow()])[0].blockedOn,
+      invitationsStepLine([invitationRow(), invitationRow({ status: 'accepted' })]),
+      invitationsStepLine(null),
     ];
     const produced = new Set(lines.map((l) => l.key));
     for (const line of lines) {

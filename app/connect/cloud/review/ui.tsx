@@ -18,6 +18,7 @@ import { useEffect, type ReactNode } from "react";
 import type { ConnectClientError } from "@/lib/connect/cloud/client";
 import { CONNECT_MAX } from "@/lib/connect/cloud/rules";
 import { CloudLineT, CloudT } from "../cloud-t";
+import { CloudInfo } from "../step-flow";
 import { cloudErrorKey } from "../errors";
 import type { CloudMessageKey } from "../messages";
 import { safeHttpsUrl } from "../safe-link";
@@ -232,21 +233,31 @@ export function Section({
   section,
   heading,
   intro,
+  info,
   notice,
   children,
 }: {
   section: ReviewSection;
   heading: CloudMessageKey;
   intro?: ReactNode;
+  /** 解释（怎么排序、谁看得到什么）：收进标题旁边的 ⓘ（../step-flow 的 CloudInfo）。 */
+  info?: CloudMessageKey;
   notice: Notice | null;
   children: ReactNode;
 }) {
   const id = SECTION_IDS[section];
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className={SECTION}>
-      <h2 id={`${id}-heading`} className="text-lg font-semibold">
-        <CloudT id={heading} />
-      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id={`${id}-heading`} className="text-lg font-semibold">
+          <CloudT id={heading} />
+        </h2>
+        {info !== undefined && (
+          <CloudInfo topic={heading}>
+            <CloudT id={info} />
+          </CloudInfo>
+        )}
+      </div>
       {intro}
       <NoticeAt notice={notice} section={section} />
       {children}

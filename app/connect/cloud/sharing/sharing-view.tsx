@@ -26,6 +26,7 @@ import { EVIDENCE_KIND_KEYS, EVIDENCE_STATUS_KEYS, SKILL_LEVEL_KEYS } from "../.
 import { isAdultAccount, type ReadyIdentity } from "../access";
 import { CloudLineT, CloudT } from "../cloud-t";
 import { CloudShell } from "../shell";
+import { CloudStepBar, CloudStepPanel, useCloudSteps, type CloudStepDef } from "../step-flow";
 import { isolate, type CloudLine } from "../text";
 import type { IdentityState } from "../use-identity";
 import { headingId, type FocusRequest, type Loadable, type Notice, type ReportActions, type ReportState } from "../quests/present";
@@ -51,6 +52,7 @@ import {
   DELETE_QUESTION_ID,
   FORM_ID,
   hasStoredEvidence,
+  invitationsStepLine,
   NOW_ID,
   noteProblem,
   notShareableLine,
@@ -156,9 +158,36 @@ export function SharingView({
   );
 }
 
+type SharingPart = "now" | "choose" | "invitations" | "reports";
+const PART_PREFIX = "sharing";
+
+/**
+ * 四块（../step-flow，不分先后，随时可以切换）：现在发布者看到什么 → 选择分享什么 → 邀请和屏蔽 → 自己的举报。
+ * 一次只显示一块；有等回应的邀请时，步骤条上「Invitations」后面写着几条。读设置失败时没有「Choose what to share」这一块。
+ * 13–17 岁的提醒在步骤条上方，每一块都看得到。
+ */
 function SharingBody({ me, data, actions }: { me: ReadyIdentity; data: SharingData; actions: SharingActions }) {
   useFocusRequest(data.focus);
   const adult = isAdultAccount(me);
+  const invitations = invitationsStepLine(data.invitations.kind === "ready" ? data.invitations.value : null);
+  const steps: CloudStepDef<SharingPart>[] = [
+    { key: "now", label: "connect.cloud.sharing.now.heading" },
+    // 读设置失败时没有这一块（「What publishers see now」里有「Try again」）。
+    ...(data.share.kind === "error" ? [] : [{ key: "choose" as const, label: "connect.cloud.sharing.form.heading" as const }]),
+    { key: "invitations", label: invitations.key, values: invitations.values },
+    { key: "reports", label: "connect.cloud.quests.reports.heading" },
+  ];
+  const flow = useCloudSteps<SharingPart>({
+    prefix: PART_PREFIX,
+    steps,
+    initial: "now",
+    fallback: "now",
+    focusTarget: data.focus?.id ?? null,
+    focusRequest: data.focus,
+    ordered: false,
+    // #invitation-… 的链接：邀请读到之后再找一次那个元素。
+    recheck: data.invitations.kind,
+  });
   return (
     <>
       {!adult && (
@@ -166,11 +195,25 @@ function SharingBody({ me, data, actions }: { me: ReadyIdentity; data: SharingDa
           <T id="connect.protect.guardian_advice" />
         </p>
       )}
-      <NowSection me={me} data={data} actions={actions} />
-      {data.share.kind !== "error" && <ShareForm me={me} source={data.share.kind === "ready" ? data.share.value : null} data={data} actions={actions} />}
-      <Inbox me={me} data={data} actions={actions} />
-      <Blocks data={data} actions={actions} />
-      <YourReports reports={data.reports} shown={data.shownReports} onShowMore={actions.showMoreReports} onRetry={actions.reloadReports} />
+      <CloudStepBar prefix={PART_PREFIX} steps={steps} states={flow.states} onGo={flow.goTo} ordered={false} />
+      <CloudStepPanel prefix={PART_PREFIX} step="now" current={flow.current}>
+        <NowSection me={me} data={data} actions={actions} />
+        {data.share.kind === "ready" && (
+          <button type="button" className={PRIMARY} onClick={() => flow.goTo("choose")}>
+            <CloudT id="connect.cloud.sharing.form.heading" />
+          </button>
+        )}
+      </CloudStepPanel>
+      <CloudStepPanel prefix={PART_PREFIX} step="choose" current={flow.current}>
+        {data.share.kind !== "error" && <ShareForm me={me} source={data.share.kind === "ready" ? data.share.value : null} data={data} actions={actions} />}
+      </CloudStepPanel>
+      <CloudStepPanel prefix={PART_PREFIX} step="invitations" current={flow.current}>
+        <Inbox me={me} data={data} actions={actions} />
+        <Blocks data={data} actions={actions} />
+      </CloudStepPanel>
+      <CloudStepPanel prefix={PART_PREFIX} step="reports" current={flow.current}>
+        <YourReports reports={data.reports} shown={data.shownReports} onShowMore={actions.showMoreReports} onRetry={actions.reloadReports} />
+      </CloudStepPanel>
     </>
   );
 }

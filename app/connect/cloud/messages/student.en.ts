@@ -204,6 +204,8 @@ export const CLOUD_STUDENT_MESSAGES = {
   'connect.cloud.sharing.inbox.show_more': 'Show more invitations',
 
   'connect.cloud.sharing.blocks.heading': 'Publishers you blocked',
+  'connect.cloud.sharing.steps.invitations': 'Invitations',
+  'connect.cloud.sharing.steps.invitations_waiting': 'Invitations ({count} waiting)',
   'connect.cloud.sharing.blocks.intro':
     'Unblocking lets the publisher see your card again while you share it, and invite you again. Invitations you blocked are not reopened: they are listed as declined. Unblocking does not withdraw a report you sent.',
   'connect.cloud.sharing.blocks.loading': 'Loading the publishers you blocked…',
@@ -403,6 +405,11 @@ export const CLOUD_STUDENT_META: Record<keyof typeof CLOUD_STUDENT_MESSAGES, Clo
   'connect.cloud.sharing.inbox.count': { sample: { shown: 20, total: 24 }, note: 'Under the list of invitations.' },
   'connect.cloud.sharing.inbox.show_more': { sample: {}, note: 'Button that shows 20 more invitations.' },
   'connect.cloud.sharing.blocks.heading': NO_VALUES,
+  'connect.cloud.sharing.steps.invitations': { sample: {}, note: 'Name of the part of the page with the invitations and blocked publishers (step bar).' },
+  'connect.cloud.sharing.steps.invitations_waiting': {
+    sample: { count: 2 },
+    note: 'Same, when some invitations wait for an answer; {count} is how many (1 or more).',
+  },
   'connect.cloud.sharing.blocks.intro': NO_VALUES,
   'connect.cloud.sharing.blocks.loading': NO_VALUES,
   'connect.cloud.sharing.blocks.empty': NO_VALUES,

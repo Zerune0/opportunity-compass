@@ -4,8 +4,9 @@
  *   客户端文件 import（同 app/organizer/import/client-boundary.test.ts）。服务器组件（page.tsx）只给元数据和开关。
  * - 容器是客户端文件；界面、框架和纯函数不是。
  * - 只有 ./today 读系统时钟；没有 window.confirm、console、浏览器存储。
- * - 只有 ./use-identity 碰 Supabase（getSupabase、lib/connect/cloud/client 的函数）；其余只 import 类型。
- *   读身份在挂载之后（setTimeout 里），开关关着时两个 effect 在 getSupabase 之前就返回。
+ * - 只有 ./use-identity 碰 Supabase（loadSupabase、lib/connect/cloud/client 的函数）；其余只 import 类型。
+ *   读身份在挂载之后（setTimeout 里），开关关着时两个 effect 在 loadSupabase 之前就返回。
+ * - Supabase 按需加载：只有 ./supabase-client 提到 @/lib/auth/supabase，而且只在 import() 里。
  * - /connect/cloud 之外没有任何地方链接到 /connect/cloud（站点导航、本地演示页面都没有）。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -64,6 +65,8 @@ describe('client and server', () => {
     expect(FILES.filter(callsHook).map(name).sort()).toEqual(
       [
         'cloud-t.tsx', 'hub-page.tsx', 'hub-view.tsx', 'shell.tsx', 'use-cloud-text.ts', 'use-identity.ts',
+        // The step bar and (i) buttons of the long pages.
+        'step-flow.tsx',
         // P1: the publisher pages (containers, views and their shared parts).
         'publisher/publisher-page.tsx', 'publisher/publisher-view.tsx', 'publisher/ui.tsx', 'talent/talent-page.tsx', 'talent/talent-view.tsx',
         // P2: the student pages (containers, views and their shared parts).
@@ -112,7 +115,9 @@ describe('Supabase stays in one place', () => {
     for (const file of FILES) {
       const src = code(file);
       const runtimeClient = [...src.matchAll(/^import\s+(type\s+)?[^;]*?from\s+["']@\/lib\/connect\/cloud\/client["']/gm)].filter((m) => !m[1]);
-      const supabase = /@\/lib\/auth\/supabase|@supabase\//.test(src);
+      // Supabase is loaded on demand: only supabase-client.ts names @/lib/auth/supabase, inside import() (checked below).
+      if (name(file) !== 'supabase-client.ts') expect(src, name(file)).not.toMatch(/@\/lib\/auth\/supabase|from ["']@supabase\//);
+      const supabase = /from ["'](\.|\.\.)\/supabase-client["']/.test(src);
       // P1: the two publisher containers read their page's data the same way (checked in publisher/source.test.ts).
       // P2: the two student containers too (checked in quests/containers.test.ts).
       // P3: the reviewer container too (checked in review/source.test.ts).
@@ -126,19 +131,36 @@ describe('Supabase stays in one place', () => {
     }
   });
 
-  it('use-identity: with the gate closed both effects return before getSupabase; reads happen inside setTimeout', () => {
+  it('use-identity: with the gate closed both effects return before loading Supabase; it loads and reads inside setTimeout', () => {
     const src = code(at('use-identity.ts'));
     const effects = [...src.matchAll(/useEffect\(\(\) => \{([\s\S]*?)\n {2}\}, \[/g)].map((m) => m[1]);
     expect(effects).toHaveLength(2);
     for (const body of effects) {
       expect(body.indexOf('if (!open')).toBeGreaterThan(-1);
-      expect(body.indexOf('if (!open')).toBeLessThan(body.indexOf('getSupabase()'));
+      expect(body.indexOf('if (!open')).toBeLessThan(body.indexOf('loadSupabase()'));
     }
     expect(src).toMatch(/const open = connectCloudOpen\(\);/);
-    expect(src).toMatch(/window\.setTimeout\(\(\) => \{\s*sb\.auth\.getSession\(\)/);
-    expect(src).toMatch(/window\.setTimeout\(\(\) => \{\s*fetchIdentity\(sb\)/);
+    // A client that could not be loaded is an error (with Try again), never "loading" forever (use-identity.test.ts).
+    const loadThen = String.raw`window\.setTimeout\(\(\) => \{\s*void loadSupabase\(\)\.then\(\(sb\) => \{\s*if \(!alive\) return;\s*if \(sb === null\) \{\s*setClientFailed\(true\);\s*return;\s*\}\s*`;
+    expect(src).toMatch(new RegExp(`${loadThen}sb\\.auth\\.getSession\\(\\)`));
+    expect(src).toMatch(new RegExp(`${loadThen}fetchIdentity\\(sb\\)`));
     expect(src.match(/\bfetchIdentity\(/g)).toHaveLength(1);
-    expect(src.match(/\bgetSupabase\(/g)).toHaveLength(2);
+    expect(src.match(/\bloadSupabase\(/g)).toHaveLength(2);
+    expect(src).not.toMatch(/\bgetSupabase\(/);
+  });
+
+  it('supabase-client: @/lib/auth/supabase only through import() (so @supabase/supabase-js is a separate chunk loaded on demand)', () => {
+    const src = code(at('supabase-client.ts'));
+    expect(src).toMatch(/import\("@\/lib\/auth\/supabase"\)/);
+    expect(src).not.toMatch(/^import\s+(?!type\b)[^;]*from\s+["'](@\/lib\/auth\/supabase|@supabase\/)/m);
+    for (const file of FILES) {
+      if (name(file) === 'supabase-client.ts') continue;
+      expect(code(file), name(file)).not.toMatch(/import\(["']@\/lib\/auth\/supabase["']\)/);
+    }
+    // Only use-identity loads; the containers read the client it loaded.
+    for (const file of FILES) {
+      if (name(file) !== 'use-identity.ts' && name(file) !== 'supabase-client.ts') expect(code(file), name(file)).not.toMatch(/\bloadSupabase\(/);
+    }
   });
 });
 

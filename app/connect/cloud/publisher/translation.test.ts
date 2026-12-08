@@ -31,6 +31,7 @@ const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import
  * connect_0004: profile.status_suspended, the reason keys, the suspended and draft-limit sentences are new;
  * profile.suspended, status.rejected and status.removed were reworded (they no longer say that the reason is not shown).
  */
+/** New with the step flow of the publisher page (../step-flow.tsx): not translated yet. */
 const PENDING_PUBLISHER = [] as const;
 
 /** The source files of this package (both pages: the talent page reuses one publisher key). */
@@ -49,7 +50,7 @@ const SOURCES = FILES.map(source).join('\n');
 
 describe('publisher keys and the dictionaries', () => {
   it('exactly the keys in PENDING_PUBLISHER fall back to English; every other key uses the dictionaries', () => {
-    expect(KEYS).toHaveLength(155);
+    expect(KEYS).toHaveLength(156);
     expect(PENDING).toEqual([...PENDING_PUBLISHER]);
     expect(TRANSLATED).toEqual(KEYS.filter((key) => !(PENDING_PUBLISHER as readonly string[]).includes(key)));
   });

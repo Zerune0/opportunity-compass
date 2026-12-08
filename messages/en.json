@@ -3770,5 +3770,14 @@
   "organizer.ui.advanced": "Advanced settings",
   "organizer.ui.advancedSet": "{count} set",
   "organizer.ui.budgetUsed": "Budget used: {used} of {budget}",
-  "organizer.ui.budgetMeter": "Budget used"
+  "organizer.ui.budgetMeter": "Budget used",
+  "connect.cloud.common.steps_label": "Parts of this page",
+  "connect.cloud.common.step_state.completed": "Completed",
+  "connect.cloud.common.step_state.upcoming": "Not available yet",
+  "connect.cloud.common.step_title": "Step {step} of {count}: {label}",
+  "connect.cloud.common.change": "Change",
+  "connect.cloud.common.more_about": "More about: {topic}",
+  "connect.cloud.publisher.steps.to_quests": "Continue to your quests",
+  "connect.cloud.sharing.steps.invitations": "Invitations",
+  "connect.cloud.sharing.steps.invitations_waiting": "Invitations ({count} waiting)"
 }

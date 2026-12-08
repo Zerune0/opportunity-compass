@@ -34,7 +34,9 @@ describe('talent page sources', () => {
   it('only the container reaches Supabase; the views, parts and pure functions import types only', () => {
     for (const f of FILES) {
       const src = code(f);
-      const supabase = /@\/lib\/auth\/supabase|@supabase\//.test(src);
+      // Supabase is loaded on demand through ../supabase-client; nothing here imports it statically.
+      expect(src, f).not.toMatch(/@\/lib\/auth\/supabase|@supabase\//);
+      const supabase = /from ["']\.\.\/supabase-client["']/.test(src);
       if (f === './talent-page.tsx') {
         expect(runtimeClientImports(src), f).toBe(1);
         expect(supabase, f).toBe(true);

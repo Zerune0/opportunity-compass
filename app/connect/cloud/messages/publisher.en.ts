@@ -112,6 +112,7 @@ export const CLOUD_PUBLISHER_MESSAGES = {
 
   // ── 自己的任务 ──
   'connect.cloud.publisher.quests.heading': 'Your quests',
+  'connect.cloud.publisher.steps.to_quests': 'Continue to your quests',
   'connect.cloud.publisher.quests.intro':
     'Students see a quest only after a reviewer accepts it. It stays hidden while your profile is not verified and after its deadline. Each quest is shown with your publisher name and a note that it is not officially verified by Opportunity Compass.',
   'connect.cloud.publisher.quests.unverified':
@@ -330,6 +331,7 @@ export const CLOUD_PUBLISHER_META: Record<Key, CloudMessageMeta> = {
   },
 
   'connect.cloud.publisher.quests.heading': NO_VALUES,
+  'connect.cloud.publisher.steps.to_quests': { sample: {}, note: 'Button at the end of the profile step; it opens the next step, the list of your quests.' },
   'connect.cloud.publisher.quests.intro': { sample: {}, note: 'Must say that Opportunity Compass did not officially verify the quests.' },
   'connect.cloud.publisher.quests.unverified': NO_VALUES,
   'connect.cloud.publisher.quests.loading': NO_VALUES,

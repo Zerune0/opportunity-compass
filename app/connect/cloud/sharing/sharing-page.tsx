@@ -24,7 +24,7 @@
  *   那一条上，焦点移到结果。读失败后的「Try again」把焦点移到那一节的标题（审核 A 的 L7）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getSupabase } from "@/lib/auth/supabase";
+import { getSupabase } from "../supabase-client";
 import {
   deleteTalentSettings,
   fetchDailyCounts,

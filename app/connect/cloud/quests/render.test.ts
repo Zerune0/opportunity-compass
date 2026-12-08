@@ -278,6 +278,8 @@ describe('the report form', () => {
     expect(html).toMatch(new RegExp(`<p id="${anchor}-report-quest-problem" role="alert" tabindex="-1"`));
     expect(textOf(html)).toContain('Problem:');
     for (const b of html.match(/<button\b[^>]*>/g) ?? []) {
+      // The (i) button next to "Your reports" only shows an explanation; it is never disabled.
+      if (b.includes('info-tip__button')) continue;
       if (/report|Send|Cancel/.test(b) || b.includes('submit')) expect(b).toMatch(/disabled=""/);
     }
     expect(html).toMatch(/<textarea[^>]*disabled=""/);

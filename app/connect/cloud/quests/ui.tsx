@@ -17,6 +17,7 @@ import { T } from "@/components/rpg/translation";
 import type { ConnectClientError, OwnReportRow } from "@/lib/connect/cloud/client";
 import { CONNECT_MAX } from "@/lib/connect/cloud/rules";
 import { CloudLineT, CloudT } from "../cloud-t";
+import { CloudInfo } from "../step-flow";
 import { cloudErrorKey } from "../errors";
 import type { CloudMessageKey } from "../messages";
 import { safeHttpsUrl } from "../safe-link";
@@ -341,12 +342,14 @@ export function YourReports({
   const heading = headingId(YOUR_REPORTS_ID);
   return (
     <section id={YOUR_REPORTS_ID} aria-labelledby={heading} className={SECTION}>
-      <h2 id={heading} tabIndex={-1} className="text-lg font-semibold">
-        <CloudT id="connect.cloud.quests.reports.heading" />
-      </h2>
-      <p className="text-sm">
-        <CloudT id="connect.cloud.quests.reports.intro" />
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id={heading} tabIndex={-1} className="text-lg font-semibold">
+          <CloudT id="connect.cloud.quests.reports.heading" />
+        </h2>
+        <CloudInfo topic="connect.cloud.quests.reports.heading">
+          <CloudT id="connect.cloud.quests.reports.intro" />
+        </CloudInfo>
+      </div>
       {reports.kind === "loading" ? (
         <p role="status">
           <CloudT id="connect.cloud.quests.reports.loading" />

@@ -39,7 +39,15 @@ export function expectAccessible(html: string): void {
   for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1], levels.join(',')).toBeLessThanOrEqual(1);
   for (const b of html.match(/<button\b[^>]*>/g) ?? []) {
     expect(b).toMatch(/type="(button|submit)"/);
-    // Every button, the shell's own "Try again" included, is at least 44px high.
+    if (/class="info-tip__button"/.test(b)) {
+      // The (i) buttons of InfoTip (components/rpg/InfoTip, 24 px like every InfoTip on the site; e2e/info-tip.spec.ts):
+      // named by what they explain, with aria-expanded and the panel they control.
+      expect(b).toMatch(/aria-label="More about: [^"]+"/);
+      expect(b).toMatch(/aria-expanded="false"/);
+      expect(html).toContain(`id="${/aria-controls="([^"]+)"/.exec(b)?.[1]}"`);
+      continue;
+    }
+    // Every other button, the shell's own "Try again" included, is at least 44px high.
     expect(b, b).toMatch(/min-h-11/);
   }
   for (const a of links(html)) {

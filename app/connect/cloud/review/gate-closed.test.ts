@@ -23,6 +23,13 @@ vi.mock('react', async (importOriginal) => {
   return { ...actual, useEffect: (effect: EffectCallback) => void spy.effects.push(effect) };
 });
 
+// The gate reads cloudConfigured from lib/auth/cloud-config: the same rule, read when called (the real module reads the
+// variables once when it is first loaded).
+vi.mock('@/lib/auth/cloud-config', () => {
+  const set = (v: string | undefined) => typeof v === 'string' && v !== '';
+  return { cloudConfigured: () => set(process.env.NEXT_PUBLIC_SUPABASE_URL) && set(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
+});
+
 vi.mock('@/lib/auth/supabase', () => {
   const sb = {
     auth: {
@@ -117,6 +124,10 @@ async function mountEffects(): Promise<{ effects: number; timers: number; callsB
   vi.stubGlobal('window', {
     setTimeout: (fn: () => void) => spy.timers.push(fn),
     clearTimeout: () => {},
+    // ../step-flow listens for Back / Forward and reads the hash after mount (no timer, no request).
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    location: { hash: '' },
   });
   const effects = spy.effects.splice(0);
   for (const effect of effects) effect();
@@ -156,6 +167,16 @@ describe('gate closed: /connect/cloud/review makes no Supabase request and sets 
   }
 });
 
+/**
+ * The identity is ready only after ../use-identity loaded the Supabase client on demand (../supabase-client.loadSupabase);
+ * with use-identity replaced by a fixed identity, load it the same way here. The containers then read that loaded client.
+ */
+async function loadClientLikeUseIdentity() {
+  await (await import('../supabase-client')).loadSupabase();
+  expect(spy.calls).toEqual(['getSupabase']);
+  spy.calls.length = 0;
+}
+
 describe('control: gate open, /connect/cloud/review', () => {
   it('the page renders the container; after mount only the session is checked until the identity is ready', async () => {
     const { page, container, CONNECT_UNAVAILABLE_METADATA, unavailable } = await load(OPEN);
@@ -179,13 +200,14 @@ describe('control: gate open, /connect/cloud/review', () => {
     const { REVIEWER } = await import('../fixtures');
     spy.identity = { kind: 'ready', identity: REVIEWER };
     const { container } = await load(OPEN);
+    await loadClientLikeUseIdentity();
     const html = renderToStaticMarkup(createElement(container));
     expect(html).toContain('Publishers waiting for an identity check');
     expect(spy.calls).toEqual([]);
     const ran = await mountEffects();
-    // Five reads, each in its own timer; getSupabase before the timer, no client call before it.
+    // Five reads, each in its own timer; no client call before it (the containers take the client already loaded).
     expect(ran.timers).toBe(5);
-    expect(ran.callsBeforeTimers).toEqual(['getSupabase', 'getSupabase', 'getSupabase', 'getSupabase', 'getSupabase']);
+    expect(ran.callsBeforeTimers).toEqual([]);
     expect(spy.calls.filter((c) => c !== 'getSupabase').sort()).toEqual(
       [
         'fetchPublishersForReview:unverified',

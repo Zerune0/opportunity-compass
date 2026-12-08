@@ -28,7 +28,7 @@
  *   「Show more」→ 第一条新的；打开证据 → 证据那一块；收起证据 → 打开它的按钮。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getSupabase } from "@/lib/auth/supabase";
+import { getSupabase } from "../supabase-client";
 import {
   fetchLockedHandles,
   fetchOpenReports,

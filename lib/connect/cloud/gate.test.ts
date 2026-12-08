@@ -1,6 +1,6 @@
 /**
  * 总开关 connectCloudOpen()：只有「配置了云端」且「NEXT_PUBLIC_CONNECT_CLOUD 正好是 '1'」时打开；默认关闭。
- * lib/auth/supabase 在模块加载时读环境变量，所以每种组合都先 stubEnv 再 resetModules、重新 import。
+ * lib/auth/cloud-config（开关从这里读 cloudConfigured）在模块加载时读环境变量，所以每种组合都先 stubEnv 再 resetModules、重新 import。
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
