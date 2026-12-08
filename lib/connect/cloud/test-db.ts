@@ -52,6 +52,27 @@ alter default privileges in schema public grant all on sequences to anon, authen
 alter default privileges in schema public grant all on functions to anon, authenticated;
 `;
 
+/**
+ * 空库模板：同一个测试文件里第一次建库时，把「刚初始化、加好 Supabase 替身、还没跑任何迁移」的库存一份
+ * （PGlite 的 dumpDataDir），之后的库从这份载入（loadDataDir）。省下的是每个库几百毫秒的 initdb；
+ * 迁移文件照样每次都真正执行，每个库仍是独立的 PGlite 实例，互不影响。只在这个模块里（也就是一个测试文件里）有效。
+ */
+let emptyTemplate: Promise<Blob> | null = null;
+
+async function emptyDb(): Promise<PGlite> {
+  if (emptyTemplate !== null) return new PGlite({ loadDataDir: await emptyTemplate });
+  const db = new PGlite();
+  const template = db.exec(SUPABASE_STANDINS).then(() => db.dumpDataDir('none'));
+  emptyTemplate = template;
+  try {
+    await template;
+  } catch (e) {
+    emptyTemplate = null;
+    throw e;
+  }
+  return db;
+}
+
 export type Row = Record<string, unknown>;
 export type AgeBandInDb = '13_17' | '18_plus';
 
@@ -75,8 +96,7 @@ export interface TestDb {
 export async function createTestDb(
   migrations: readonly string[] = [...BASE_MIGRATIONS, ...CONNECT_MIGRATIONS],
 ): Promise<TestDb> {
-  const db = new PGlite();
-  await db.exec(SUPABASE_STANDINS);
+  const db = await emptyDb();
   for (const file of migrations) {
     try {
       await db.exec(migrationSql(file));

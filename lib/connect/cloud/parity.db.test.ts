@@ -660,13 +660,16 @@ describe('tags: normalizeCloudTag / isAllowedTag ↔ connect_normalize_tag and c
   }, TIMEOUT);
   afterAll(() => db.close());
 
-  /** 每个输入的 [归一化后的写法, 在不在词表里]（connect_normalize_tag 是内部函数，以表所有者身份调用）。 */
+  /**
+   * 每个输入的 [归一化后的写法, 在不在词表里]（connect_normalize_tag 是内部函数，以表所有者身份调用）。
+   * 子查询里的 offset 0 让每个输入只归一化一次（不然子查询被展开，s.n 的两处各算一遍；结果相同，只是慢）。
+   */
   async function sqlTags(inputs: readonly string[]): Promise<[string, boolean][]> {
     const out: [string, boolean][] = [];
     for (let i = 0; i < inputs.length; i += 20_000) {
       const rows = await db.admin<{ a: [string, boolean][] | null }>(
         `select jsonb_agg(jsonb_build_array(s.n, exists (select 1 from public.connect_tag_vocabulary v where v.tag = s.n)) order by s.i) as a
-         from (select t.i, public.connect_normalize_tag(t.x) as n from jsonb_array_elements_text($1::jsonb) with ordinality as t(x, i)) s`,
+         from (select t.i, public.connect_normalize_tag(t.x) as n from jsonb_array_elements_text($1::jsonb) with ordinality as t(x, i) offset 0) s`,
         [JSON.stringify(inputs.slice(i, i + 20_000))],
       );
       out.push(...(rows[0].a ?? []));
