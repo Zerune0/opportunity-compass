@@ -59,7 +59,11 @@ export function SiteNav({ items }: SiteNavProps) {
       <ul className="shell-links mobile-links" lang={locale}>
         {items.filter(item => quickPaths.includes(item.href)).map(renderItem)}
         <li>
-          <details ref={more} className="shell-more" onKeyDown={(event) => {
+          <details ref={more} className="shell-more" onBlur={(event) => {
+            // Keyboard users: the menu closes once focus leaves it (Tab past the last item, or Shift+Tab out).
+            const next = event.relatedTarget as Node | null;
+            if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false;
+          }} onKeyDown={(event) => {
             if (event.key !== "Escape" || !event.currentTarget.open) return;
             event.currentTarget.open = false;
             event.currentTarget.querySelector("summary")?.focus();

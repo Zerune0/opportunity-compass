@@ -635,7 +635,8 @@ function Controls(props: {
   // Advanced settings open by themselves when one of them has an error, and React never closes them: fixing the
   // value while the field still has focus must not fold the field away.
   const advancedRef = useRef<HTMLDetailsElement>(null);
-  const advancedError = !!(props.minGainError || props.lossCapError || Object.values(props.percentErrors).some(Boolean));
+  // Only floors that are switched on can have an error that is shown (an unchecked floor's field is disabled).
+  const advancedError = !!(props.minGainError || props.lossCapError || props.floorOn.some((id) => props.percentErrors[id]));
   useEffect(() => {
     if (advancedError && advancedRef.current) advancedRef.current.open = true;
   }, [advancedError]);

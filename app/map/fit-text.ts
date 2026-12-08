@@ -30,13 +30,30 @@ export function fitText(text: string, maxWidth: number, measure: (value: string)
 }
 
 let canvas: HTMLCanvasElement | null = null;
+const measurers = new Map<string, (value: string) => number>();
 
-/** A width measurer for this font (canvas in the browser; the estimate when canvas text measuring is unavailable). */
+/**
+ * A width measurer for this font (canvas in the browser; the estimate when canvas text measuring is unavailable).
+ * Measurers and their results are cached per font, so re-rendering the map does not measure every label again.
+ */
 export function textMeasurer(fontSize: number, weight = 700): (value: string) => number {
   const context = typeof document === "undefined" ? null : (canvas ??= document.createElement("canvas")).getContext?.("2d");
   if (!context || typeof context.measureText !== "function") return (value) => estimateTextWidth(value, fontSize);
   const family = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim() || "sans-serif";
-  context.font = `${weight} ${fontSize}px ${family}`;
-  // Never trust a measurement narrower than 90% of the estimate (a fallback font may still be loading).
-  return (value) => Math.max(context.measureText(value).width, estimateTextWidth(value, fontSize) * 0.9);
+  const font = `${weight} ${fontSize}px ${family}`;
+  const cached = measurers.get(font);
+  if (cached) return cached;
+  const widths = new Map<string, number>();
+  const measure = (value: string) => {
+    let width = widths.get(value);
+    if (width === undefined) {
+      context.font = font;
+      // Never trust a measurement narrower than 90% of the estimate (a fallback font may still be loading).
+      width = Math.max(context.measureText(value).width, estimateTextWidth(value, fontSize) * 0.9);
+      widths.set(value, width);
+    }
+    return width;
+  };
+  measurers.set(font, measure);
+  return measure;
 }

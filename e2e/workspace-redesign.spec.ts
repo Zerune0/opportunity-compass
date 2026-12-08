@@ -49,6 +49,13 @@ test("phone: the More menu closes on a click outside it", async ({ page }) => {
   await expect(navigation.getByRole("link", { name: "Organizer" })).toBeVisible();
   await page.getByRole("heading", { level: 1 }).click();
   await expect(navigation.getByRole("link", { name: "Organizer" })).toBeHidden();
+  // Keyboard: Shift+Tab out of the open menu closes it too.
+  const summary = navigation.getByText("More", { exact: true });
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(navigation.getByRole("link", { name: "Organizer" })).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(navigation.getByRole("link", { name: "Organizer" })).toBeHidden();
   // The view hint and its "Go to …" link stay in the menu on phones (Journal).
   await page.goto("/journal");
   await settle(page);
