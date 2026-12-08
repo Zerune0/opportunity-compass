@@ -30,13 +30,11 @@ export default function Home() {
         </div>
         <p className="rpg-small rpg-muted"><T id="home.noAccount" /></p>
         </div>
-        <aside className="rpg-card home-demo-preview">
-          <p className="rpg-tag rpg-tag--warning"><T id="Sample" /></p>
-          <h2><T id="home.demo.summary" /></h2>
-          <ol className="rpg-list">
-            {steps.map(([href, title]) => <li key={title}><Link href={href}><T id={title} /></Link></li>)}
-          </ol>
-        </aside>
+        <details className="home-demo">
+          <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
+          <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
+          <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
+        </details>
       </section>
 
       <section aria-labelledby="journey-title" className="rpg-stack">
@@ -47,12 +45,6 @@ export default function Home() {
           <article><span className="home-number" aria-hidden="true">03</span><h3><T id="home.journey.prepare.title" /></h3><p><T id="home.journey.prepare.body" /></p><Link href="/map"><T id="home.journey.prepare.link" /> →</Link></article>
         </div>
       </section>
-
-      <details className="home-demo">
-        <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
-        <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
-        <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
-      </details>
 
       <section className="home-footer-note rpg-stack" aria-labelledby="boundaries-title">
         <h2 id="boundaries-title"><T id="home.boundaries.title" /></h2>
