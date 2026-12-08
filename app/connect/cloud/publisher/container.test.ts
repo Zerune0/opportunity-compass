@@ -33,7 +33,8 @@ vi.mock('react', async (importOriginal) => {
 vi.mock('@/app/connect/cloud/use-identity', () => ({
   useIdentity: () => ({ identity: h.identity, retry: () => {}, refresh: () => (h.refreshes += 1) }),
 }));
-vi.mock('@/lib/auth/supabase', () => ({ getSupabase: () => h.sb, cloudConfigured: () => true }));
+// The containers take the client ./use-identity already loaded (../supabase-client; see its comment).
+vi.mock('@/app/connect/cloud/supabase-client', () => ({ getSupabase: () => h.sb, loadSupabase: async () => h.sb }));
 vi.mock('@/lib/connect/cloud/gate', () => ({ connectCloudOpen: () => true }));
 vi.mock('@/app/connect/cloud/today', () => ({ cloudToday: () => h.today }));
 

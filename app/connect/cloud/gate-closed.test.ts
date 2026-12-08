@@ -30,6 +30,13 @@ vi.mock('react', async (importOriginal) => {
 
 // cloudConfigured: the same rule as lib/auth/supabase, read when called (the real module reads the variables once when it
 // is first loaded, and importOriginal keeps that first copy across resetModules).
+// The gate reads cloudConfigured from lib/auth/cloud-config: the same rule, read when called (the real module reads the
+// variables once when it is first loaded).
+vi.mock('@/lib/auth/cloud-config', () => {
+  const set = (v: string | undefined) => typeof v === 'string' && v !== '';
+  return { cloudConfigured: () => set(process.env.NEXT_PUBLIC_SUPABASE_URL) && set(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
+});
+
 vi.mock('@/lib/auth/supabase', () => {
   const sb = {
     auth: {

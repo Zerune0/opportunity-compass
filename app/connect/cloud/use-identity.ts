@@ -5,7 +5,7 @@
  *
  * 状态（IdentityState）：
  * - closed：开关关着（lib/connect/cloud/gate 的 connectCloudOpen() 为 false，构建时就定了）。不读任何东西、
- *   不调用 getSupabase、不发任何请求。
+ *   不加载 Supabase 客户端（./supabase-client 的 loadSupabase 不调用，@supabase/supabase-js 不下载）、不发任何请求。
  * - loading：还在查（挂载之后才查；服务器渲染与首次客户端渲染都是 loading）。
  * - signed_out：没登录（只读本机的会话，不发请求）。
  * - no_account：登录了，但账号还没建好（没有同意条款、没有年龄段）。
@@ -23,7 +23,7 @@
  *   读到之后换成新的（失败时变成 error）。
  */
 import { useCallback, useEffect, useState } from "react";
-import { getSupabase } from "@/lib/auth/supabase";
+import { loadSupabase } from "./supabase-client";
 import { fetchIdentity, type ConnectClientError, type ConnectIdentity, type ConnectResult } from "@/lib/connect/cloud/client";
 import { connectCloudOpen } from "@/lib/connect/cloud/gate";
 import type { ReadyIdentity } from "./access";
@@ -75,11 +75,9 @@ export function useIdentity(): UseIdentity {
   const [loaded, setLoaded] = useState<LoadedIdentity | null>(null);
   const [request, setRequest] = useState(0);
 
-  // 登录的人：挂载之后读一次会话，之后跟着登录状态变。开关关着时什么都不做。
+  // 登录的人：挂载之后（按需加载 Supabase 客户端之后）读一次会话，之后跟着登录状态变。开关关着时什么都不做。
   useEffect(() => {
     if (!open) return;
-    const sb = getSupabase();
-    if (sb === null) return;
     let alive = true;
     let unsubscribe = () => {};
     const apply = (id: string | null) => {
@@ -88,12 +86,15 @@ export function useIdentity(): UseIdentity {
       if (id === null) setLoaded(null);
     };
     const timer = window.setTimeout(() => {
-      sb.auth.getSession().then(
-        ({ data }) => apply(data.session?.user.id ?? null),
-        () => apply(null),
-      );
-      const { data } = sb.auth.onAuthStateChange((_event, session) => apply(session?.user.id ?? null));
-      unsubscribe = () => data.subscription.unsubscribe();
+      void loadSupabase().then((sb) => {
+        if (!alive || sb === null) return;
+        sb.auth.getSession().then(
+          ({ data }) => apply(data.session?.user.id ?? null),
+          () => apply(null),
+        );
+        const { data } = sb.auth.onAuthStateChange((_event, session) => apply(session?.user.id ?? null));
+        unsubscribe = () => data.subscription.unsubscribe();
+      });
     });
     return () => {
       alive = false;
@@ -105,19 +106,20 @@ export function useIdentity(): UseIdentity {
   // 这个人在 Connect 里是谁：登录的人变了、retry、refresh 时读。没登录时不读（没有请求）。
   useEffect(() => {
     if (!open || typeof user !== "string") return;
-    const sb = getSupabase();
-    if (sb === null) return;
     let alive = true;
     const timer = window.setTimeout(() => {
-      fetchIdentity(sb).then(
-        (result) => {
-          if (alive) setLoaded({ user, result });
-        },
-        () => {
-          // fetchIdentity 不会抛出；万一抛出，当作网络错误。
-          if (alive) setLoaded({ user, result: { ok: false, code: "error" } });
-        },
-      );
+      void loadSupabase().then((sb) => {
+        if (!alive || sb === null) return;
+        fetchIdentity(sb).then(
+          (result) => {
+            if (alive) setLoaded({ user, result });
+          },
+          () => {
+            // fetchIdentity 不会抛出；万一抛出，当作网络错误。
+            if (alive) setLoaded({ user, result: { ok: false, code: "error" } });
+          },
+        );
+      });
     });
     return () => {
       alive = false;

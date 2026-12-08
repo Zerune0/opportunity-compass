@@ -22,6 +22,13 @@ vi.mock('react', async (importOriginal) => {
   return { ...actual, useEffect: (effect: EffectCallback) => void spy.effects.push(effect) };
 });
 
+// The gate reads cloudConfigured from lib/auth/cloud-config: the same rule, read when called (the real module reads the
+// variables once when it is first loaded).
+vi.mock('@/lib/auth/cloud-config', () => {
+  const set = (v: string | undefined) => typeof v === 'string' && v !== '';
+  return { cloudConfigured: () => set(process.env.NEXT_PUBLIC_SUPABASE_URL) && set(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
+});
+
 vi.mock('@/lib/auth/supabase', () => {
   const sb = {
     auth: {
@@ -152,6 +159,16 @@ describe('gate closed: the publisher page makes no Supabase request', () => {
   }
 });
 
+/**
+ * The identity is ready only after ../use-identity loaded the Supabase client on demand (../supabase-client.loadSupabase);
+ * with use-identity replaced by a fixed identity, load it the same way here. The containers then read that loaded client.
+ */
+async function loadClientLikeUseIdentity() {
+  await (await import('../supabase-client')).loadSupabase();
+  expect(spy.calls).toEqual(['getSupabase']);
+  spy.calls.length = 0;
+}
+
 describe('control: gate open', () => {
   it('the page renders the container, which checks the session after mount and reads no page data before the identity is ready', async () => {
     const { page, container, CONNECT_UNAVAILABLE_METADATA, unavailable } = await load(OPEN);
@@ -175,12 +192,13 @@ describe('control: gate open', () => {
       useIdentity: () => ({ identity: { kind: 'ready', identity: PUBLISHER_VERIFIED }, retry: () => {}, refresh: () => {} }),
     }));
     const { container } = await load(OPEN);
+    await loadClientLikeUseIdentity();
     const html = renderToStaticMarkup(createElement(container));
     expect(html).toContain('Loading your quests…');
     expect(spy.calls).toEqual([]);
     const ran = await mountEffects();
     expect(ran.timers).toBe(1);
-    expect(spy.calls).toEqual(['getSupabase', 'fetchMyQuests', 'fetchLimits', 'fetchDailyCounts']);
+    expect(spy.calls).toEqual(['fetchMyQuests', 'fetchLimits', 'fetchDailyCounts']);
   });
 
   it('an adult who has not signed up: nothing is read (the sign-up form needs no data)', async () => {

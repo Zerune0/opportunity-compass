@@ -17,7 +17,7 @@
  *   撤回的确认 → 确认框；「Show more」→ 第一条新的。
  */
 import { useEffect, useRef, useState } from "react";
-import { getSupabase } from "@/lib/auth/supabase";
+import { getSupabase } from "../supabase-client";
 import {
   fetchDailyCounts,
   fetchLimits,

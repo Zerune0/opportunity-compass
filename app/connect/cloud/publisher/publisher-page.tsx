@@ -22,7 +22,7 @@
  * - 焦点：问题 → 问题清单；结果 → 那一节的状态行；确认 → 确认框；取消 → 打开它的按钮；「Show more」→ 第一条新的。
  */
 import { useEffect, useRef, useState } from "react";
-import { getSupabase } from "@/lib/auth/supabase";
+import { getSupabase } from "../supabase-client";
 import {
   deleteQuest,
   fetchDailyCounts,

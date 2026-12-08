@@ -15,7 +15,7 @@
  *   读失败后「Try again」→ 那一节的标题。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getSupabase } from "@/lib/auth/supabase";
+import { getSupabase } from "../supabase-client";
 import { fetchDailyCounts, fetchMyReports, fetchPublishedQuests, fileReport, type OwnReportRow, type PublishedQuestRow } from "@/lib/connect/cloud/client";
 import type { ReportReason } from "@/lib/connect/cloud/rules";
 import { cloudErrorKey } from "../errors";
