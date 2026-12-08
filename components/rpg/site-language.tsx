@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import type { Locale, MessageKey, MessageValues } from "@/messages/catalog";
 import { useTranslation } from "./translation";
+import { MAIN_CONTENT_ID } from "./main-content";
 
 /** The value for `<html lang>`: Chinese is Simplified Chinese throughout the site. */
 export function documentLanguage(locale: Locale): string {
@@ -42,4 +43,15 @@ export function DocumentTitle({ id, values }: { id: MessageKey; values?: Message
 export function MainNavigation({ className, children }: { className?: string; children: ReactNode }) {
   const { t } = useTranslation();
   return <nav className={className} aria-label={t("site.nav.main")}>{children}</nav>;
+}
+
+
+/**
+ * "Skip to main content" (WCAG 2.4.1): the first focusable element on every page, off screen until it has focus. It
+ * jumps past the header and navigation to `<main id="main-content" tabIndex={-1}>`. The server render is English;
+ * after hydration it follows the chosen language like the rest of the shell.
+ */
+export function SkipLink() {
+  const { t, locale } = useTranslation();
+  return <a className="skip-link print:hidden" href={`#${MAIN_CONTENT_ID}`} lang={locale}>{t("site.skipToContent")}</a>;
 }

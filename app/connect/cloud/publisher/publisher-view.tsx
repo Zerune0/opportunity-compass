@@ -819,7 +819,7 @@ function QuestField({
           <input
             id={id}
             type="checkbox"
-            className="mt-1 h-5 w-5 shrink-0"
+            className="h-6 w-6 shrink-0"
             checked={form[field]}
             disabled={choiceOff}
             onChange={(e) => onChange(field, e.target.checked)}
@@ -848,7 +848,7 @@ function QuestField({
               type="radio"
               name={radioName}
               value={f}
-              className="mt-1 h-5 w-5 shrink-0"
+              className="h-6 w-6 shrink-0"
               checked={form.format === f}
               disabled={choiceOff}
               onChange={() => onChange("format", f)}

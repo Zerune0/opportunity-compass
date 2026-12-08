@@ -49,6 +49,7 @@ import { readLoadedProfileRef } from "./bridge-store";
 import { useImportText } from "./import/use-import-text";
 import type { ImportMessageKey } from "./import/messages.en";
 import { byId } from "./sample-text";
+import { sampleCopyText } from "./sample-copy";
 import {
   autoSelectedNote,
   chooseScenario,
@@ -506,7 +507,7 @@ function ScenarioWhatIf({
                   {/* 与视图的 is_placeholder、假设说明用同一个判定；场景模板拒绝被它判为占位的目录机会。 */}
                   {isPlaceholderOpportunity(o) && (
                     <span className="ml-2 inline-block rounded border border-gray-500 px-1.5 text-xs text-gray-800">
-                      {lib(WHATIF_LABELS.placeholder_opportunity)}
+                      {t("organizer.ui.sample_opportunity_tag")}
                     </span>
                   )}
                 </span>
@@ -768,7 +769,7 @@ function Controls(props: {
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
                     <input
                       type="checkbox"
-                      className="h-4 w-4"
+                      className="h-6 w-6 shrink-0"
                       aria-label={t("organizer.ui.labelled", { label: includeLabel, name })}
                       checked={isOn}
                       onChange={(e) => props.onToggleEnabled(iv.id, e.target.checked)}
@@ -784,7 +785,7 @@ function Controls(props: {
                     <input
                       type="checkbox"
                       role="switch"
-                      className="h-4 w-4"
+                      className="h-6 w-6 shrink-0"
                       aria-label={t("organizer.ui.labelled", { label: t("organizer.ui.required"), name })}
                       checked={isReq}
                       disabled={!isOn}
@@ -862,7 +863,7 @@ function Controls(props: {
             <input
               type="radio"
               name={modeName}
-              className="mt-1 h-4 w-4 shrink-0"
+              className="h-6 w-6 shrink-0"
               checked={props.mode === m}
               onChange={() => props.onMode(m)}
             />
@@ -932,7 +933,7 @@ function Controls(props: {
                     <label className="inline-flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
-                        className="h-4 w-4"
+                        className="h-6 w-6 shrink-0"
                         aria-label={t("organizer.ui.set_floor", { floor: label })}
                         aria-describedby={basisId}
                         checked={on}
@@ -1286,9 +1287,10 @@ function ResultsReference({ st, view }: { st: ST; view: WhatIfView }) {
         <h3 className="font-semibold">{importT("import.whatif.assumptions_heading")}</h3>
         <MoreInfo summary={t("organizer.ui.more.assumptions")} className="mt-1 text-sm">
           <ul className="list-disc space-y-0.5 pl-5 text-gray-700">
-            {view.assumptions.map((a) => (
-              <li key={a}>{lib(a)}</li>
-            ))}
+            {view.assumptions.map((a) => {
+              const sample = sampleCopyText(a, st.locale, t);
+              return <li key={a}>{sample ?? lib(a)}</li>;
+            })}
           </ul>
         </MoreInfo>
         {view.status !== "UNSUPPORTED_INPUT" && (

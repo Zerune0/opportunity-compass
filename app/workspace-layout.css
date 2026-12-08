@@ -39,7 +39,10 @@
     inset-inline: 0;
     bottom: 0;
     z-index: var(--z-sticky-nav);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* Columns size from their labels: free space goes first to the narrowest tracks (up to each label's own width),
+       and what is left is shared equally (auto tracks stretch). Short labels (Map, Mapa, 地图, More) leave room for
+       long ones (Pasaporte, Passport), so they stay on one line at 375px even with a wider fallback font. */
+    grid-template-columns: repeat(5, minmax(0, auto));
     gap: var(--space-2xs);
     align-items: stretch;
     padding: var(--space-2xs) var(--space-xs) max(var(--space-2xs), env(safe-area-inset-bottom));
@@ -52,12 +55,17 @@
     place-items: center;
     text-align: center;
     min-height: 3rem;
-    padding: var(--space-2xs);
+    /* 2px at the sides: with the 4px gap, neighbouring labels stay at least 8px apart. When the labels do not all fit
+       (320px, 200% text) longer words are hyphenated or wrap; nothing is clipped. */
+    padding: var(--space-2xs) 2px;
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .shell-more { position: relative; }
-  .shell-more > summary { cursor: pointer; list-style: none; }
+  /* "More…" on one line: with the grid above, the text and the "…" (::after) were two grid rows. As a flex row they
+     share a line, and still wrap (never clipped) when the bar is narrower or the text is larger. */
+  .shell-more > summary { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; align-content: center; cursor: pointer; list-style: none; }
   .shell-more > summary::-webkit-details-marker { display: none; }
   .shell-more > summary::after { content: "…"; }
   .shell-more__menu {

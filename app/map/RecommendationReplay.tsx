@@ -6,7 +6,16 @@ import { translateEngineText } from "@/messages/engine";
 import { useTranslation } from "@/components/rpg/translation";
 import { QuestCard, RpgButton, StatusTag } from "@/components/rpg";
 import type { PlanSnapshot, RouteChange, RouteType } from "@/lib/types";
+import type { MessageKey } from "@/messages/catalog";
 import { planChanged, safeDiff, triggerLabel } from "./plan-snapshots";
+import { LINK_NO_CHANGE_REASONS, linkNoChangeReason, type LinkNoChangeReason } from "./evidence-link-snapshots";
+
+/** Display text for the stored "why the link changed nothing" line (see evidence-link-snapshots.ts). */
+const LINK_NO_CHANGE_KEYS: Record<LinkNoChangeReason, MessageKey> = {
+  [LINK_NO_CHANGE_REASONS.already_covered]: "map.replay.link.alreadyCovered",
+  [LINK_NO_CHANGE_REASONS.not_in_routes]: "map.replay.link.notInRoutes",
+  [LINK_NO_CHANGE_REASONS.blocked]: "map.replay.link.blocked",
+};
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -110,7 +119,10 @@ function ReplayStep({ before, after, open }: { before: PlanSnapshot; after: Plan
   const { t, label: ui, locale } = useTranslation();
   const diff = safeDiff(before.plan, after.plan);
   const changed = diff ? planChanged(before.plan, after.plan, diff) : false;
-  const details = (typeof after.trigger_detail === "string" ? after.trigger_detail : "").split("\n").filter((line) => line.trim() !== "");
+  // A link that changed nothing stores why as its own line: show it under Why, not in What changed.
+  const noChange = linkNoChangeReason(after.trigger_detail);
+  const details = (typeof after.trigger_detail === "string" ? after.trigger_detail : "").split("\n")
+    .filter((line) => line.trim() !== "" && line.trim() !== noChange);
   return (
     <details open={open}>
       <summary>
@@ -128,7 +140,7 @@ function ReplayStep({ before, after, open }: { before: PlanSnapshot; after: Plan
         <PlanSummary plan={after.plan} />
         <h3>{t("Why")}</h3>
         {!diff ? <p>{t("This comparison could not be computed from the stored plans.")}</p> : !changed ? (
-          <p>{t("The routes did not change.")}</p>
+          <p>{noChange ? t(LINK_NO_CHANGE_KEYS[noChange]) : t("The routes did not change.")}</p>
         ) : (
           <>
             {diff.status_change && <p>{t("Status: {before} → {after}", { before: ui(diff.status_change.from), after: ui(diff.status_change.to) })}</p>}
