@@ -112,14 +112,18 @@ export function QuestAssessment({ opportunity, context, embedded = false }: {
  <VerificationAge opportunity={opportunity} today={context.today} />
  {(profile?.is_sample || grants.some(g => g.is_sample)) && <p className="rpg-row">{profile?.is_sample && <span className="rpg-tag rpg-tag--warning">{t("quests.sampleStudent")}</span>}{grants.some(g => g.is_sample) && <span className="rpg-tag rpg-tag--warning">{t("quests.simulatedSupport")}</span>}</p>}
  {context.loaded && !profile && <p><Link href="/passport">{t("quests.assess.loadProfile")}</Link>{t("quests.assess.loadProfileAfter")}</p>}
+ <section className="rpg-card quest-planning" aria-labelledby="quest-planning-heading">
+ <div className="quest-planning__copy"><h2 id="quest-planning-heading">{t("quests.actions.title")}</h2><p className="rpg-small rpg-muted">{t("quests.actions.hint")}</p></div>
  <div className="rpg-row quest-actions">
  {eligibility?.overall !== "not_eligible" && (posted
      ? <p className="rpg-muted">{t("quests.assess.routesVerifiedOnly")}</p>
      : <Link className="rpg-button rpg-button--secondary" href={`/map?opp=${encodeURIComponent(opportunity.id)}`}>{t("quests.assess.viewRoutes")}</Link>)}
  {context.loaded && <JournalButton opportunity={opportunity} profile={profile} today={context.today || null} />}
  </div>
+ </section>
+ <h2 className="quest-assessment-title">{t("quests.assessment.title")}</h2>
  <QuestTabs syncUrl={!embedded} tabs={[
-  { id: "eligibility", label: t("quests.tabs.eligibility"), badge: eligibility ? t(eligibilityKeys[eligibility.overall]) : undefined, content: <>
+  { id: "eligibility", label: t("quests.tabs.eligibility"), content: <>
  <div className="quest-overview">
  <section className="rpg-card" style={{ minWidth: 0 }}><h2>{organizerDemo ? t("quests.elig.organizerDemoTitle") : posted ? t("quests.elig.posterTitle") : opportunity.is_sample ? t("quests.elig.catalogSampleTitle") : t("quests.elig.officialTitle")}</h2>{!posted && opportunity.is_sample && <p className="rpg-muted">{t("quests.elig.catalogSampleNote")}</p>}{posted && <p className="rpg-muted">{organizerDemo ? t("quests.elig.organizerDemoNote") : t("quests.elig.posterNote")}</p>}<p>{!opportunity.requirements.length ? (posted ? t("quests.elig.noneRecorded") : t("quests.compare.noOfficialRequirements")) : eligibility ? t(eligibilityKeys[eligibility.overall]) : t("quests.elig.noProfile")}</p>
  {!opportunity.requirements.length && <p>{posted ? t("quests.elig.noneEntered") : t("quests.elig.noneOfficialEntered")} {t("quests.elig.confirm")}</p>}

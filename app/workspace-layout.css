@@ -220,14 +220,15 @@
 .map-opportunity {
   display: grid;
   gap: var(--space-xs) var(--space-lg);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
   padding: var(--space-sm);
 }
-.map-quest-info { display: grid; gap: .25rem; }
+.map-quest-info { display: grid; gap: .25rem; min-width: 0; }
 .map-quest-info h2 { font-size: var(--text-lg); }
 .map-quest-note { grid-column: 1 / -1; }
 .map-meta { gap: var(--space-2xs) var(--space-md); }
-.map-head-actions { gap: var(--space-xs); }
+.map-head-actions { min-width: 0; flex-wrap: wrap; justify-content: flex-start; gap: var(--space-xs) var(--space-sm); }
+.map-head-actions > a { min-width: 0; white-space: normal; }
 .map-workbench .map-next-step { border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-paper-2)); }
 .map-next-step > h2 {
   color: var(--color-answer-text);
@@ -312,7 +313,6 @@ button.rpg-map-node:hover { border-color: var(--node-tone); background: var(--co
 .route-map-zoom > div { padding-block-end: .5rem; }
 @media (min-width: 64rem) {
   .map-workbench { grid-template-columns: minmax(0, 1fr) minmax(17rem, .43fr); }
-  .map-opportunity { grid-template-columns: minmax(0, 1fr) auto; }
 }
 @media (max-width: 63.99rem) {
   .map-workbench { grid-template-columns: minmax(0, 1fr); }

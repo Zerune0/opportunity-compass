@@ -128,7 +128,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
   }
 
   return (
-    <div className="arcade-screen rpg-stack passport-workspace" lang={locale}>
+    <div className="arcade-screen arcade-ground rpg-stack passport-workspace" lang={locale}>
       <ArcadeHeading icon="medal" title={t("Skill Passport")} description={t("passport.intro")}
         action={opportunityId && <a className="v2-outline-button" href={`/map?opp=${encodeURIComponent(opportunityId)}`}>{t("Return to Adventure Map")}</a>} />
       {profile && <QuestCard className="passport-summary">

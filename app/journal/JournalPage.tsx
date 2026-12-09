@@ -102,7 +102,7 @@ export function JournalPage() {
   const selected = active.find(({ entry }) => entry.id === selectedId) ?? active[0];
 
   return (
-    <div lang={locale} className="arcade-screen journal-page rpg-stack print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">
+    <div lang={locale} className="arcade-screen arcade-ground journal-page rpg-stack print:bg-[#fff] print:shadow-[0_0_0_100vmax_white]">
       <ArcadeHeading icon="book" title={t("Quest Journal")} description={t("arcade.journal.intro")}
         badge={profile?.is_sample ? <StatusTag tone="warning">{t("Sample")}</StatusTag> : undefined} />
       <p className="rpg-small rpg-muted">{t("Your Journal entries stay in this browser. You can choose to share only an anonymous summary of your outcomes.")}</p>

@@ -23,15 +23,6 @@ import { boardPage, countLine, moreLabel, nextShowCount, readShowCount, resetSho
 import { QuestDetailContent } from "./[id]/quest-details";
 import { useViewPreference } from "@/components/rpg/view-preference";
 
-const previewMedia = "(min-width: 56rem)";
-function subscribePreview(onChange: () => void) {
-    const media = window.matchMedia(previewMedia);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-}
-function desktopPreview() { return window.matchMedia(previewMedia).matches; }
-function serverPreview() { return false; }
-
 function subscribeBoardQuery(onChange: () => void) {
     window.addEventListener("popstate", onChange);
     window.addEventListener("quest-board-query", onChange);
@@ -59,7 +50,6 @@ export default function QuestBoard() {
     // been read, keep the cards and switch to the table only once Classic is known. This is the reverse of
     // renderedView(), whose "existing markup" fallback is "classic" because those pages started out classic.
     const showTable = viewReady && view === "classic";
-    const canPreview = useSyncExternalStore(subscribePreview, desktopPreview, serverPreview);
     const query = useSyncExternalStore(subscribeBoardQuery, currentBoardQuery, serverBoardQuery);
     const { filters, sort } = readBoardQuery(query, emptyFilters);
     function setFilters(next: BoardFilters | ((old: BoardFilters) => BoardFilters)) { saveBoardQuery(typeof next === "function" ? next(filters) : next, sort); }
@@ -94,33 +84,38 @@ export default function QuestBoard() {
     const page = boardPage(allItems.length, readShowCount(query));
     const items = allItems.slice(0, page.shown);
     const requestedPreview = new URLSearchParams(query).get("preview");
-    const selected = items.find(item => item.id === requestedPreview) ?? items[0];
+    const selected = showTable ? undefined : allItems.find(item => item.id === requestedPreview);
     const boardParams = new URLSearchParams(query);
+    boardParams.delete("preview");
     const detailsHref = (id: string) => {
         const path = `/quests/${encodeURIComponent(id)}`;
         return boardParams.size ? `${path}?${new URLSearchParams({ board: boardParams.toString() })}` : path;
     };
-    const selectPreview = (id: string) => {
+    const previewDialog = useRef<HTMLDialogElement>(null);
+    const previewTrigger = useRef<HTMLAnchorElement | null>(null);
+    function selectPreview(id: string, trigger: HTMLAnchorElement) {
         const next = new URLSearchParams(window.location.search);
         next.set("preview", id);
-        pendingPreviewFocus.current = id;
+        previewTrigger.current = trigger;
         replaceBoardQuery(next.toString());
-        // Same id: no re-render, so focus the heading now.
-        if (selected?.id === id) focusPreviewHeading();
-    };
-    // After a title opens the preview beside the list, focus moves to the preview's heading, so keyboard and
-    // screen-reader users hear which opportunity is now shown (the title link only changes what the aside shows).
-    const pendingPreviewFocus = useRef<string | null>(null);
-    function focusPreviewHeading() {
-        pendingPreviewFocus.current = null;
-        const heading = document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']");
-        // Scroll just enough to show the heading while the two columns remain in the same page flow.
-        heading?.focus({ preventScroll: true });
-        heading?.scrollIntoView({ block: "nearest" });
+    }
+    function closePreview() {
+        if (previewDialog.current?.open) return;
+        const next = new URLSearchParams(window.location.search);
+        if (!next.has("preview")) return;
+        next.delete("preview");
+        replaceBoardQuery(next.toString());
+        if (previewTrigger.current?.isConnected) previewTrigger.current.focus({ preventScroll: true });
     }
     useEffect(() => {
-        if (pendingPreviewFocus.current && pendingPreviewFocus.current === selected?.id) focusPreviewHeading();
-    }, [selected?.id]);
+        const dialog = previewDialog.current;
+        if (!dialog) return;
+        if (selected) {
+            if (!dialog.open) dialog.showModal();
+            dialog.scrollTop = 0;
+            dialog.querySelector<HTMLElement>("#quest-preview-title")?.focus({ preventScroll: true });
+        } else if (dialog.open) dialog.close();
+    }, [selected, context.loaded]);
     const more = moreLabel(page, t);
     // After "Show more", focus moves to the first newly shown opportunity (its title link), not back to the top.
     const pendingFocus = useRef<number | null>(null);
@@ -151,7 +146,7 @@ export default function QuestBoard() {
         setNotice("quests.board.saveFailed"); }
     if (!context.loaded) return <PixelLoader label={t("quests.board.loading")} />;
     const archiveLink = <Link href="/quests/archive">{t("quests.board.archiveLink")}</Link>;
-    return <div lang={locale} className="arcade-screen rpg-stack quest-board">
+    return <div lang={locale} className="arcade-screen arcade-ground rpg-stack quest-board">
  <ArcadeHeading icon="trophy" title={t("Quest Board")} description={t("quests.board.intro")} />
  <div className="quest-board-search"><label className="rpg-field arcade-search"><span className="sr-only">{t("quests.board.search")}</span><ArcadeIcon name="search" /><input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label><button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}><ArcadeIcon name="filter" />{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button></div>
  <div className="rpg-row quest-category-shortcuts" role="group" aria-label={t("quests.board.categoryGroup")}>
@@ -185,7 +180,6 @@ export default function QuestBoard() {
  </div>
  {!allItems.length && <p>{t("quests.board.noResults")}</p>}
  <SavedComparison context={context} enabled={filters.savedOnly} />
- <div className={!showTable && selected ? "quest-board-workspace" : "rpg-stack"}>
  <div className="rpg-stack quest-board-results">
 
  {showTable ? <QuestTable items={items} explanations={explanations} hasProfile={!!context.profile} showReasons={sort === "match"} saved={saved} loaded={context.loaded} today={context.today} onToggleSaved={toggle} /> :
@@ -193,12 +187,11 @@ export default function QuestBoard() {
  {items.map((o, index) => { const isSaved = saved.includes(o.id); const saveText = isSaved ? t("quests.save.saved") : t("quests.save.saveOpportunity"); const localTag = localRecordText(o, t);
  return <li key={o.id} data-board-index={index} data-selected={selected?.id === o.id} className="rpg-card rpg-stack quest-card" style={{ minWidth: 0 }}>
  <div className="quest-card__heading"><ArcadeIcon name={opportunityIcon(o.category)} /><div><h2 className="quest-card__title"><Link href={detailsHref(o.id)} lang={dataLang}
-   aria-current={canPreview && selected?.id === o.id ? "true" : undefined}
+   aria-haspopup="dialog" aria-current={selected?.id === o.id ? "true" : undefined}
    onClick={(event) => {
-     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-         !canPreview) return;
+     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
      event.preventDefault();
-     selectPreview(o.id);
+     selectPreview(o.id, event.currentTarget);
    }}>{o.title}<ArcadeIcon name="arrow" /></Link></h2>
  <p className="rpg-row quest-card__tags"><span className="rpg-tag">{categoryText(o.category, t)}</span><span className="rpg-tag">{formatAndLocationText(o, t)}</span><ClosingSoonTag deadline={o.deadline} today={context.today} /></p>
  {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
@@ -224,10 +217,17 @@ export default function QuestBoard() {
  </li>; })}</ul>}
  {more && <button type="button" className="rpg-button rpg-button--secondary quest-show-more" onClick={showMore}>{more}</button>}
  </div>
- {!showTable && canPreview && selected && <aside className="quest-board-detail rpg-stack" aria-label={t("quests.board.preview")}>
-   <QuestDetailContent key={selected.id} opportunity={selected} context={context} embedded fullHref={detailsHref(selected.id)} />
- </aside>}
- </div>
+ <dialog ref={previewDialog} className="rpg-dialog quest-board-detail" aria-labelledby="quest-preview-title"
+   onClose={closePreview} onClick={event => {
+     if (event.target === event.currentTarget) event.currentTarget.close();
+   }}>
+   {selected && <div className="quest-board-detail__panel">
+     <div className="quest-board-detail__toolbar">
+       <button type="button" className="rpg-button rpg-button--secondary" onClick={() => previewDialog.current?.close()}>{t("Close")}</button>
+     </div>
+     <QuestDetailContent key={selected.id} titleId="quest-preview-title" opportunity={selected} context={context} embedded fullHref={detailsHref(selected.id)} />
+   </div>}
+ </dialog>
  <p className="rpg-small rpg-muted">{t("quests.board.closingSoonInfo", { days: CLOSING_SOON_DAYS })} {archiveLink}{t("quests.board.closingSoonInfoAfter")}</p>
  <nav className="rpg-row" aria-label={t("quests.helpNav")}><Link href="/about">{t("quests.about")}</Link><Link href="/guide">{t("quests.guide")}</Link></nav></div>;
 }

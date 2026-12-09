@@ -170,7 +170,7 @@ export function YourData() {
   const noticeText = (notice: Notice | null) => !notice ? "" : "raw" in notice ? `${backupText(locale, notice.raw)}${notice.suffix ? ` ${t(notice.suffix)}` : ""}` : t(notice.key, notice.values);
 
   return (
-    <div className="arcade-screen rpg-stack" lang={locale}>
+    <div className="arcade-screen arcade-ground rpg-stack" lang={locale}>
       <ArcadeHeading icon="data" title={t("data.title")}
         description={<>{cloudConfigured() ? t("data.intro.cloud_short") : t("data.intro.local_short")}<InfoTip label={t("data.intro.tip")}>{cloudConfigured() ? t("data.intro.cloud") : t("data.intro.local")}</InfoTip></>} />
       <div className="rpg-stack data-workspace">

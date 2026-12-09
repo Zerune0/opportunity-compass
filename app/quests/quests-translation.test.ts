@@ -154,7 +154,7 @@ describe.each(["zh", "es"] as const)("Quest pages in %s", (language) => {
             expect(leftovers(html, language)).toEqual([]);
             expect(html).toContain(`lang="${language}"`);
             // Catalog titles stay as written and are marked English.
-            expect(html).toMatch(/<a lang="en" href="\/quests\/[^"]+">/);
+            expect(html).toMatch(/<a(?=[^>]* lang="en")(?=[^>]* aria-haspopup="dialog")[^>]* href="\/quests\/[^"]+">/);
         }
     });
 

@@ -21,11 +21,12 @@ export function QuestDetails({ id, backHref = "/quests" }: { id: string; backHre
     return <QuestDetailContent opportunity={opportunity} context={context} backHref={backHref} />;
 }
 
-export function QuestDetailContent({ opportunity, context, embedded = false, backHref = "/quests", fullHref }: {
+export function QuestDetailContent({ opportunity, context, embedded = false, backHref = "/quests", fullHref, titleId }: {
     opportunity: Opportunity;
     context: QuestContext;
     embedded?: boolean;
     fullHref?: string;
+    titleId?: string;
     backHref?: string;
 }) {
     const { t, locale, dataLang } = useQuestT();
@@ -47,7 +48,7 @@ export function QuestDetailContent({ opportunity, context, embedded = false, bac
     const place = placeText(opportunity);
     return <div lang={locale} className="rpg-stack quest-detail-content">{!embedded && <p><Link href={backHref}>{t("quests.backToBoard")}</Link></p>}<header className={embedded ? "rpg-head quest-preview-head" : "rpg-head"}>
  {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : opportunity.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
- <Title lang={dataLang} tabIndex={embedded ? -1 : undefined}>{embedded && <ArcadeIcon name={opportunityIcon(opportunity.category)} />}{opportunity.title}</Title>
+ <Title id={titleId} lang={dataLang} tabIndex={embedded ? -1 : undefined}>{embedded && <ArcadeIcon name={opportunityIcon(opportunity.category)} />}{opportunity.title}</Title>
  {embedded && <div className="rpg-row"><span className="rpg-tag">{categoryText(opportunity.category,t)}</span><span className="rpg-tag">{formatAndLocationText(opportunity,t)}</span></div>}
  <p lang={dataLang}>{opportunity.organizer}{place && `, ${place}`}</p><p lang={dataLang}>{opportunity.summary}</p>
  {archived && <div role="status" className="rpg-stack"><p className="rpg-row"><span className="rpg-tag rpg-tag--warning">{t("quests.details.deadlinePassed")}</span></p><p>{t("quests.details.archivedNote")} <Link href="/quests/archive">{t("quests.details.viewArchive")}</Link></p></div>}

@@ -150,24 +150,19 @@ test("Map one-click sample: Chinese label has the translated sample name", async
   await expect(page.getByRole("button", { name: "载入示例学生 Maya 并显示地图" })).toBeVisible();
 });
 
-test("Passport: compact sample list; loading a sample moves focus to the profile and folds the list", async ({ page }) => {
+test("Passport: sample profiles and background stay visible after loading while replacing a profile requires confirmation", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await page.goto("/passport");
   await settle(page);
   const samples = page.getByRole("region", { name: "Sample profiles" });
   await expect(samples.getByRole("button", { name: /^Load Sample student / })).toHaveCount(4);
   await expect(samples.getByText("Grade 11 · US · CA, urban · 4 h a week · Devices: smartphone · Evidence items: 1")).toBeVisible();
-  // Background stays behind its disclosure.
-  await expect(samples.getByText(/Maya is a fictional 16-year-old/)).toBeHidden();
-  await samples.getByText("About Maya · background and goals").click();
   await expect(samples.getByText(/Maya is a fictional 16-year-old/)).toBeVisible();
 
   await samples.getByRole("button", { name: "Load Sample student Maya" }).click();
   await expect(page.getByRole("heading", { name: "Current profile" })).toBeFocused();
-  await expect(samples.getByRole("button", { name: "Load Sample student Leo" })).toBeHidden();
+  await expect(samples.getByRole("button", { name: "Load Sample student Leo" })).toBeVisible();
 
-  // Switching opens the folded list again and asks before replacing.
-  await samples.getByText("Switch to another sample student (4)").click();
   await samples.getByRole("button", { name: "Load Sample student Leo" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Replace with Sample student Leo" }).click();
   await expect(page.getByRole("heading", { name: "Current profile" })).toBeFocused();

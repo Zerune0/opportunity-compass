@@ -86,8 +86,15 @@ test("official application link is keyboard-focusable on a real opportunity", as
 });
 
 test("reduced-motion preference removes heading and map motion", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/map");
+  const title = page.locator(".arcade-heading h1");
+  const motionStyle = () => title.evaluate(el => {
+    const style = getComputedStyle(el, "::after");
+    return { name: style.animationName, timing: style.animationTimingFunction, duration: style.animationDuration };
+  });
+  await expect.poll(motionStyle).toEqual({ name: "rpg-blink", timing: "steps(1)", duration: "1.1s" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
   expect(await page.locator(".arcade-heading h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
 
