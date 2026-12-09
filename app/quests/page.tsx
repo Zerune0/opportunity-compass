@@ -205,12 +205,14 @@ export default function QuestBoard() {
  <p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p></div></div>
  {/* The full summary, fields and notes are on the details page; phones hide the summary, wider screens show two lines. */}
  <p className="quest-card__summary" lang={dataLang}>{o.summary}</p>
- <dl className="quest-card__facts"><dt>{t("quests.label.deadline")}</dt><dd>{deadlineText(o, t)}</dd></dl>
+ {/* Records that are not official name their source next to the deadline, outside the folded facts. */}
+ <dl className="quest-card__facts"><dt>{t("quests.label.deadline")}</dt><dd>{deadlineText(o, t)}</dd>
+   {!showsOfficialLink(o) && <><dt>{t("quests.label.source")}</dt><dd>{sourceText(o, t)}</dd></>}</dl>
  <details className="quest-card__more-facts">
    <summary>{t("arcade.quest.facts")}</summary>
    <dl className="quest-card__facts">
      <dt>{t("quests.label.time")}</dt><dd>{hoursText(o, t)}; {durationText(o, t)}</dd>
-     <dt>{t("quests.label.fee")}</dt><dd>{feeText(o, t)}</dd>{!showsOfficialLink(o) && <><dt>{t("quests.label.source")}</dt><dd>{sourceText(o, t)}</dd></>}
+     <dt>{t("quests.label.fee")}</dt><dd>{feeText(o, t)}</dd>
    </dl>
  </details>
  {/* Verified catalog entries keep source and verification date on the details page; records that are not

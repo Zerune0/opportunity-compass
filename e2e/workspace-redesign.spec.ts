@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_OPPORTUNITY_ID, loadSampleStudent, settle, storeKey } from "./helpers";
+import { DEMO_OPPORTUNITY_ID, DEMO_OPPORTUNITY_TITLE, loadSampleStudent, settle, storeKey } from "./helpers";
 
 test("desktop board previews an opportunity in place and preserves filters through full details", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -217,6 +217,18 @@ test("desktop board wraps categories and scrolls the list and detail together", 
   await expect.poll(async () => (await positions())[0]).toBeLessThan(before[0] - 300);
   const after = await positions();
   expect(after[0] - before[0]).toBeCloseTo(after[1] - before[1], 0);
+});
+
+test("board cards for records that are not official show their source outside the folded facts", async ({ page }) => {
+  await page.goto("/quests");
+  await settle(page);
+  const card = page.locator(".quest-card").filter({ has: page.getByRole("link", { name: DEMO_OPPORTUNITY_TITLE }) });
+  await expect(card).toHaveCount(1);
+  const facts = card.locator(".quest-card__more-facts");
+  await expect(facts).not.toHaveAttribute("open");
+  const source = card.locator(".quest-card__facts").first().getByText("Source", { exact: true });
+  await expect(source).toBeVisible();
+  await expect(facts.getByText("Source", { exact: true })).toHaveCount(0);
 });
 
 test("passport profile shortcut and evidence status filter work from the redesigned library", async ({ page }) => {
