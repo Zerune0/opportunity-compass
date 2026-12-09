@@ -2431,6 +2431,7 @@
   "organizer.ui.no_scenarios": "没有可用的示例场景。",
   "organizer.ui.note_prefix": "注意：",
   "organizer.ui.aggregate_only": "。此页面只显示汇总数字，从不显示任何学生的个人信息。",
+  "organizer.ui.tools": "相关工具",
   "organizer.ui.barriers_link": "障碍汇总（示例）：按障碍类型和资格的计数",
   "organizer.ui.step.compare_apply": "对比与应用",
   "organizer.ui.step3_heading": "第 3 步 · 对比与应用",

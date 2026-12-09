@@ -22,7 +22,7 @@ const tools: { href: string; icon: ArcadeIconName; title: MessageKey; descriptio
 export default function ConnectPage() {
   if (!isDemoMode()) return null;
   return (
-    <div className="arcade-screen rpg-stack connect-workspace">
+    <div className="arcade-screen arcade-ground rpg-stack connect-workspace">
       <ArcadeHeading icon="people" title={<T id="connect.home.title" />} description={<T id="connect.home.intro" />}
         badge={<span className="rpg-tag arcade-context-badge"><T id="arcade.connect.demo" /></span>} />
       <ul className="rpg-stack connect-tool-list">

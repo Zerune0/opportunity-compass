@@ -224,27 +224,32 @@ export default function WhatIf({ entries, sourceControls }: { entries: ClientSce
       <header className="rpg-stack organizer-head">
         <ArcadeHeading icon="cubes" title={<SiteT id="Organizer" />} description={<SiteT id="arcade.organizer.intro" />}
           badge={<span className="rpg-tag arcade-context-badge"><SiteT id="arcade.organizer.simulation" /></span>} />
-        {sourceControls}
-        <div role="note" className="organizer-boundary">
-          <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
-          <p className="font-semibold">{lib(WHATIF_LABELS.sample)}</p>
-          <p className="text-sm">
-            {t("organizer.ui.reachable_short")}
-            <InfoTip label={t("organizer.ui.tip.reachable")}>{lib(WHATIF_LABELS.reachable_not_admission)}{t("organizer.ui.aggregate_only")}</InfoTip>
-          </p>
-        </div>
-        <div className="rpg-row organizer-links">
-        <p className="text-sm">
-          <Link href={`/organizer/barriers?scenario=${encodeURIComponent(entry.id)}`} className="inline-flex min-h-11 items-center">
-            {t("organizer.ui.barriers_link")}
-          </Link>
-        </p>
-        <p className="text-sm">
-          <Link href="/organizer/import" className="inline-flex min-h-11 items-center">
-            {importT("import.entry.demo_link")}
-          </Link>
-        </p>
-        <BlindSpotsLink />
+        <div className="organizer-context">
+          <div className="organizer-context__source rpg-stack">
+            {sourceControls}
+            <div role="note" className="organizer-boundary">
+              <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
+              <p>{lib(WHATIF_LABELS.sample)}</p>
+              <p>
+                {t("organizer.ui.reachable_short")}
+                <InfoTip label={t("organizer.ui.tip.reachable")}>{lib(WHATIF_LABELS.reachable_not_admission)}{t("organizer.ui.aggregate_only")}</InfoTip>
+              </p>
+            </div>
+          </div>
+          <nav className="organizer-tools" aria-labelledby="organizer-tools-heading">
+            <h2 id="organizer-tools-heading">{t("organizer.ui.tools")}</h2>
+            <p className="text-sm">
+              <Link href={`/organizer/barriers?scenario=${encodeURIComponent(entry.id)}`} className="inline-flex min-h-11 items-center">
+                {t("organizer.ui.barriers_link")}
+              </Link>
+            </p>
+            <p className="text-sm">
+              <Link href="/organizer/import" className="inline-flex min-h-11 items-center">
+                {importT("import.entry.demo_link")}
+              </Link>
+            </p>
+            <BlindSpotsLink />
+          </nav>
         </div>
         <StepBar
           label={importT("import.whatif.steps_label")}
@@ -309,7 +314,7 @@ export function ScenarioPicker({
   const noteId = useId();
   const scenarioTitle = (e: ClientScenarioEntry) => byId(locale, `organizer.scenario.${e.id}.title`, e.title).text;
   return (
-    <div className="space-y-1">
+    <div className="organizer-scenario rpg-stack">
       <label htmlFor={selectId} className="block font-medium">
         {t("organizer.ui.scenario_select")}
       </label>
@@ -334,7 +339,7 @@ export function ScenarioPicker({
         <p
           id={noteId}
           role="status"
-          className={note ? "mt-1 rounded border border-blue-700 bg-blue-50 p-2 text-sm font-medium text-blue-950" : undefined}
+          className={note ? "organizer-scenario__status" : undefined}
         >
           {note ? t(note) : null}
         </p>
@@ -651,15 +656,12 @@ function Controls(props: {
   const advancedSet = (props.minGainText.trim() ? 1 : 0) + (props.mode !== "protect" ? 1 : 0) + props.floorOn.length;
 
   return (
-    <section aria-labelledby="controls-heading" className="min-w-0 space-y-5">
+    <section aria-labelledby="controls-heading" className="rpg-stack organizer-plan-controls">
       <h2 id="controls-heading" className="rpg-row text-lg font-semibold"><ArcadeIcon name="settings" />
         {t("organizer.ui.plan_settings")}
       </h2>
-
-
-
       <div className="workbench-grid organizer-settings-grid">
-      <div className="space-y-2">
+      <div className="space-y-2 organizer-plan-budget">
         <label htmlFor={budgetId} className="block font-medium">
           {t("organizer.ui.budget_label")}
         </label>

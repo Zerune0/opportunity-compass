@@ -197,7 +197,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       </section>;
 
   return (
-    <div lang={locale} className="arcade-screen rpg-stack adventure-workspace">
+    <div lang={locale} className="arcade-screen arcade-ground rpg-stack adventure-workspace">
       <ArcadeHeading icon="flag" title={t("Adventure Map")} description={t("map.routeIntro")} headingRef={mapHeadingRef}
         action={<Link href="/map" className="v2-outline-button">{t("map.changeOpportunity")}</Link>} />
       {(classic || plan?.status !== "routes") && questIntro}
