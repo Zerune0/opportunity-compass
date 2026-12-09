@@ -2431,6 +2431,7 @@
   "organizer.ui.no_scenarios": "No sample scenarios available.",
   "organizer.ui.note_prefix": "Note: ",
   "organizer.ui.aggregate_only": ". This page shows only aggregate counts, never any student's personal information.",
+  "organizer.ui.tools": "Related tools",
   "organizer.ui.barriers_link": "Barrier summary (Sample): counts by barrier type and eligibility",
   "organizer.ui.step.compare_apply": "Compare and apply",
   "organizer.ui.step3_heading": "Step 3 · Compare and apply",

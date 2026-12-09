@@ -19,7 +19,7 @@ export default function Home() {
   // 正式模式下首页不放 Connect 入口：本地示例演示只在演示模式里有意义，真实 Connect 等有审核人员后再开放。
   const showConnect = isDemoMode();
   return (
-    <div className="arcade-screen rpg-stack home-refresh">
+    <div className="arcade-screen arcade-ground rpg-stack home-refresh">
       <section className="home-hero" aria-labelledby="home-title">
         <div className="rpg-stack home-intro">
         <p className="home-eyebrow"><ArcadeIcon name="compass" /><T id="home.eyebrow" /></p>

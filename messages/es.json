@@ -2431,6 +2431,7 @@
   "organizer.ui.no_scenarios": "No hay escenarios de muestra disponibles.",
   "organizer.ui.note_prefix": "Nota: ",
   "organizer.ui.aggregate_only": ". Esta página solo muestra recuentos agregados, nunca información personal de ningún estudiante.",
+  "organizer.ui.tools": "Herramientas relacionadas",
   "organizer.ui.barriers_link": "Resumen de barreras (Muestra): recuentos por tipo de barrera y elegibilidad",
   "organizer.ui.step.compare_apply": "Comparar y aplicar",
   "organizer.ui.step3_heading": "Paso 3 · Comparar y aplicar",

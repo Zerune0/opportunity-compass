@@ -287,11 +287,6 @@ body::before {
   .org-steps__num { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; border: 1px solid currentColor; font-size: var(--text-sm); flex: none; }
   .org-settings fieldset > ul { display: grid; gap: var(--space-sm); grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
   .org-settings fieldset > ul > li { margin: 0; }
-  @media (min-width: 56rem) {
-    .org-settings > section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); align-items: start; }
-    .org-settings > section > * { margin: 0 !important; min-width: 0; }
-    .org-settings > section > :is(h2, fieldset:first-of-type) { grid-column: 1 / -1; }
-  }
   .org-steps button span { overflow-wrap: normal; word-break: normal; }
   @media (max-width: 40rem) {
     .org-steps button { flex-direction: column; justify-content: center; text-align: center; gap: 2px; padding: var(--space-xs); font-size: var(--text-sm); line-height: 1.2; }

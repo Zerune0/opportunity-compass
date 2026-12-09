@@ -77,7 +77,7 @@ export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; pro
   const catalog = catalogOpportunities();
   const demo = catalog.find((o) => o.id === demoMapOpportunityId);
   return (
-    <div className="arcade-screen rpg-stack rpg-stack--loose" lang={locale}>
+    <div className="arcade-screen arcade-ground rpg-stack rpg-stack--loose adventure-workspace" lang={locale}>
       <ArcadeHeading className="rpg-head-map" icon="flag" title={t("Adventure Map")}
         description={t("Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.")} />
       {/* Demo mode only: in production mode the sample opportunity is not in the catalog (lib/data isDemoMode). */}

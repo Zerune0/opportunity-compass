@@ -50,18 +50,36 @@ body::before { opacity: 0; }
 .shell-main { padding-block-start: var(--space-lg); }
 .arcade-screen {
   min-width: 0;
-  padding: clamp(.85rem, 2vw, 1.5rem);
+  --arcade-panel-padding: clamp(.85rem, 2vw, 1.5rem);
+  padding: var(--arcade-panel-padding);
   background: color-mix(in srgb, var(--color-paper-2) 52%, var(--color-paper));
   border: 1px solid var(--color-rule);
   border-radius: 12px;
 }
-.arcade-ground::after {
+.arcade-ground::after, .home-hero::after {
+  --arcade-tree-height: clamp(2rem, 4.2vw, 3.45rem);
+  --arcade-tree-inset: clamp(.55rem, 2vw, 1.5rem);
   content: "";
   display: block;
-  min-height: clamp(.9rem, 2.2vw, 1.65rem);
-  margin: 0 calc(-1 * clamp(.85rem, 2vw, 1.5rem)) calc(-1 * clamp(.85rem, 2vw, 1.5rem));
+  min-height: max(var(--arcade-tree-height), var(--arcade-scene-height, 0rem));
+  margin: var(--space-md) calc(-1 * var(--arcade-panel-padding)) calc(-1 * var(--arcade-panel-padding));
   border-radius: 0 0 11px 11px;
-  background: url("/arcade/ground.svg") no-repeat center bottom / 100% 100%;
+  background-image:
+    url("/arcade/tree.svg"),
+    url("/arcade/tree.svg"),
+    var(--arcade-footer-scene, none),
+    linear-gradient(90deg, #16404b, #283352 48%, #16404b);
+  background-position:
+    left var(--arcade-tree-inset) bottom,
+    right var(--arcade-tree-inset) bottom,
+    var(--arcade-scene-position, center bottom),
+    center bottom;
+  background-size:
+    auto var(--arcade-tree-height),
+    auto var(--arcade-tree-height),
+    var(--arcade-scene-size, auto),
+    100% 2px;
+  background-repeat: no-repeat;
   pointer-events: none;
 }
 .arcade-icon { display: inline-block; inline-size: 1.25rem; block-size: 1.25rem; flex: none; color: var(--color-accent-2); }
@@ -75,16 +93,6 @@ body::before { opacity: 0; }
 }
 .arcade-heading__copy { flex: 1 1 29rem; min-width: 0; }
 .arcade-heading__action { order: 2; }
-@media (min-width: 60rem) {
-  .arcade-heading::after {
-    content: "";
-    order: 1;
-    display: block;
-    flex: 0 1 clamp(5rem, 10vw, 9rem);
-    height: 2.6rem;
-    background: url("/arcade/mountains.svg") no-repeat right bottom / contain;
-  }
-}
 .arcade-heading__line { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
 .arcade-heading h1 {
   display: flex;
@@ -170,7 +178,7 @@ body::before { opacity: 0; }
   .shell-mark > span { max-width: 11ch; }
 }
 @media print {
-  .arcade-heading::after, .arcade-ground::after { display: none; }
+  .arcade-ground::after, .home-hero::after { display: none; }
   .arcade-heading h1::after, .arcade-heading h1 .arcade-icon { display: none; }
   .arcade-screen { border: 0; padding: 0; background: none; }
 }
@@ -244,7 +252,10 @@ body::before { opacity: 0; }
   box-shadow: 0 0 7px #ffc53a3b, inset 0 0 0 1px #ffc53a55;
 }
 .rpg-map-node[aria-current="step"] .route-node-number { background: var(--color-accent); color: var(--color-accent-ink); }
-.route-map-footer { padding-block-end: 1.7rem; background: url("/arcade/landscape.svg") no-repeat right bottom / min(100%, 21rem) auto; }
+.adventure-workspace {
+  --arcade-footer-scene: url("/arcade/landscape.svg");
+  --arcade-scene-size: auto clamp(1.4rem, 3.3vw, 2.4rem);
+}
 /* The only multi-column rule for the map grid (two columns once the canvas is 30rem wide); the connector routing in
    RouteDiagram.tsx expects one or two columns. */
 @container (min-width: 30rem) {
@@ -358,10 +369,56 @@ body::before { opacity: 0; }
 .organizer-workspace .org-steps button[aria-current="step"] { background: color-mix(in srgb, var(--color-accent) 14%, var(--color-paper-2)); }
 .organizer-workspace .org-steps button[aria-current="step"] .org-steps__num { color: var(--color-accent-ink); background: var(--color-accent); }
 .organizer-step-panel .org-step-actions .rpg-button--primary { flex: 1 1 13rem; }
-.organizer-workspace .organizer-links { gap: .35rem .85rem; }
+.organizer-head { gap: var(--space-lg); }
+.organizer-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+.organizer-context__source { gap: var(--space-sm); }
+.organizer-context__source > nav, .organizer-tools, .organizer-scenario, .organizer-plan-budget {
+  min-width: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+.organizer-context__source > nav ul { padding: 0; margin-inline: 0; list-style: none; }
+.organizer-context__source > nav a { white-space: normal; }
+.organizer-context__source p, .organizer-tools p { margin: 0; }
+.organizer-context__source .organizer-boundary {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) var(--space-md);
+}
+.organizer-tools { display: grid; align-content: start; }
+.organizer-tools h2 { font-size: var(--text-base); }
+.organizer-tools > p + p { border-block-start: 1px solid var(--color-rule); }
+.organizer-tools a { padding-block: var(--space-2xs); }
+.organizer-scenario { gap: var(--space-xs); }
+.organizer-scenario select { min-height: var(--control); }
+.organizer-scenario__status {
+  margin-block-start: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-inline-start: 2px solid var(--color-accent-2);
+  color: var(--color-answer-text);
+  background: color-mix(in srgb, var(--color-accent-2) 8%, var(--color-paper));
+  font-size: var(--text-sm);
+}
+.arcade-screen .organizer-step-panel { gap: var(--space-md); }
+.organizer-plan-controls .organizer-settings-grid { grid-template-columns: minmax(0, 1fr); }
+.organizer-plan-controls .organizer-advanced { margin: 0; }
+@media (min-width: 56rem) {
+  .organizer-context { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
+  .organizer-plan-controls .organizer-settings-grid { grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); }
+}
 
 /* Connect and Your Data */
-.connect-workspace { padding-bottom: clamp(2.1rem, 6vw, 3.2rem); background-image: url("/arcade/city.svg"); background-repeat: no-repeat; background-position: 1rem bottom; background-size: min(60%, 23rem) auto; }
+.connect-workspace {
+  --arcade-footer-scene: url("/arcade/city.svg");
+  --arcade-scene-size: min(60%, 23rem) auto;
+  --arcade-scene-height: clamp(2rem, 5vw, 3.6rem);
+}
 .connect-tool-list { list-style: none; padding: 0; margin: 0; gap: .5rem; }
 .arcade-screen .connect-tool-card {
   display: grid;
@@ -400,10 +457,19 @@ body::before { opacity: 0; }
 
 /* Homepage */
 .arcade-screen .home-hero {
-  background: url("/arcade/mountains.svg") no-repeat left bottom / min(42%, 22rem) auto, var(--color-paper-2);
+  --arcade-panel-padding: clamp(1rem, 3vw, 2.5rem);
+  padding: var(--arcade-panel-padding);
+  background: var(--color-paper-2);
   border: 1px solid var(--color-rule);
   border-radius: 10px;
-  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.home-hero::after {
+  --arcade-footer-scene: url("/arcade/mountains.svg");
+  --arcade-scene-position: left clamp(2.4rem, 6vw, 5.5rem) bottom;
+  --arcade-scene-size: min(54%, 22rem) auto;
+  --arcade-scene-height: clamp(3rem, 9vw, 6rem);
+  grid-column: 1 / -1;
+  margin-block-start: 0;
 }
 .home-refresh .home-eyebrow { display: flex; align-items: center; gap: .5rem; }
 .home-refresh .home-eyebrow .arcade-icon { color: var(--color-accent); }
@@ -461,13 +527,6 @@ body::before { opacity: 0; }
   color: var(--color-ink-2);
   font-size: var(--text-sm);
 }
-.organizer-head > nav[aria-labelledby="data-source-label"] { padding: .4rem .65rem; }
-.organizer-head > nav[aria-labelledby="data-source-label"] > p { margin: 0; }
-.organizer-head > nav[aria-labelledby="data-source-label"] > p:first-child { display: inline-block; margin-inline-end: .75rem; }
-.organizer-head > nav[aria-labelledby="data-source-label"] > ul { display: inline-flex; vertical-align: middle; margin: 0; }
-.organizer-head > .organizer-boundary { padding-block: .4rem; }
-.organizer-head > .organizer-boundary > p { display: inline; margin-inline-end: .65rem; }
-.organizer-head > .organizer-links { line-height: 1.2; }
 .data-more { padding-inline: .55rem; border: 1px solid var(--color-rule); border-radius: 6px; }
 .data-more > summary { color: var(--color-answer-text); }
 @media (max-width: 40rem) {
