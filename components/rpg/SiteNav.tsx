@@ -6,11 +6,15 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { ViewPreference } from "@/lib/types";
+// cloud-config only checks whether Supabase is set up; it does not import supabase-js, so the nav adds no Supabase chunk.
+import { cloudConfigured } from "@/lib/auth/cloud-config";
 import { useViewPreference, viewToggleApplies, viewToggleHint } from "./view-preference";
 
 type SiteNavProps = {
   items: { href: string; label: string }[];
 };
+
+const ACCOUNT_PATH = "/account";
 
 const viewLabels: Record<ViewPreference, string> = { adventure: "Adventure View", classic: "Classic View" };
 
@@ -44,6 +48,18 @@ export function SiteNav({ items }: SiteNavProps) {
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
+  // The account page only works with Supabase set up; without it the nav is unchanged. The link does not read the sign-in
+  // state (that would load supabase-js), it is always just "Account".
+  const showAccount = cloudConfigured();
+  const accountCurrent = pathname === ACCOUNT_PATH || pathname.startsWith(`${ACCOUNT_PATH}/`);
+  const renderAccount = () => (
+    <li key={ACCOUNT_PATH}>
+      <Link href={ACCOUNT_PATH} className="shell-link" aria-current={accountCurrent ? "page" : undefined}
+        data-nav="account" onClick={() => { if (more.current) more.current.open = false; }}>
+        {t("shell.account")}
+      </Link>
+    </li>
+  );
   const renderItem = (item: SiteNavProps["items"][number]) => {
     const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
     return (
@@ -75,6 +91,8 @@ export function SiteNav({ items }: SiteNavProps) {
         </div>
       </details>}
       <LanguagePicker />
+      {/* Desktop: beside the language picker (hidden with the other desktop links on small screens). */}
+      {showAccount && <ul className="shell-links desktop-links shell-account" lang={locale}>{renderAccount()}</ul>}
       <ul className="shell-links mobile-links" lang={locale}>
         {items.filter(item => quickPaths.includes(item.href)).map(renderItem)}
         <li>
@@ -91,6 +109,7 @@ export function SiteNav({ items }: SiteNavProps) {
             <div className="shell-more__menu">
               <ul className="shell-links shell-more__links">
                 {items.filter(item => !quickPaths.includes(item.href)).map(renderItem)}
+                {showAccount && renderAccount()}
               </ul>
               {showViewToggle && <ViewToggle pathname={pathname} />}
             </div>
