@@ -485,15 +485,7 @@ function ScenarioWhatIf({
     <div className="space-y-6">
       {step === 1 && (
         <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
-          <div className="rpg-row organizer-settings-top">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step1_heading")}</h2>
-          <div className="org-step-actions">
-            {!view && <InvalidInput st={st} problems={inputErrors} />}
-            <button type="button" className="rpg-button rpg-button--primary" disabled={!view} onClick={() => onGo(2)}>
-              {importT("import.whatif.see_results")} <span aria-hidden="true">→</span>
-            </button>
-          </div>
-          </div>
           <dl className="grid gap-1 text-sm text-gray-700 sm:grid-cols-[auto_1fr] sm:gap-x-3">
             <dt className="font-medium">{t("organizer.ui.scenario")}</dt>
             <dd className="break-words">
@@ -551,7 +543,13 @@ function ScenarioWhatIf({
               onReset={reset}
             />
           </div>
-
+          {/* After the settings in reading and tab order: the problems and the button follow the controls they are about. */}
+          <div className="org-step-actions">
+            {!view && <InvalidInput st={st} problems={inputErrors} />}
+            <button type="button" className="rpg-button rpg-button--primary" disabled={!view} onClick={() => onGo(2)}>
+              {importT("import.whatif.see_results")} <span aria-hidden="true">→</span>
+            </button>
+          </div>
         </section>
       )}
 
