@@ -32,14 +32,16 @@ export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
       return;
     }
     const statusValue = data.get("status");
+    const skills = parseSkills(String(data.get("skills") ?? ""));
+    const description = String(data.get("description") ?? "").trim() || null;
     const updated = updateEvidence(item.id, {
       title,
       kind,
-      skills: parseSkills(String(data.get("skills") ?? "")),
-      // A status set by someone else ("reviewed") is kept only if the student leaves it unchanged.
-      status: statusValue === "reviewed" && item.status === "reviewed" ? "reviewed" : toStudentStatus(statusValue),
+      skills,
+      // Reviewed is supplied by a separate server decision, never by a student edit.
+      status: toStudentStatus(statusValue),
       url: url || null,
-      description: String(data.get("description") ?? "").trim() || null,
+      description,
     });
     if (!updated) {
       setError("Could not save the changes in this browser.");
@@ -55,9 +57,8 @@ export function EvidenceEditForm({ id, item, onSaved, onCancel }: Props) {
         {kinds.map((kind) => <option key={kind} value={kind}>{uiLabel(kindLabel(kind))}</option>)}
       </select></label>
       <label>{t("Skills, separated by commas")} <input name="skills" defaultValue={item.skills.join(", ")} /></label>
-      <label>{t("Status")} <select name="status" defaultValue={item.status}>
+      <label>{t("Status")} <select name="status" defaultValue={item.status === "reviewed" ? "unverified" : item.status}>
         {studentStatuses.map((status) => <option key={status} value={status}>{uiLabel(statusLabels[status])}</option>)}
-        {item.status === "reviewed" && <option value="reviewed">{t("{status} (keep as is)", { status: uiLabel(statusLabels.reviewed) })}</option>}
       </select></label>
       <StatusHelp />
       <label>{t("Link")} <input name="url" type="url" defaultValue={item.url ?? ""} /></label>

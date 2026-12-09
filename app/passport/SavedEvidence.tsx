@@ -7,7 +7,10 @@ import type { EvidenceItem, StudentProfile, ViewPreference } from "@/lib/types";
 import { EvidenceCard } from "./EvidenceCard";
 import { kindLabel, statusLabels, type LinkContext } from "./evidence-shared";
 
+import type { ReviewEligibility } from "./EvidenceReviewPanel";
+
 type Props = {
+  reviewEligibility?: ReviewEligibility;
   /** undefined while the profile is still being read from this browser. */
   profile: StudentProfile | null | undefined;
   ctx: LinkContext | undefined;
@@ -17,7 +20,7 @@ type Props = {
   action: ReactNode;
 };
 
-export function SavedEvidence({ profile, ctx, view, onChange, onDelete, action }: Props) {
+export function SavedEvidence({ profile, ctx, view, onChange, onDelete, action, reviewEligibility = "unavailable" }: Props) {
   const { t, label, locale } = useTranslation();
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("");
@@ -76,7 +79,8 @@ export function SavedEvidence({ profile, ctx, view, onChange, onDelete, action }
       {visible.length > 0 && (
         <ul className={view === "adventure" ? "rpg-inventory" : "rpg-route-grid rpg-plain-list"}>
           {visible.map((item) => <li key={item.id}>
-            <EvidenceCard item={item} ctx={ctx} onChange={onChange} onDelete={onDelete} view={view} />
+            <EvidenceCard item={item} ctx={ctx} onChange={onChange} onDelete={onDelete} view={view}
+              reviewEligibility={profile?.is_sample ? "unavailable" : reviewEligibility} />
           </li>)}
         </ul>
       )}

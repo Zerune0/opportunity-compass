@@ -17,6 +17,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { SavedEvidence } from "./SavedEvidence";
 import { SampleProfiles } from "./SampleProfiles";
 import { StatusHelp } from "./StatusHelp";
+import { useEvidenceReviewEligibility } from "./use-evidence-review-eligibility";
 import { evidenceTitle, fieldLabel, joinLabels, profileDisplayName, regionLabel, skillLabel, skillWithLevel } from "@/components/rpg/profile-labels";
 
 /** Browser-only: call from effects and event handlers. */
@@ -39,6 +40,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
   // Read before the profile effect below, so the view is known by the time the evidence appears.
   const [view, , viewReady] = useViewPreference();
   const [profile, setProfile] = useState<StudentProfile | null>();
+  const reviewEligibility = useEvidenceReviewEligibility();
   const [message, setMessage] = useState("");
   // One status line per message: form problems are shown in the open Add evidence dialog, everything else (saved,
   // deleted) on the page, after the dialog has closed.
@@ -193,7 +195,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           })}</ul> : profile && profile.skills == null ? <p>{t("Unknown")}</p> : <p>{t("passport.noSkills")}</p>}
         </QuestCard> },
         { id: "evidence", label: t("quests.profileField.evidence"), badge: profile ? String(profile.evidence.length) : undefined, content: <>
-      <SavedEvidence profile={profile} ctx={linkContext} view={renderedView(view, viewReady)} onChange={refresh} onDelete={deleteEvidence} action={
+      <SavedEvidence reviewEligibility={reviewEligibility} profile={profile} ctx={linkContext} view={renderedView(view, viewReady)} onChange={refresh} onDelete={deleteEvidence} action={
       <DetailDialog label={t("Add evidence")} title={t("Add evidence")} triggerClassName="v2-primary-button" printCopy={false}
         // A form problem belongs to that attempt: closing the dialog clears it, so reopening starts clean. (Functional
         // update: a successful save sets "Evidence saved." and closes the dialog in the same handler.)
