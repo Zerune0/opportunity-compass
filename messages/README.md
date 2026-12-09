@@ -27,7 +27,7 @@ phones) is still open; see "Required browser acceptance" below.
   `lib/` constant (for example `journal.outcomes.disclaimer` = `OUTCOME_PERSONAL_DISCLAIMER`, the `organizer.lib.*`
   and `connect.*` sentences) must stay identical to the constant; tests compare them.
 - `lib/` stays English and its output is never rewritten. Its fixed sentences are translated at display time by
-  exact or anchored-pattern matching (`messages/engine.ts`, `messages/site-engine.ts`,
+  exact or anchored-pattern matching (`messages/engine.ts`, `messages/site-engine.ts`, `messages/engine-match.ts`,
   `app/organizer/sample-text.ts`, `app/connect/text.ts`). A sentence that is not recognised is shown unchanged with
   `lang="en"`; nothing is guessed.
 - Catalog data stays in English and is marked `lang="en"` inside translated UI: opportunity titles, organizers,

@@ -1,5 +1,6 @@
 import { dictionaries, translate, translateLabel, type Locale, type MessageKey } from "./catalog";
 import { readableEngineText, translateSiteEngineText } from "./site-engine";
+import { translateMatchEngineText } from "./engine-match";
 import { pluralRules } from "./plural";
 
 export { readableEngineText };
@@ -64,9 +65,10 @@ export function translateEngineText(locale: Locale, text: string): string {
       return `${translate(locale, key)} ${translateEngineText(locale, text.slice(key.length + 1))}`;
     }
   }
-  // Blocked-route reasons, alternatives and Journal plan warnings (messages/site-engine.ts).
+  // Blocked-route reasons, alternatives and Journal plan warnings (messages/site-engine.ts), then eligibility,
+  // reachability and match explanations (messages/engine-match.ts).
   // Unknown or historical wording stays intact: never infer a requirement from unfamiliar text.
-  return translateSiteEngineText(locale, text) ?? readableEngineText(text);
+  return translateSiteEngineText(locale, text) ?? translateMatchEngineText(locale, text) ?? readableEngineText(text);
 }
 
 /** Only planner-authored note sentences are parsed; captured opportunity names stay literal. */

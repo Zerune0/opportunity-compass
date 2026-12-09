@@ -114,7 +114,9 @@ describe("English data inside translated engine sentences is marked lang=\"en\""
   it("marks a title quoted with Chinese quotes, and an unrecognised sentence", async () => {
     const zh = await engineText("zh", 'Prepares "Write a short statement of interest", which the organizer lists as needed to apply.');
     expect(zh).toContain('“<span lang="en">Write a short statement of interest</span>”');
-    expect(await engineText("zh", "Matches your interests: computer_science.")).toBe('<span lang="en">Matches your interests: computer science.</span>');
+    // "Matches your interests: …" is translated now (messages/engine-match.ts); an unknown sentence still stays English.
+    expect(await engineText("zh", "Matches your interests: computer_science.")).toBe("符合你的兴趣：计算机科学。");
+    expect(await engineText("zh", "A sentence we do not know about computer_science.")).toBe('<span lang="en">A sentence we do not know about computer science.</span>');
     expect(await engineText("en", "Matches your interests: computer_science.")).toBe("Matches your interests: computer science.");
   });
 });
