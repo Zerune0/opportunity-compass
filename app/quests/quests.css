@@ -76,23 +76,69 @@
 .quest-board-tools { align-items: center; }
 .quest-board .quest-category-shortcuts { flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-2xs) var(--space-2xs) var(--space-xs); }
 .quest-board .quest-category-shortcuts > * { max-inline-size: 100%; overflow-wrap: anywhere; }
-.quest-board-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
-.quest-board .quest-card-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: 0; margin: 0; list-style: none; }
-.quest-board-detail { display: none; min-width: 0; }
+/* The board stays in place behind a native dialog on every viewport. */
+.quest-board .quest-card-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+@media (min-width: 44rem) {
+  .quest-board .quest-card-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 72rem) {
+  .quest-board .quest-card-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.quest-board .quest-card__title a::after { content: ""; position: absolute; inset: 0; }
+.quest-board .quest-card__title a:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-card);
+}
+.quest-card__more-facts, .quest-board .quest-card__actions > :is(a, button) { position: relative; z-index: 1; }
+/* Text sits above the stretched title link, so it can be selected and copied; the card's empty areas and the title
+   still open the preview. */
+.quest-board .quest-card :is(.quest-card__summary, .quest-card__organizer, .quest-card__facts dd, .quest-card__reason) {
+  position: relative;
+  z-index: 1;
+  cursor: text;
+}
+.quest-board .quest-card__actions { margin-block-start: auto; }
+html:has(.quest-board-detail[open]) { overflow: hidden; }
+.quest-board-detail.rpg-dialog {
+  width: min(58rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--arcade-control-border);
+}
+.quest-board-detail__panel { min-width: 0; }
+.quest-board-detail__toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  padding: .6rem clamp(.75rem, 3vw, 1.5rem);
+  background: var(--color-paper-2);
+  border-block-end: 1px solid var(--color-rule);
+}
+.quest-board-detail__panel > .quest-detail-content { padding: clamp(.75rem, 3vw, 1.5rem); }
+.quest-board-detail .quest-tabs__list [role="tab"] { white-space: normal; }
+.quest-board-detail .rpg-facts > div { padding: var(--space-xs); }
 .quest-detail-content { min-width: 0; overflow-wrap: anywhere; }
 .quest-detail-content .quest-overview { grid-template-columns: minmax(0, 1fr); }
 .quest-detail-content .quest-overview > * { grid-column: auto; }
 .quest-detail-content .quest-overview > details > summary { font-weight: 700; cursor: pointer; }
-@media (min-width: 56rem) {
-  .quest-board-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); }
-  .quest-board-detail { display: grid; }
-  .quest-board-detail > a { justify-self: start; }
-  .quest-board-detail .rpg-head { padding: var(--space-md); }
-  .quest-board .quest-card__summary { display: none; }
-  .quest-board .quest-card[data-selected="true"] { border-color: var(--color-accent); box-shadow: inset 3px 0 var(--color-accent); }
-  .quest-board-workspace > * { min-width: 0; }
-  .quest-board-detail .quest-tabs__list { flex-wrap: wrap; overflow-x: visible; }
-  .quest-board-detail .quest-tabs__list [role="tab"] { flex-wrap: wrap; white-space: normal; text-align: start; }
+.quest-detail-content .quest-planning { gap: var(--space-sm); }
+.quest-planning__copy { display: grid; gap: var(--space-2xs); }
+.quest-planning__copy h2, .quest-assessment-title { font-size: var(--text-lg); }
+.quest-journal-actions { min-width: 0; }
+.quest-journal-actions > p { margin-block-start: var(--space-2xs); }
+@media (max-width: 28rem) {
+  .quest-board-detail.rpg-dialog { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }
 }
 @media (max-width: 30rem) {
   .quest-board-search { grid-template-columns: minmax(0, 1fr); }
@@ -100,6 +146,4 @@
 }
 .shell-main:has(.quest-board) { padding-top: var(--space-lg); }
 .quest-board-tools > p { margin: 0; }
-.quest-board-detail .rpg-head > h2 { max-width: none; }
-.quest-board-detail .rpg-facts > div { padding: var(--space-xs); }
 .quest-summary-heading { display: inline; margin: 0; }

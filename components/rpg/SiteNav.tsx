@@ -74,7 +74,6 @@ export function SiteNav({ items }: SiteNavProps) {
   return (
     <>
       <ul ref={desktopList} className="shell-links desktop-links" lang={locale}>{items.map(renderItem)}</ul>
-      <span className="shell-landscape" aria-hidden="true" />
       {showViewToggle && <details className="desktop-view-choice arcade-desktop-settings" ref={display}
         onBlur={event => {
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;

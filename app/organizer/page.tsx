@@ -48,7 +48,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
  */
 function productionStart() {
   return (
-    <div className="arcade-screen rpg-stack organizer-workspace">
+    <div className="arcade-screen arcade-ground rpg-stack organizer-workspace">
       <ArcadeHeading icon="cubes" title={<ImportT id="import.entry.organizer.heading" />}
         description={<ImportT id="import.entry.organizer.intro" />} />
       <ImportedWhatIf demo={false} catalog={importedFlowOpportunities()} />

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_OPPORTUNITY_ID, DEMO_OPPORTUNITY_TITLE, loadSampleStudent, settle, storeKey } from "./helpers";
 
-test("desktop board previews an opportunity in place and preserves filters through full details", async ({ page }) => {
+test("desktop board opens a modal, returns focus when closed, and preserves filters through full details", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/quests");
   await settle(page);
@@ -11,8 +11,13 @@ test("desktop board previews an opportunity in place and preserves filters throu
   const title = await listing.innerText();
   await listing.click();
   await expect(page).toHaveURL(/\/quests\?[^#]*preview=doe-suli-summer-2027/);
-  const preview = page.getByRole("complementary", { name: "Selected opportunity" });
-  await expect(preview.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  const preview = page.getByRole("dialog", { name: title });
+  await expect(preview.getByRole("heading", { name: title, exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(listing).toBeFocused();
+  await expect(page).not.toHaveURL(/[?&]preview=/);
+  await listing.click();
   await preview.getByRole("tab", { name: /Fit & gaps/ }).click();
   await expect(page).not.toHaveURL(/[?&]tab=/);
   await preview.getByRole("link", { name: "Open full details" }).click();
@@ -21,7 +26,7 @@ test("desktop board previews an opportunity in place and preserves filters throu
   await expect(page.getByRole("searchbox", { name: "Search opportunities" })).toHaveValue("laboratory");
 });
 
-test("phone navigation keeps primary destinations visible and opens a standalone opportunity", async ({ page }) => {
+test("phone navigation keeps primary destinations visible and opens an opportunity overlay", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/quests");
   await settle(page);
@@ -35,8 +40,11 @@ test("phone navigation keeps primary destinations visible and opens a standalone
   await expect(navigation.getByRole("link", { name: "Organizer" })).toBeHidden();
   await page.getByRole("searchbox").fill("laboratory");
   await page.locator(".quest-card__title a").filter({ hasText: /Science Undergraduate Laboratory Internships/ }).first().click();
-  await expect(page).toHaveURL(/\/quests\/doe-suli-summer-2027/);
-  await expect(page.getByRole("complementary", { name: "Selected opportunity" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/quests\?[^#]*preview=doe-suli-summer-2027/);
+  const preview = page.getByRole("dialog", { name: /Science Undergraduate Laboratory Internships/ });
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(preview).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
@@ -198,7 +206,7 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
-test("desktop board wraps categories and scrolls the list and detail together", async ({ page }) => {
+test("desktop board wraps categories and lays out a gallery without a default preview", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/quests");
   await settle(page);
@@ -209,14 +217,138 @@ test("desktop board wraps categories and scrolls the list and detail together", 
     overflow: element.scrollWidth > element.clientWidth,
   }));
   expect(categories).toEqual({ wraps: true, overflow: false });
-  const workspace = page.locator(".quest-board-workspace");
-  const positions = () => workspace.evaluate(element => Array.from(element.children, child => child.getBoundingClientRect().top));
-  const before = await positions();
-  expect(before[0]).toBeCloseTo(before[1], 0);
-  await page.evaluate(() => window.scrollBy(0, 720));
-  await expect.poll(async () => (await positions())[0]).toBeLessThan(before[0] - 300);
-  const after = await positions();
-  expect(after[0] - before[0]).toBeCloseTo(after[1] - before[1], 0);
+  const cards = page.locator(".quest-card-list > li");
+  const columns = () => cards.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().left)).size);
+  expect(await columns()).toBe(2);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await columns()).toBe(3);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await cards.first().click({ position: { x: 12, y: 12 } });
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(preview).toBeHidden();
+});
+
+test("phone Back closes the board overlay instead of leaving the Quest Board, and Forward reopens it", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/quests");
+  await settle(page);
+  const link = page.locator(".quest-card__title a").first();
+  const title = await link.innerText();
+  await link.click();
+  const preview = page.getByRole("dialog", { name: title });
+  await expect(preview).toBeVisible();
+  await expect(page).toHaveURL(/\/quests\?[^#]*preview=/);
+  await page.goBack();
+  await expect(preview).toBeHidden();
+  await expect(page).toHaveURL(/\/quests$/);
+  await expect(link).toBeFocused();
+  await page.goForward();
+  await expect(preview).toBeVisible();
+  await expect(page).toHaveURL(/\/quests\?[^#]*preview=/);
+  // Closing from the dialog steps back over its history entry, so entries do not pile up.
+  const length = await page.evaluate(() => history.length);
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(preview).toBeHidden();
+  await expect(page).toHaveURL(/\/quests$/);
+  await link.click();
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(page).toHaveURL(/\/quests$/);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await expect(link).toBeFocused();
+});
+
+test("a linked board preview closes to its card, or to the board heading when the card is not shown", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/quests?preview=doe-suli-summer-2027");
+  await settle(page);
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(preview).toBeHidden();
+  await expect(page).not.toHaveURL(/[?&]preview=/);
+  await expect(page.locator('[data-quest-id="doe-suli-summer-2027"] .quest-card__title a')).toBeFocused();
+
+  // The 20th result is past the first ten, so its card is not on the page: focus goes to the board heading.
+  const hiddenId = await page.evaluate(async () => {
+    document.querySelector<HTMLButtonElement>(".quest-show-more")?.click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return document.querySelectorAll<HTMLElement>("[data-quest-id]")[15]?.dataset.questId;
+  });
+  expect(hiddenId).toBeTruthy();
+  await page.goto(`/quests?preview=${hiddenId}`);
+  await settle(page);
+  await expect(page.locator(`[data-quest-id="${hiddenId}"]`)).toHaveCount(0);
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: "Quest Board" })).toBeFocused();
+});
+
+test("board card text can be selected, and only a press and release on the backdrop closes the overlay", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/quests");
+  await settle(page);
+  const card = page.locator(".quest-card-list > li").first();
+  // The organizer line and deadline sit above the stretched title link: clicking them does not open the overlay.
+  const organizer = card.locator(".quest-card__organizer");
+  const onTop = (locator: typeof organizer) => locator.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + 2, box.top + box.height / 2);
+    return !!hit && element.contains(hit);
+  });
+  expect(await onTop(organizer)).toBe(true);
+  expect(await onTop(card.locator(".quest-card__facts dd").first())).toBe(true);
+  await organizer.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await organizer.dblclick();
+  expect(await page.evaluate(() => window.getSelection()?.toString().trim().length ?? 0)).toBeGreaterThan(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The card's empty area still opens it.
+  await card.click({ position: { x: 12, y: 12 } });
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  // A drag that starts inside the dialog and ends on the backdrop (selecting text) keeps it open.
+  const heading = preview.getByRole("heading", { level: 2 }).first();
+  const box = (await heading.boundingBox())!;
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(5, 5, { steps: 4 });
+  await page.mouse.up();
+  await expect(preview).toBeVisible();
+  // A click that starts and ends on the backdrop closes it.
+  await page.mouse.click(5, 5);
+  await expect(preview).toBeHidden();
+});
+
+test("Classic View drops a stale preview parameter", async ({ page }) => {
+  await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify("classic")), { key: storeKey("view_preference") });
+  await page.goto("/quests?preview=doe-suli-summer-2027");
+  await settle(page);
+  await expect(page.locator("table.rpg-classic-table")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]preview=/);
+});
+
+test("growth routes keeps application links below the scholarship description at desktop and phone widths", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/quests/cooke-transfer-scholarship-2027");
+  await page.getByRole("link", { name: "View growth routes" }).click();
+  await expect(page).toHaveURL(/\/map\?opp=/);
+  const intro = page.locator(".map-opportunity");
+  await expect(intro.getByRole("heading", { name: /Cooke Undergraduate Transfer Scholarship/ })).toBeVisible();
+  for (const width of [1440, 1024, 375]) {
+    await page.setViewportSize({ width, height: 940 });
+    const description = (await intro.locator(".map-quest-info").boundingBox())!;
+    const actions = (await intro.locator(".map-head-actions").boundingBox())!;
+    expect(actions.y).toBeGreaterThanOrEqual(description.y + description.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });
 
 test("board cards for records that are not official show their source outside the folded facts", async ({ page }) => {
@@ -266,10 +398,40 @@ test("desktop map shows the main dependency chain and Next Step side by side", a
   const notebookBox = (await notebook.boundingBox())!;
   const asideBox = (await page.locator(".map-next-step").boundingBox())!;
   expect(pythonBox.y).toBeCloseTo(startBox.y, 0);
-  expect(notebookBox.y).toBeGreaterThan(pythonBox.y);
+  expect(notebookBox.y - (startBox.y + startBox.height)).toBeGreaterThanOrEqual(40);
+  expect(pythonBox.x - (startBox.x + startBox.width)).toBeGreaterThanOrEqual(44);
   expect(notebookBox.x).toBeCloseTo(startBox.x, 0);
   expect(asideBox.x).toBeGreaterThan(notebookBox.x + notebookBox.width);
   await expect.poll(() => diagram.locator(".route-map-connectors > path").count()).toBeGreaterThan(3);
+  const submit = diagram.getByRole("button", { name: /Submit application/ });
+  const arrivalPoints = await submit.evaluate(node => {
+    const canvas = node.closest(".route-map-canvas")!;
+    const origin = canvas.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return [...canvas.querySelectorAll<SVGPathElement>(".route-map-connectors > path")]
+      .map(path => path.getPointAtLength(path.getTotalLength()))
+      .filter(point => Math.abs(point.y - (box.top - origin.top - 2)) < 1 &&
+        point.x > box.left - origin.left && point.x < box.right - origin.left)
+      .map(point => point.x);
+  });
+  expect(arrivalPoints.length).toBeGreaterThan(1);
+  expect(new Set(arrivalPoints.map(Math.round)).size).toBe(arrivalPoints.length);
+
+  const stepCards = await page.locator(".rpg-steps > li").all();
+  expect(stepCards.length).toBeGreaterThan(1);
+  // Each step card shows its kind and time and cost; the rest stays folded under "Step details" until opened.
+  for (const card of stepCards) {
+    await expect(card.getByRole("heading", { level: 3 })).toBeVisible();
+    await expect(card.locator(".rpg-step-panel__tags .rpg-tag").first()).toBeVisible();
+    await expect(card.getByText("Time and cost", { exact: true })).toBeVisible();
+    await expect(card.getByText("Evidence you can record", { exact: true })).toBeHidden();
+    await expect(card.getByText("Depends on", { exact: true })).toBeHidden();
+    const summary = card.locator("summary", { hasText: "Step details" });
+    await expect(summary).toHaveCount(1);
+    await summary.click();
+    await expect(card.getByText("Evidence you can record", { exact: true })).toBeVisible();
+    await expect(card.getByText("Depends on", { exact: true })).toBeVisible();
+  }
 });
 
 test("Journal edits its real task title and completes it from the overview", async ({ page }) => {

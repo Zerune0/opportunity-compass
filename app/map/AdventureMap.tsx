@@ -129,14 +129,9 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
       window.requestAnimationFrame(() => stepHeadingRef.current?.focus());
       return;
     }
+    // Classic view: the diagram opens the matching checklist row, which takes focus.
     const card = document.getElementById(`route-step-${stepId}`);
-    const details = card?.querySelector<HTMLDetailsElement>("details.rpg-step-details");
-    if (details) {
-      details.open = true;
-      details.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
-    }
-    // Classic view: the table row has no details to open, so the row itself takes focus.
-    else card?.focus({ preventScroll: true });
+    card?.focus({ preventScroll: true });
     card?.scrollIntoView({ behavior: "instant", block: "center" });
   }
 
@@ -375,33 +370,37 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                       <h3>{stepName(item.step)}</h3>
                       {competitionLink(item.step)}
                       {item.step.skipped && <p><StatusTag tone="success">{t("Skipped, excluded from totals")}</StatusTag> <EngineText text={item.step.skip_reason ?? ""} /></p>}
-                      <details className="rpg-step-details"><summary>{t("Step details")}<span className="sr-only">: {stepName(item.step)}</span></summary>
-                        {(() => {
-                          // Tags first (what kind of step), then one sentence, then three boxed facts side by side;
-                          // the organizer's words sit in their own box on the right when there are any.
-                          const value = (label: string) => item.fields.find(([name]) => name === label)?.[1] ?? "Not recorded";
-                          const kind = relationKind(item.step.relation);
-                          const why = value("Why this step");
-                          const hasSource = item.step.official === "official_requirement" && Boolean(item.prep?.source_text);
-                          return <div className={hasSource ? "rpg-step-panel rpg-step-panel--with-source" : "rpg-step-panel"}>
-                            <div className="rpg-stack">
-                              <p className="rpg-row rpg-step-panel__tags">
-                                {why !== "Not recorded" && <span className={`rpg-tag ${relationKindTone[kind]}`}>{ui(relationKindLabels[kind])}</span>}
-                                <span className="rpg-tag">{ui(splitOfficial(value("Official requirement?")).label)}</span>
-                              </p>
-                              {why !== "Not recorded" && <p className="rpg-step-panel__why"><EngineText text={why} /></p>}
-                              <dl className="rpg-step-panel__facts">
-                                <div><dt>{t("Time and cost")}</dt><dd>{value("Time and cost")}</dd></div>
-                                <div><dt>{t("Evidence you can record")}</dt><dd>{ui(value("Evidence you can record"))}{materialNote(item.step)}</dd></div>
-                                <div><dt>{t("Depends on")}</dt><dd>{item.dependencyTitles.length === 0 ? t("None")
-                                  : item.dependencyTitles.length === 1 ? item.dependencyNames[0]
-                                  : <>{t("{count} earlier steps", { count: item.dependencyTitles.length })}<ul className="rpg-step-panel__deps">{item.dependencyTitles.map((title, index) => <li key={title}>{item.dependencyNames[index]}</li>)}</ul></>}</dd></div>
-                              </dl>
+                      {(() => {
+                        // Always visible: what kind of step it is and its time and cost. The reason, the other facts and
+                        // the organizer's words sit behind "Step details", so the list of steps stays short.
+                        const value = (label: string) => item.fields.find(([name]) => name === label)?.[1] ?? "Not recorded";
+                        const kind = relationKind(item.step.relation);
+                        const why = value("Why this step");
+                        const hasSource = item.step.official === "official_requirement" && Boolean(item.prep?.source_text);
+                        return <>
+                          <p className="rpg-row rpg-step-panel__tags">
+                            {why !== "Not recorded" && <span className={`rpg-tag ${relationKindTone[kind]}`}>{ui(relationKindLabels[kind])}</span>}
+                            <span className="rpg-tag">{ui(splitOfficial(value("Official requirement?")).label)}</span>
+                          </p>
+                          <dl className="rpg-step-panel__facts rpg-step-panel__facts--summary">
+                            <div><dt>{t("Time and cost")}</dt><dd>{value("Time and cost")}</dd></div>
+                          </dl>
+                          <details className="rpg-step-details"><summary>{t("Step details")}<span className="sr-only">: {stepName(item.step)}</span></summary>
+                            <div className={hasSource ? "rpg-step-panel rpg-step-panel--with-source" : "rpg-step-panel"}>
+                              <div className="rpg-stack">
+                                {why !== "Not recorded" && <p className="rpg-step-panel__why"><EngineText text={why} /></p>}
+                                <dl className="rpg-step-panel__facts">
+                                  <div><dt>{t("Evidence you can record")}</dt><dd>{ui(value("Evidence you can record"))}{materialNote(item.step)}</dd></div>
+                                  <div><dt>{t("Depends on")}</dt><dd>{item.dependencyTitles.length === 0 ? t("None")
+                                    : item.dependencyTitles.length === 1 ? item.dependencyNames[0]
+                                    : <>{t("{count} earlier steps", { count: item.dependencyTitles.length })}<ul className="rpg-step-panel__deps">{item.dependencyTitles.map((title, index) => <li key={title}>{item.dependencyNames[index]}</li>)}</ul></>}</dd></div>
+                                </dl>
+                              </div>
+                              {hasSource && <div className="rpg-step-panel__source"><SourceText text={item.prep?.source_text} /></div>}
                             </div>
-                            {hasSource && <div className="rpg-step-panel__source"><SourceText text={item.prep?.source_text} /></div>}
-                          </div>;
-                        })()}
-                      </details>
+                          </details>
+                        </>;
+                      })()}
                     </QuestCard>
                   </li>)}</ol>}
                   {/* Folded: the steps above are the plan; the weeks are a second view of the same steps. */}

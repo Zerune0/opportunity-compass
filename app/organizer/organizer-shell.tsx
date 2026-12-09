@@ -22,7 +22,7 @@ export default function OrganizerShell({
   catalog: Opportunity[];
 }) {
   return (
-    <div className="arcade-screen rpg-stack organizer-workspace">
+    <div className="arcade-screen arcade-ground rpg-stack organizer-workspace">
       {source === "sample"
         ? <WhatIf entries={entries} sourceControls={<SourceChoice source={source} path="/organizer" />} />
         : <ImportedWhatIf demo catalog={catalog} sourceControls={<SourceChoice source={source} path="/organizer" />} />}

@@ -17,12 +17,11 @@ async function openBoard(page: Page, view: "adventure" | "classic", width?: numb
   else await expect(page.locator("ul.rpg-route-grid")).toBeVisible();
 }
 
-// Desktop Adventure View previews the chosen opportunity beside the list; Classic View and phones (375px) open the
-// details page directly.
+// Adventure View opens an overlay at both screen sizes. Classic View opens the standalone details page.
 const boardCases = [
   { name: "adventure", view: "adventure", preview: true },
   { name: "classic", view: "classic", preview: false },
-  { name: "adventure @375px", view: "adventure", preview: false, width: 375 },
+  { name: "adventure @375px", view: "adventure", preview: true, width: 375 },
 ] as const;
 
 for (const boardCase of boardCases) {
@@ -50,7 +49,7 @@ for (const boardCase of boardCases) {
     const title = await titleLink.innerText();
     await titleLink.click();
     if (preview) {
-      const aside = page.getByRole("complementary", { name: "Selected opportunity" });
+      const aside = page.getByRole("dialog", { name: title });
       const heading = aside.getByRole("heading", { level: 2, name: title, exact: true });
       await expect(heading).toBeVisible();
       // Focus moves to the preview's heading, so the change is announced; the list keeps its place and URL state.
@@ -61,13 +60,15 @@ for (const boardCase of boardCases) {
       await expect(items(page)).toHaveCount(20);
       await aside.getByRole("link", { name: "Open full details" }).click();
     } else {
-      await expect(page.getByRole("complementary", { name: "Selected opportunity" })).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     }
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await page.goBack();
     await settle(page);
     await expect(items(page)).toHaveCount(20);
     if (width) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    if (preview) await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Close", exact: true }).click();
 
     // Changing a filter starts again at the first ten.
     await page.getByRole("button", { name: "Show filters" }).click();

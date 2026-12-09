@@ -22,5 +22,8 @@ describe("quest details tabs", () => {
     expect(html).toContain("<p>second</p>");
     expect(html).toContain("hidden print:block");
     expect(html).toContain("3 gaps");
+    // One accessible name per badged tab: the visible label and badge are hidden from it.
+    expect(html).toContain('<span class="sr-only">Fit &amp; gaps, 3 gaps</span>');
+    expect(html).toContain('<span aria-hidden="true" class="quest-tabs__badge">3 gaps</span>');
   });
 });

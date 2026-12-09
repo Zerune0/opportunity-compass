@@ -330,7 +330,6 @@ body::before {
   .quest-reason-grid { list-style: none; margin: 0; padding: 0; columns: 22rem 2; column-gap: var(--space-md); }
   .quest-reason-grid > li { break-inside: avoid; margin-block-end: var(--space-sm); padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-3); }
   /* Adventure step details: tags, one sentence, three boxed facts side by side, organizer source on the right. */
-  .rpg-step-details > summary { cursor: pointer; width: fit-content; color: var(--color-accent); font-size: var(--text-sm); font-weight: 700; }
   .rpg-step-panel { display: grid; gap: var(--space-md); margin-top: var(--space-sm); }
   @media (min-width: 48rem) { .rpg-step-panel--with-source { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } }
   .rpg-step-panel__tags { gap: var(--space-xs); margin: 0; }

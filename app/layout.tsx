@@ -49,7 +49,7 @@ export default function RootLayout({
         <header className="shell-bar print:hidden">
           <MainNavigation className="shell-bar__inner">
             <Link href="/" className="shell-mark" lang="en">
-              <Image src="/icons/compass-192.png" width={30} height={30} alt="" unoptimized priority />
+              <Image src="/arcade/compass-mark.webp" width={34} height={34} alt="" unoptimized priority />
               <span>Opportunity Compass</span>
             </Link>
             <SiteNav items={navItems} />

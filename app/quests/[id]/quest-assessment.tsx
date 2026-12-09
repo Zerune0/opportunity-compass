@@ -112,12 +112,16 @@ export function QuestAssessment({ opportunity, context, embedded = false }: {
  <VerificationAge opportunity={opportunity} today={context.today} />
  {(profile?.is_sample || grants.some(g => g.is_sample)) && <p className="rpg-row">{profile?.is_sample && <span className="rpg-tag rpg-tag--warning">{t("quests.sampleStudent")}</span>}{grants.some(g => g.is_sample) && <span className="rpg-tag rpg-tag--warning">{t("quests.simulatedSupport")}</span>}</p>}
  {context.loaded && !profile && <p><Link href="/passport">{t("quests.assess.loadProfile")}</Link>{t("quests.assess.loadProfileAfter")}</p>}
+ <section className="rpg-card quest-planning" aria-labelledby="quest-planning-heading">
+ <div className="quest-planning__copy"><h2 id="quest-planning-heading">{t("quests.actions.title")}</h2><p className="rpg-small rpg-muted">{t("quests.actions.hint")}</p></div>
  <div className="rpg-row quest-actions">
  {eligibility?.overall !== "not_eligible" && (posted
      ? <p className="rpg-muted">{t("quests.assess.routesVerifiedOnly")}</p>
      : <Link className="rpg-button rpg-button--secondary" href={`/map?opp=${encodeURIComponent(opportunity.id)}`}>{t("quests.assess.viewRoutes")}</Link>)}
  {context.loaded && <JournalButton opportunity={opportunity} profile={profile} today={context.today || null} />}
  </div>
+ </section>
+ <h2 className="quest-assessment-title">{t("quests.assessment.title")}</h2>
  <QuestTabs syncUrl={!embedded} tabs={[
   { id: "eligibility", label: t("quests.tabs.eligibility"), badge: eligibility ? t(eligibilityKeys[eligibility.overall]) : undefined, content: <>
  <div className="quest-overview">

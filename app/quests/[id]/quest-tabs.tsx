@@ -67,8 +67,13 @@ export function QuestTabs({ tabs, syncUrl = true }: { tabs: QuestTab[]; syncUrl?
             tabIndex={active === t.id ? 0 : -1}
             onClick={() => choose(t.id)}
           >
-            {t.label}
-            {t.badge && <span className="quest-tabs__badge">{t.badge}</span>}
+            {/* With a badge, the name is one screen-reader-only text ("Eligibility & reach, Eligible"); the visible
+                label and badge are hidden from it, as in components/rpg/Tabs.tsx. */}
+            {t.badge ? <>
+              <span aria-hidden="true">{t.label}</span>
+              <span aria-hidden="true" className="quest-tabs__badge">{t.badge}</span>
+              <span className="sr-only">{`${t.label}, ${t.badge}`}</span>
+            </> : t.label}
           </button>
         ))}
       </div>

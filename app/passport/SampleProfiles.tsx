@@ -226,7 +226,7 @@ export function SampleProfiles({ profile, onChange }: {
           Once a profile is loaded, the list folds away (that step is done) and can be reopened to switch. */}
       {(() => {
         const list = (
-          <ul className="rpg-stack rpg-plain-list">
+          <ul className="rpg-plain-list passport-sample-list">
             {sampleProfiles.map(({ profile: sample, problems }) => (
               <li key={sample.id}>
                 <QuestCard className="rpg-stack" aria-labelledby={`sample-${sample.id}-name`}>
@@ -248,7 +248,7 @@ export function SampleProfiles({ profile, onChange }: {
                     )}
                   </div>
                   {sample.id === "sample-maya" && (
-                    <details>
+                    <details className="passport-sample-background">
                       <summary>{t("About Maya · background and goals")}</summary>
                       <div className="rpg-stack">
                         <p>{t("Maya is a fictional 16-year-old student in grade 11 at Example Bay High School in urban California. She is a US citizen from a low-income family and is a first-generation student.")}</p>
@@ -260,7 +260,7 @@ export function SampleProfiles({ profile, onChange }: {
                     </details>
                   )}
                   {additionalBackgrounds[sample.id] && (
-                    <details>
+                    <details className="passport-sample-background">
                       <summary>{t("About {name} · background and goals", { name: additionalBackgrounds[sample.id].name })}</summary>
                       <div className="rpg-stack">
                         {additionalBackgrounds[sample.id].paragraphs.map((paragraph) => (

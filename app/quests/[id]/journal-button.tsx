@@ -71,8 +71,7 @@ export function JournalButton({ opportunity, profile, today }: {
   }
 
   return (
-    <section className="rpg-card" aria-labelledby="journal-heading">
-      <h2 id="journal-heading">{t("quests.journal.title")}</h2>
+    <section className="quest-journal-actions" aria-label={t("quests.journal.title")}>
       {!profileId ? (
         <>
           <button type="button" className="rpg-button rpg-button--secondary" disabled aria-describedby="journal-needs-profile">
