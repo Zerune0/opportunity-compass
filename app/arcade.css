@@ -221,6 +221,8 @@ body::before { opacity: 0; }
 }
 .route-node-number .arcade-icon { width: .9rem; height: .9rem; }
 .arcade-screen .rpg-map-node--done { --node-tone: var(--color-accent-2); border-color: var(--node-tone); }
+/* Step nodes carry their kind's tone on the leading edge, like the legend below the map. */
+.arcade-screen button.rpg-map-node { border-inline-start: 3px solid var(--node-tone); }
 .rpg-map-node--done .route-node-number { background: var(--color-accent-2); color: var(--color-accent-ink); }
 .rpg-map-node--done .route-node-number .arcade-icon { color: inherit; }
 .arcade-screen .rpg-map-node[aria-current="step"] {
@@ -230,6 +232,8 @@ body::before { opacity: 0; }
 }
 .rpg-map-node[aria-current="step"] .route-node-number { background: var(--color-accent); color: var(--color-accent-ink); }
 .route-map-footer { padding-block-end: .6rem; background: url("/arcade/landscape.svg") no-repeat right bottom / 10rem auto; }
+/* The only multi-column rule for the map grid (two columns once the canvas is 30rem wide); the connector routing in
+   RouteDiagram.tsx expects one or two columns. */
 @container (min-width: 30rem) {
   .route-map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1rem; }
 }

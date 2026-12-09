@@ -16,7 +16,8 @@ import { InfoTip } from "@/components/rpg/InfoTip";
 import { SourceText } from "@/components/rpg/SourceText";
 import { useViewPreference } from "@/components/rpg/view-preference";
 import { alternativeQuestHref } from "./alternative-links";
-import { MATERIAL_NOTE_KEY, MATERIAL_NOTE_LABEL_KEY, recordTarget, splitOfficial, stepFields } from "./step-details";
+import { deadlineStatus, MATERIAL_NOTE_KEY, MATERIAL_NOTE_LABEL_KEY, recordTarget, splitOfficial, stepFields, stepKind, stepKindLabels, stepKindTones } from "./step-details";
+import { RouteSummary } from "./RouteSummary";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RouteDiagram } from "./RouteDiagram";
@@ -262,7 +263,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
             {classic ? (
               <div className="rpg-stack">
                 <h2>{ui(route.title)}</h2>
-                <p>{route.total_hours} {t("h")} · {money.format(route.total_cost_usd)} · {t(route.feasible_by_deadline === null ? "Deadline feasibility unknown" : route.feasible_by_deadline ? "Fits deadline" : "Exceeds deadline")} · {t("Estimated weeks:")} {route.estimated_weeks ?? t("Unknown")}</p>
+                <p>{route.total_hours} {t("h")} · {money.format(route.total_cost_usd)} · {t(deadlineStatus(route.feasible_by_deadline).key)} · {t("Estimated weeks:")} {route.estimated_weeks ?? t("Unknown")}</p>
                 {route.type === "competition" && <p>{t("Not an official requirement of this opportunity.")}</p>}
               </div>
             ) : null}
@@ -272,27 +273,14 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                 profileName={profile ? profileDisplayName(profile.display_name, t) : t("Current profile")}
                 steps={route.steps} stepTitle={stepTitle} selectedStepId={selectedStep?.id} onOpen={openMapStep}
                 intro={classic ? undefined : questIntro}
-                summary={classic ? undefined : <>
-                  <p className="rpg-muted rpg-small">
-                    {route.total_hours} {t("h")} · {money.format(route.total_cost_usd)} · {t("Estimated weeks:")} {route.estimated_weeks ?? t("Unknown")}
-                  </p>
-                  <details className="rpg-small">
-                    <summary>{t("Why this route")}</summary>
-                    <p><EngineText text={route.rationale} /></p>
-                    {route.type === "competition" && <p>{t("Not an official requirement of this opportunity.")}</p>}
-                  </details>
-                  {route.feasible_by_deadline === false && <StatusTag tone="warning">{t("Exceeds deadline")}</StatusTag>}
-                  {route.warnings.map((warning, index) => <p key={index} className="rpg-muted rpg-small"><EngineText text={warning} /></p>)}
-                </>} />;
+                summary={classic ? undefined : <RouteSummary route={route} />} />;
               // Classic keeps the plain checklist first; the same diagram (and node → step) is one click away.
               return classic ? <details className="rpg-stack"><summary>{t("Show the route as a diagram")}</summary>{diagram}</details> : diagram;
             })()}
             {!classic && selectedStep && <QuestCard className="map-next-step">
               <h2 ref={stepHeadingRef} tabIndex={-1}><ArcadeIcon name="code" />{selectedStep.id === nextStep?.id ? t("map.nextStep") : t("Step details")}</h2>
               <h3>{stepName(selectedStep)}</h3>
-              <StatusTag tone={selectedStep.official === "official_requirement" ? "neutral" : "warning"}>
-                {t(selectedStep.skipped ? "Completed evidence" : selectedStep.official === "official_requirement" ? "Official requirement" : selectedStep.official === "application_step" ? "Application step" : "Team suggestion")}
-              </StatusTag>
+              <StatusTag tone={stepKindTones[stepKind(selectedStep)]}>{t(stepKindLabels[stepKind(selectedStep)])}</StatusTag>
               {selectedStep.description && (catalogStep(selectedStep)
                 ? <p className="rpg-muted" lang="en">{selectedStep.description}</p>
                 : <p className="rpg-muted"><EngineText text={selectedStep.description} /></p>)}

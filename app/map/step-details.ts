@@ -65,7 +65,7 @@ export function stepFields(step: RouteStep, prep?: PrepItem): [string, string][]
   if (step.official === "team_suggestion") {
     // The engine marks steps it cannot classify as team_suggestion with an "unclear" sentence: never say "not required".
     official = relationKind(step.relation) === "unclear"
-      ? "Unclear — confirm with the organizer"
+      ? UNCLEAR_OFFICIAL_LABEL
       : "Suggested by our team — not required by the organizer";
   }
   if (step.official === "application_step") official = "Application step";
@@ -81,6 +81,44 @@ export function stepFields(step: RouteStep, prep?: PrepItem): [string, string][]
  * Splits an "Official requirement?" value into a short label for a table cell and the longer source text
  * (organizer excerpt, our note), so the Classic table can tuck the long part behind a disclosure.
  */
+/** The label for a step the engine could not classify (relationKind "unclear"): never "not required". */
+export const UNCLEAR_OFFICIAL_LABEL = "Unclear — confirm with the organizer";
+
+/** What kind of step a map node or the Next Step card shows. */
+export type StepKind = "done" | "official" | "application" | "unclear" | "suggestion";
+
+/**
+ * The step's kind for the map node, legend and Next Step tag. Covered (skipped) steps are "done"; a team_suggestion the
+ * engine could not classify (an "unclear" relation sentence) is "unclear", not a plain team suggestion — the same rule
+ * as stepFields' "Official requirement?" value.
+ */
+export function stepKind(step: Pick<RouteStep, "skipped" | "official" | "relation">): StepKind {
+  if (step.skipped) return "done";
+  if (step.official === "official_requirement") return "official";
+  if (step.official === "application_step") return "application";
+  return relationKind(step.relation) === "unclear" ? "unclear" : "suggestion";
+}
+
+/** Visible text for each step kind (keys of messages/*.json). */
+export const stepKindLabels: Record<StepKind, MessageKey> = {
+  done: "Completed evidence",
+  official: "Official requirement",
+  application: "Application step",
+  unclear: UNCLEAR_OFFICIAL_LABEL as MessageKey,
+  suggestion: "Team suggestion",
+};
+
+/** StatusTag tone for each step kind in the Next Step card. */
+export const stepKindTones: Record<StepKind, "neutral" | "success" | "warning"> = {
+  done: "success", official: "neutral", application: "warning", unclear: "warning", suggestion: "warning",
+};
+
+/** Text and tone for a route's deadline check: fits (true), exceeds (false) or unknown (null). Same in both views. */
+export function deadlineStatus(feasible: boolean | null): { key: MessageKey; tone: "neutral" | "success" | "warning" } {
+  if (feasible === null) return { key: "Deadline feasibility unknown", tone: "neutral" };
+  return feasible ? { key: "Fits deadline", tone: "success" } : { key: "Exceeds deadline", tone: "warning" };
+}
+
 export function splitOfficial(value: string): { label: string; detail: string | null } {
   const organizer = "Stated by the organizer — ";
   if (value.startsWith(organizer)) return { label: "Stated by the organizer", detail: value.slice(organizer.length) };

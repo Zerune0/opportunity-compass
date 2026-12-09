@@ -287,6 +287,11 @@
   border: 1px solid var(--color-muted);
   border-radius: 6px;
 }
+/* Node and legend tones: each step kind has its own colour (at least 3:1 against the node background), and the kind is
+   also written on every node, so colour is never the only cue. */
+.rpg-map-node--official { --node-tone: #b69cff; }
+.rpg-map-node--application { --node-tone: var(--color-ink-2); }
+.rpg-map-node--unclear { --node-tone: var(--color-muted); }
 .rpg-map-node--suggestion { --node-tone: var(--color-accent); }
 .rpg-map-node--done { --node-tone: var(--color-success); }
 .rpg-map-node--end { --node-tone: var(--color-muted); }
@@ -300,15 +305,11 @@ button.rpg-map-node:hover { border-color: var(--node-tone); background: var(--co
 .rpg-map-node:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .rpg-map-node-title { font-size: 1em; line-height: 1.3; }
 .rpg-map-node-kind { display: flex; gap: .45em; align-items: baseline; color: var(--color-muted); font-size: max(.75rem, .83em); }
-.rpg-map-node-kind > span { flex: none; width: .32em; height: .32em; background: var(--node-tone); }
 .route-map-footer, .rpg-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .route-map-footer { justify-content: space-between; }
 .rpg-map-legend { color: var(--color-muted); font-size: var(--text-sm); }
 .rpg-map-legend > span { border-inline-start: 3px solid var(--node-tone, var(--color-answer-text)); padding-inline-start: .4rem; }
 .route-map-zoom > div { padding-block-end: .5rem; }
-@container (min-width: 34rem) {
-  .route-map-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 1rem; }
-}
 @media (min-width: 64rem) {
   .map-workbench { grid-template-columns: minmax(0, 1fr) minmax(17rem, .43fr); }
   .map-opportunity { grid-template-columns: minmax(0, 1fr) auto; }

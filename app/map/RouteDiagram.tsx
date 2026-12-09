@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { useTranslation } from "@/components/rpg/translation";
 import type { RouteStep } from "@/lib/types";
+import { stepKind, stepKindLabels } from "./step-details";
 
 type Props = {
   title: string;
@@ -86,7 +87,8 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
   const { t } = useTranslation();
   const id = useId();
   const canvas = useRef<HTMLDivElement>(null);
-  const [focused, setFocused] = useState("map-start");
+  // The step button in the tab order (roving tabindex). Start and destination are labels, not controls.
+  const [focused, setFocused] = useState<string>();
   const [zoom, setZoom] = useState(1);
   const { ordered, links, dependencies } = useMemo(() => {
     const stepIds = new Set(steps.map(step => step.id));
@@ -106,8 +108,8 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
     { id: "map-start", title: t("Start here"), label: profileName, kind: "start", english: false },
     ...ordered.map(step => {
       const required = dependencies.get(step.id) ?? [];
-      const kind = step.skipped ? "done" : step.official === "official_requirement" ? "official" : step.official === "application_step" ? "application" : "suggestion";
-      const label = { done: t("Completed evidence"), official: t("Official requirement"), application: t("Application step"), suggestion: t("Team suggestion") }[kind];
+      const kind = stepKind(step);
+      const label = t(stepKindLabels[kind]);
       return {
         id: step.id, title: titles.get(step.id)!, kind, label, english: step.prep_item_id != null || Boolean(step.related_opportunity_id),
         description: required.length
@@ -126,6 +128,10 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
     { id: "map-end", title: opportunityTitle, label: t("Opportunity destination"), kind: "end", english: true },
   ];
 
+  // After a re-plan the focused step may be gone: fall back to the first step, so one step is always tabbable.
+  const tabbable = focused && ordered.some(step => step.id === focused) ? focused : ordered[0]?.id;
+  const kindsShown = new Set(nodes.map(node => node.kind));
+
   // The HTML cards wrap naturally in every language. Measure their actual positions as the layout changes.
   const [paths, setPaths] = useState<ReturnType<typeof connectorPaths>>([]);
   useLayoutEffect(() => {
@@ -139,13 +145,16 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
     return () => observer.disconnect();
   }, [links, zoom]);
 
-  function move(event: KeyboardEvent, index: number) {
+  /** Arrow keys move between the step buttons (wrapping); Home / End jump to the first / last step. */
+  function move(event: KeyboardEvent, stepId: string) {
     const offset = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>;
     const direction = offset[event.key];
     if (!direction && event.key !== "Home" && event.key !== "End") return;
     event.preventDefault();
-    const next = event.key === "Home" ? 0 : event.key === "End" ? nodes.length - 1 : (index + direction + nodes.length) % nodes.length;
-    event.currentTarget.closest("ol")?.querySelectorAll<HTMLElement>("[data-map-id]")[next]?.focus();
+    const count = ordered.length;
+    const index = ordered.findIndex(step => step.id === stepId);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : (index + direction + count) % count;
+    event.currentTarget.closest("ol")?.querySelector<HTMLElement>(`button[data-map-id="${CSS.escape(ordered[next].id)}"]`)?.focus();
   }
 
   return (
@@ -165,11 +174,7 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
           <ol className="route-map-grid" role="list" aria-describedby={`${id}-help`}>
             {nodes.map((node, index) => {
               const interactive = node.kind !== "start" && node.kind !== "end";
-              const props = {
-                id: `${id}-${index}`, "data-map-id": node.id, className: `rpg-map-node rpg-map-node--${node.kind}`,
-                tabIndex: node.id === focused ? 0 : -1,
-                onFocus: () => setFocused(node.id), onKeyDown: (event: KeyboardEvent) => move(event, index),
-              };
+              const props = { id: `${id}-${index}`, "data-map-id": node.id, className: `rpg-map-node rpg-map-node--${node.kind}` };
               const content = <>
                 <span className="route-node-number" aria-hidden="true">
                   {node.kind === "done" ? <ArcadeIcon name="check" /> : interactive ? index : <ArcadeIcon name={node.kind === "start" ? "laptop" : "flag"} />}
@@ -180,8 +185,9 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
                 </span>
               </>;
               return <li key={node.id}>{interactive
-                ? <button {...props} type="button" aria-current={node.id === selectedStepId ? "step" : undefined}
-                    aria-describedby={`${props.id}-dependency`} onClick={() => onOpen(node.id)}>{content}</button>
+                ? <button {...props} type="button" tabIndex={node.id === tabbable ? 0 : -1} aria-current={node.id === selectedStepId ? "step" : undefined}
+                    aria-describedby={`${props.id}-dependency`} onFocus={() => setFocused(node.id)}
+                    onKeyDown={(event: KeyboardEvent) => move(event, node.id)} onClick={() => onOpen(node.id)}>{content}</button>
                 : <div {...props}>{content}</div>}
               </li>;
             })}
@@ -193,9 +199,9 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
       </div>
       <div className="route-map-footer">
         <div className="rpg-map-legend">
-          <span className="rpg-map-node--official">{t("Official requirement")}</span>
-          <span className="rpg-map-node--suggestion">{t("Team suggestion")}</span>
-          <span className="rpg-map-node--done">{t("Completed evidence")}</span>
+          {(["official", "application", "unclear", "suggestion", "done"] as const)
+            .filter(kind => kind === "official" || kind === "suggestion" || kind === "done" || kindsShown.has(kind))
+            .map(kind => <span key={kind} className={`rpg-map-node--${kind}`}>{t(stepKindLabels[kind])}</span>)}
         </div>
         <details className="rpg-small route-map-zoom">
           <summary>{t("Map zoom controls")}</summary>

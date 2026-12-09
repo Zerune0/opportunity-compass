@@ -9,10 +9,17 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
 
   const map = page.locator(".route-map-grid");
-  const start = map.locator('[data-map-id="map-start"]');
-  await start.focus();
-  await page.keyboard.press("ArrowDown");
+  // Start and destination are labels, not tab stops: the first step is the one step button in the tab order.
+  await expect(map.locator('[data-map-id="map-start"]')).not.toHaveAttribute("tabindex");
+  await expect(map.locator('[data-map-id="map-end"]')).not.toHaveAttribute("tabindex");
+  await expect(map.locator('[tabindex="0"]')).toHaveCount(1);
   const firstStep = map.getByRole("button", { name: /Finish an intro Python exercise set/ });
+  await expect(firstStep).toHaveAttribute("tabindex", "0");
+  await firstStep.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(firstStep).not.toBeFocused();
+  await expect(map.locator('[tabindex="0"]')).toBeFocused();
+  await page.keyboard.press("Home");
   await expect(firstStep).toBeFocused();
   await page.keyboard.press("Enter");
   const stepDetails = page.locator(".map-next-step");
