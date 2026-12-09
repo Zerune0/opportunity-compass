@@ -3755,7 +3755,7 @@
   "journal.calendar": "Calendario",
   "journal.history": "Resultados e historial",
   "journal.nextAction": "Próxima acción",
-  "journal.currentTasks": "Tareas actuales",
+  "journal.overview.taskDone": "Marcada como hecha: {title}",
   "journal.upcomingDeadlines": "Próximos plazos",
   "journal.activeApplications": "Solicitudes activas",
   "journal.noNextAction": "No hay tareas de preparación pendientes en las oportunidades actuales.",

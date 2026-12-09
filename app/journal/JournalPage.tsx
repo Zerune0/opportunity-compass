@@ -6,7 +6,7 @@ import { useTranslation } from "@/components/rpg/translation";
 
 import Link from "next/link";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusTag } from "@/components/rpg";
 import { renderedView, useViewPreference } from "@/components/rpg/view-preference";
 import {
@@ -22,7 +22,7 @@ import { Tabs } from "@/components/rpg/Tabs";
 import { CalendarExport } from "./CalendarExport";
 import { CrossPlanSection, journalCalendarItems } from "./CrossPlanSection";
 import { MaterialsSection } from "./MaterialsSection";
-import { JournalTaskTitle } from "../quests/journal-task-title";
+import { JournalTaskTitle, splitTaskTitle } from "../quests/journal-task-title";
 import { Data } from "../quests/quest-i18n";
 import { journalOverview } from "./overview";
 import { QuestList } from "./QuestList";
@@ -57,6 +57,12 @@ export function JournalPage() {
   const [view, , viewReady] = useViewPreference();
   const [context, setContext] = useState<JournalContext>();
   const [selectedId, setSelectedId] = useState<string>();
+  // Overview "Next action": ticking a task removes it from the list, so focus moves to the task now in its place (or
+  // the heading when none is left) and a status line says what was done.
+  const [taskStatus, setTaskStatus] = useState("");
+  const focusTaskAt = useRef<number>(undefined);
+  const nextActionList = useRef<HTMLUListElement>(null);
+  const nextActionHeading = useRef<HTMLHeadingElement>(null);
 
   // Re-read localStorage after every write so the page always shows what is stored.
   const refresh = useCallback(() => setContext(readContext()), []);
@@ -75,6 +81,16 @@ export function JournalPage() {
 
   const findOpportunity = (id: string): Opportunity | undefined =>
     catalog.find((opp) => opp.id === id) ?? context?.userPosted.find((opp) => opp.id === id);
+
+  useEffect(() => {
+    const at = focusTaskAt.current;
+    if (at === undefined) return;
+    focusTaskAt.current = undefined;
+    const boxes = nextActionList.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [];
+    const target = boxes[Math.min(at, boxes.length - 1)];
+    if (target) target.focus();
+    else nextActionHeading.current?.focus();
+  }, [context]);
 
   const profile = context?.profile;
   // Overview lists (next action, current tasks, upcoming deadlines, active applications) skip withdrawn, past-deadline
@@ -108,12 +124,17 @@ export function JournalPage() {
               content: <div className="journal-overview print:hidden">
                 <div className="rpg-stack">
                   <section className="rpg-card">
-                    <h2>{t("journal.nextAction")}</h2>
-                    {next ? <ul className="rpg-list journal-overview-tasks">{tasks.slice(0, 4).map(({ entry, task, opportunity }) =>
+                    <h2 ref={nextActionHeading} tabIndex={-1}>{t("journal.nextAction")}</h2>
+                    <p role="status" className="sr-only">{taskStatus}</p>
+                    {next ? <ul ref={nextActionList} className="rpg-list journal-overview-tasks">{tasks.slice(0, 4).map(({ entry, task, opportunity }, index) =>
                       <li key={`${entry.id}:${task.id}`}>
                         <label className="rpg-check">
                           <input type="checkbox" checked={task.done} onChange={event => {
                             toggleJournalTask(profile.id, entry.opportunity_id, task.id, event.target.checked, context.today);
+                            if (event.target.checked) {
+                              setTaskStatus(t("journal.overview.taskDone", { title: splitTaskTitle(task.title).title }));
+                              focusTaskAt.current = index;
+                            }
                             refresh();
                           }} />
                           <span><JournalTaskTitle title={task.title} /><small><Data>{opportunity.title}</Data></small></span>

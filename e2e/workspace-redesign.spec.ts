@@ -278,8 +278,14 @@ test("Journal edits its real task title and completes it from the overview", asy
   await expect(task).not.toBeChecked();
 
   await page.getByRole("tab", { name: "Overview" }).click();
+  const nextAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "Next action" }) });
+  const before = await nextAction.getByRole("checkbox").count();
   await page.getByRole("checkbox", { name: /Review the sample statement/ }).click();
   await expect(page.getByRole("checkbox", { name: /Review the sample statement/ })).toHaveCount(0);
+  // Focus moves to the task now in its place (or the heading when none is left), and the status line says what was done.
+  await expect(nextAction.getByRole("status")).toHaveText("Marked done: Review the sample statement");
+  if (before > 1) await expect(nextAction.getByRole("checkbox").first()).toBeFocused();
+  else await expect(nextAction.getByRole("heading", { name: "Next action" })).toBeFocused();
   await page.getByRole("tab", { name: /^Applications/ }).click();
   await expect(task).toBeChecked();
 });

@@ -3755,7 +3755,7 @@
   "journal.calendar": "Calendar",
   "journal.history": "Results and history",
   "journal.nextAction": "Next action",
-  "journal.currentTasks": "Current tasks",
+  "journal.overview.taskDone": "Marked done: {title}",
   "journal.upcomingDeadlines": "Upcoming deadlines",
   "journal.activeApplications": "Active applications",
   "journal.noNextAction": "No unfinished preparation tasks on current quests.",

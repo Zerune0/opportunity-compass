@@ -3755,7 +3755,7 @@
   "journal.calendar": "日历",
   "journal.history": "结果与历史",
   "journal.nextAction": "下一步",
-  "journal.currentTasks": "当前任务",
+  "journal.overview.taskDone": "已标记为完成：{title}",
   "journal.upcomingDeadlines": "即将到期",
   "journal.activeApplications": "当前申请",
   "journal.noNextAction": "当前机会没有未完成的准备任务。",
