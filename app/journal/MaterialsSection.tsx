@@ -118,7 +118,7 @@ export function MaterialsSection({ profileId, materials, entries, findOpportunit
                   ))}
                 </select>
               </label>
-              <button type="button" className="rpg-button rpg-button--secondary" onClick={() => remove(material)}> {t("Delete material")} </button>
+              <button type="button" className="rpg-button rpg-button--danger" onClick={() => remove(material)}> {t("Delete material")} </button>
             </li>
           ))}
         </ul>

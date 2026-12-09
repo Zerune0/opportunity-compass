@@ -59,7 +59,11 @@ test("Adventure Map offers no one-click sample and lists no sample opportunity",
   await expect(page.getByRole("region", { name: "See a sample map" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Load .* and show the map/ })).toHaveCount(0);
   const picker = page.getByRole("region", { name: "Choose an opportunity" });
-  await expect(picker.getByRole("link")).toHaveCount(real.length);
+  const more = picker.getByRole("button", { name: /^Show \d+ more \(\d+ left\)$/ });
+  await expect(picker.locator(".map-picker-card")).toHaveCount(Math.min(10, real.length));
+  while (await more.count()) await more.click();
+  await expect(picker.locator(".map-picker-card")).toHaveCount(real.length);
+  for (const o of real) await expect(picker.locator(".map-picker-card", { hasText: o.title })).toHaveAttribute("href", `/map?opp=${encodeURIComponent(o.id)}`);
   for (const o of samples) await expect(picker.getByRole("link", { name: o.title })).toHaveCount(0);
 });
 

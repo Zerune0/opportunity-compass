@@ -66,7 +66,7 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
                 <th scope="row">
                     <Link href={`/quests/${encodeURIComponent(o.id)}`} lang={dataLang}>{o.title}</Link>
                     <p className="rpg-small rpg-muted"><span lang={dataLang}>{o.organizer}</span> · {categoryText(o.category, t)}</p>
-                    {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
+                    {localTag ? <p className="rpg-tag rpg-tag--sample">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--sample">{t("quests.tag.sampleOpportunity")}</p>}
                 </th>
                 <td data-label={col.place}>{formatAndLocationText(o, t)}</td>
                 <td data-label={col.deadline} className="quest-table__deadline">{deadlineText(o, t)}<ClosingSoonTag deadline={o.deadline} today={today} /></td>
@@ -85,7 +85,7 @@ export function QuestTable({ items, explanations, hasProfile, saved, loaded, tod
                     <td data-label={col.reachability}>{reachabilityLabel(explanation?.reachable, t)}</td>
                 </>}
                 <td data-label={col.saved}>
-                    <button type="button" className="rpg-button rpg-button--secondary" disabled={!loaded} aria-pressed={isSaved} aria-label={`${saveText}: ${o.title}`} onClick={() => onToggleSaved(o.id)}>{saveText}</button>
+                    <button type="button" className={`rpg-button rpg-button--${isSaved ? "success" : "neutral"}`} disabled={!loaded} aria-pressed={isSaved} aria-label={`${saveText}: ${o.title}`} onClick={() => onToggleSaved(o.id)}>{saveText}</button>
                 </td>
             </tr>;
         })}</tbody>

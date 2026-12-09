@@ -355,6 +355,8 @@ test("board cards for records that are not official show their source outside th
   await page.goto("/quests");
   await settle(page);
   const card = page.locator(".quest-card").filter({ has: page.getByRole("link", { name: DEMO_OPPORTUNITY_TITLE }) });
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: "Sample opportunities" }).click();
   await expect(card).toHaveCount(1);
   const facts = card.locator(".quest-card__more-facts");
   await expect(facts).not.toHaveAttribute("open");
@@ -417,13 +419,21 @@ test("desktop map shows the main dependency chain and Next Step side by side", a
   expect(arrivalPoints.length).toBeGreaterThan(1);
   expect(new Set(arrivalPoints.map(Math.round)).size).toBe(arrivalPoints.length);
 
+  const nodes = await diagram.locator("button[data-step-number]").evaluateAll(elements =>
+    elements.map(element => ({ id: element.getAttribute("data-map-id"), number: element.getAttribute("data-step-number") })),
+  );
+  const sideQuests = await page.locator(".rpg-steps article[data-step-number]").evaluateAll(elements =>
+    elements.map(element => ({ id: element.id.replace(/^route-step-/, ""), number: element.getAttribute("data-step-number") })),
+  );
+  expect(sideQuests).toEqual(nodes);
   const stepCards = await page.locator(".rpg-steps > li").all();
   expect(stepCards.length).toBeGreaterThan(1);
   // Each step card shows its kind and time and cost; the rest stays folded under "Step details" until opened.
   for (const card of stepCards) {
     await expect(card.getByRole("heading", { level: 3 })).toBeVisible();
-    await expect(card.locator(".rpg-step-panel__tags .rpg-tag").first()).toBeVisible();
-    await expect(card.getByText("Time and cost", { exact: true })).toBeVisible();
+    await expect(card.locator(".map-side-step__meta .rpg-tag").first()).toBeVisible();
+    await expect(card.locator(".map-side-step__cost dd")).toBeVisible();
+    await expect(card.locator(".map-side-step__cost dd")).toHaveText(/\d/);
     await expect(card.getByText("Evidence you can record", { exact: true })).toBeHidden();
     await expect(card.getByText("Depends on", { exact: true })).toBeHidden();
     const summary = card.locator("summary", { hasText: "Step details" });
@@ -499,4 +509,35 @@ test("Connect with sharing on offers a real Stop sharing button that turns it of
   await expect(page.getByText("Sharing is off", { exact: true })).toBeVisible();
   // The pressed button is gone; focus moves to the link that replaced it, not to the page body.
   await expect(page.getByRole("link", { name: "Choose what to share", exact: true })).toBeFocused();
+});
+
+test("map picker narrows real opportunities, remembers saves, and keeps samples separate", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/map");
+  const results = page.getByRole("region", { name: "Choose an opportunity" });
+  const cards = results.locator(".map-picker-card");
+  await expect(cards).toHaveCount(10);
+  const more = results.getByRole("button", { name: /^Show \d+ more/ });
+  await more.click();
+  await expect(cards).toHaveCount(20);
+  await expect(cards.nth(10)).toBeFocused();
+  await results.getByRole("searchbox", { name: "Search opportunities" }).fill("Cooke");
+  await results.getByRole("combobox").selectOption("scholarship");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Jack Kent Cooke Foundation");
+  await expect(results.getByText(DEMO_OPPORTUNITY_TITLE)).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Saved opportunities/ }).click();
+  await expect(results.getByText(/Save an opportunity on the Quest Board/)).toBeVisible();
+  await page.goto("/quests?q=Cooke");
+  await page.getByRole("button", { name: /^Save opportunity: Cooke/ }).click();
+  await page.goto("/map");
+  await expect(page.getByRole("button", { name: /^Saved opportunities/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Cooke");
+
+  await page.getByRole("button", { name: "Sample maps" }).click();
+  await expect(cards).toHaveCount(0);
+  await page.getByRole("link", { name: `Open the map for ${DEMO_OPPORTUNITY_TITLE}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/map[?]opp=${DEMO_OPPORTUNITY_ID}$`));
 });

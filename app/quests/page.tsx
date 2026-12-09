@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
 import { ArcadeIcon, opportunityIcon } from "@/components/rpg/ArcadeIcon";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { replaceBoardQuery, useBoardQuery } from "./use-board-query";
 import { readBoardQuery, writeBoardQuery } from "./board-discovery";
 import { saveSavedOpportunityIds } from "../../lib/store";
 import { normalizeTag } from "../../lib/tags";
@@ -23,20 +24,6 @@ import { boardPage, countLine, moreLabel, nextShowCount, readShowCount, resetSho
 import { QuestDetailContent } from "./[id]/quest-details";
 import { useViewPreference } from "@/components/rpg/view-preference";
 
-function subscribeBoardQuery(onChange: () => void) {
-    window.addEventListener("popstate", onChange);
-    window.addEventListener("quest-board-query", onChange);
-    return () => {
-        window.removeEventListener("popstate", onChange);
-        window.removeEventListener("quest-board-query", onChange);
-    };
-}
-function currentBoardQuery() { return window.location.search; }
-function serverBoardQuery() { return ""; }
-function replaceBoardQuery(query: string) {
-    window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
-    window.dispatchEvent(new Event("quest-board-query"));
-}
 /** Opening a preview adds a history entry, so the browser's (or the phone's) Back closes it instead of leaving the board.
     The entry is marked with the previewed id, so closing it from the dialog can step back over it instead of piling up. */
 function pushPreviewQuery(query: string, id: string) {
@@ -64,7 +51,7 @@ export default function QuestBoard() {
     // been read, keep the cards and switch to the table only once Classic is known. This is the reverse of
     // renderedView(), whose "existing markup" fallback is "classic" because those pages started out classic.
     const showTable = viewReady && view === "classic";
-    const query = useSyncExternalStore(subscribeBoardQuery, currentBoardQuery, serverBoardQuery);
+    const query = useBoardQuery();
     const { filters, sort } = readBoardQuery(query, emptyFilters);
     function setFilters(next: BoardFilters | ((old: BoardFilters) => BoardFilters)) { saveBoardQuery(typeof next === "function" ? next(filters) : next, sort); }
     function setSort(next: string) { saveBoardQuery(filters, next); }
@@ -94,11 +81,17 @@ export default function QuestBoard() {
     const countries = [...new Set(context.catalog.map(o => o.location.country).filter((v): v is string => !!v))].sort();
     const states = [...new Set(context.catalog.filter(o => !filters.country || o.location.country === filters.country).map(o => o.location.state).filter((v): v is string => !!v))].sort();
     const explanations = useMemo(() => explainCatalog(context.catalog, context.profile, context.grants, context.today), [context.catalog, context.profile, context.grants, context.today]);
-    const allItems = orderPreparedCatalog(filterCatalog(context.catalog, filters, saved, context.today), sort, !!context.profile, explanations);
+    const sampleView = new URLSearchParams(query).get("sample") === "1";
+    const hasSamples = context.catalog.some(o => o.is_sample);
+    const filtered = filterCatalog(context.catalog, filters, saved, context.today);
+    const realCount = filtered.filter(o => !o.is_sample).length;
+    const sampleCount = filtered.length - realCount;
+    const browseItems = filters.savedOnly ? filtered : filtered.filter(o => Boolean(o.is_sample) === sampleView);
+    const allItems = orderPreparedCatalog(browseItems, sort, !!context.profile, explanations);
     const page = boardPage(allItems.length, readShowCount(query));
     const items = allItems.slice(0, page.shown);
     const requestedPreview = new URLSearchParams(query).get("preview");
-    const selected = showTable ? undefined : allItems.find(item => item.id === requestedPreview);
+    const selected = showTable ? undefined : filtered.find(item => item.id === requestedPreview);
     const boardParams = new URLSearchParams(query);
     boardParams.delete("preview");
     const detailsHref = (id: string) => {
@@ -198,13 +191,20 @@ export default function QuestBoard() {
     else
         setNotice("quests.board.saveFailed"); }
     if (!context.loaded) return <PixelLoader label={t("quests.board.loading")} />;
+    function switchSampleView(sample: boolean) {
+        const next = new URLSearchParams(window.location.search);
+        next.delete("sample");
+        next.delete("savedOnly");
+        if (sample) next.set("sample", "1");
+        replaceBoardQuery(resetShowCount(next.toString()));
+    }
     const archiveLink = <Link href="/quests/archive">{t("quests.board.archiveLink")}</Link>;
     return <div lang={locale} className="arcade-screen arcade-ground rpg-stack quest-board">
  <ArcadeHeading icon="trophy" headingRef={boardHeading} title={t("Quest Board")} description={t("quests.board.intro")} />
- <div className="quest-board-search"><label className="rpg-field arcade-search"><span className="sr-only">{t("quests.board.search")}</span><ArcadeIcon name="search" /><input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label><button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}><ArcadeIcon name="filter" />{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button></div>
+ <div className="quest-board-search"><label className="rpg-field arcade-search"><span className="sr-only">{t("quests.board.search")}</span><ArcadeIcon name="search" /><input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label><button type="button" className="rpg-button rpg-button--neutral quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}><ArcadeIcon name="filter" />{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button></div>
  <div className="rpg-row quest-category-shortcuts" role="group" aria-label={t("quests.board.categoryGroup")}>
- <button type="button" className="rpg-button rpg-button--secondary" aria-pressed={!filters.category} onClick={() => update("category", "")}>{t("quests.board.allTypes")}</button>
- {Object.keys(categories).map(value => <button key={value} type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.category === value} onClick={() => update("category", value)}>{categoryText(value, t)}</button>)}
+ <button type="button" className="rpg-button rpg-button--neutral" aria-pressed={!filters.category} onClick={() => update("category", "")}>{t("quests.board.allTypes")}</button>
+ {Object.keys(categories).map(value => <button key={value} type="button" className="rpg-button rpg-button--neutral" aria-pressed={filters.category === value} onClick={() => update("category", value)}>{categoryText(value, t)}</button>)}
  </div>
  <fieldset id="quest-filters" hidden={!filtersExpanded} className="rpg-toolbar quest-filters" style={{ minWidth: 0, flexWrap: "wrap" }}><legend>{t("quests.board.filtersLegend")}</legend>
  <label className="rpg-field">{t("quests.board.type")}<select value={filters.category} onChange={e => update("category", e.target.value)}><option value="">{t("quests.board.allTypes")}</option>{Object.keys(categories).map(v => <option key={v} value={v}>{categoryText(v, t)}</option>)}</select></label>
@@ -225,6 +225,13 @@ export default function QuestBoard() {
  {filters.closingSoon && <p className="rpg-muted">{t("quests.board.closingSoonNote")}</p>}
  {filters.hours && <p className="rpg-muted">{t("quests.board.hoursNote")}</p>}
  {sort === "match" && <p>{t("quests.board.matchNote")}{!context.profile && <> <Link href="/passport">{t("quests.board.matchProfileLink")}</Link>{t("quests.board.matchProfileAfter")}</>}</p>}
+ {hasSamples && <div className="rpg-row quest-board-scopes" role="group" aria-label={t("v22.quests.scope")}>
+   <button type="button" className="rpg-button rpg-button--neutral" aria-pressed={!sampleView && !filters.savedOnly}
+     onClick={() => switchSampleView(false)}>{t("v22.quests.real")}</button>
+   <button type="button" className="rpg-button rpg-button--neutral" aria-pressed={sampleView && !filters.savedOnly}
+     onClick={() => switchSampleView(true)}>{t("v22.quests.samples")}</button>
+   <span className="rpg-small rpg-muted">{t("v22.quests.count", { real: realCount, sample: sampleCount })}</span>
+ </div>}
  <div className="quest-board-tools">
    <div className="rpg-row quest-list-sort"><p role="status">{countLine(page, t)} {notice && t(notice)}</p>
      <label className="rpg-field"><span className="sr-only">{t("quests.board.sort")}</span><select value={sort} onChange={e => setSort(e.target.value)}><option value="deadline">{t("quests.board.sortDeadline")}</option><option value="match">{t("quests.board.sortMatch")}</option></select></label>
@@ -246,9 +253,10 @@ export default function QuestBoard() {
      event.preventDefault();
      selectPreview(o.id, event.currentTarget);
    }}>{o.title}<ArcadeIcon name="arrow" /></Link></h2>
+ <p className="rpg-small rpg-muted quest-card__organizer" lang={dataLang}>{o.organizer}</p>
  <p className="rpg-row quest-card__tags"><span className="rpg-tag">{categoryText(o.category, t)}</span><span className="rpg-tag">{formatAndLocationText(o, t)}</span><ClosingSoonTag deadline={o.deadline} today={context.today} /></p>
- {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
- <p className="rpg-small rpg-muted quest-card__organizer" lang={dataLang}>{o.organizer}</p></div></div>
+ {localTag ? <p className="rpg-tag rpg-tag--sample">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--sample">{t("quests.tag.sampleOpportunity")}</p>}
+ </div></div>
  {/* The full summary, fields and notes are on the details page; phones hide the summary, wider screens show two lines. */}
  <p className="quest-card__summary" lang={dataLang}>{o.summary}</p>
  {/* Records that are not official name their source next to the deadline, outside the folded facts. */}
@@ -265,7 +273,7 @@ export default function QuestBoard() {
      official still name their source here. A stale verification still warns. */}
  {verificationAge(o.verified_on, context.today).stale && <VerificationAge opportunity={o} today={context.today} />}
  {sort === "match" && explanations.get(o.id)?.reasons.map(r => <p key={r.kind} className="quest-card__reason"><EngineText text={r.text} /></p>)}
- <p className="rpg-row quest-card__actions"><button type="button" className="rpg-button rpg-button--secondary" disabled={!context.loaded} aria-pressed={isSaved} aria-label={`${saveText}: ${o.title}`} onClick={() => toggle(o.id)}>{saveText}</button>
+ <p className="rpg-row quest-card__actions"><button type="button" className={`rpg-button rpg-button--${isSaved ? "success" : "neutral"}`} disabled={!context.loaded} aria-pressed={isSaved} aria-label={`${saveText}: ${o.title}`} onClick={() => toggle(o.id)}>{saveText}</button>
  {showsOfficialLink(o) ? <a href={o.official_url}>{t("quests.officialApplication")}</a> : <span className="rpg-muted">{t("quests.noOfficialPage")}</span>}</p>
  </li>; })}</ul>}
  {more && <button type="button" className="rpg-button rpg-button--secondary quest-show-more" onClick={showMore}>{more}</button>}

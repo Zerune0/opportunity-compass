@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { useTranslation } from "@/components/rpg/translation";
 import type { RouteStep } from "@/lib/types";
+import { orderRouteSteps } from "./route-order";
 import { stepKind, stepKindLabels } from "./step-details";
 
 type Props = {
@@ -24,25 +25,6 @@ type Connection = Edge & { start: Box; end: Box };
 
 function trackPosition(min: number, max: number, tracks: Connection[], connection: Connection) {
   return min + (max - min) * (tracks.indexOf(connection) + 1) / (tracks.length + 1);
-}
-
-/** Keep a newly available successor next to its prerequisite when ordering parallel branches. */
-function branchOrder(steps: RouteStep[]) {
-  const remaining = [...steps];
-  const pending = new Set(steps.map(step => step.id));
-  const ordered: RouteStep[] = [];
-  while (remaining.length) {
-    const previous = ordered.at(-1);
-    const ready = (step: RouteStep) => step.depends_on.every(id => !pending.has(id));
-    const successor = previous
-      ? remaining.findIndex(step => step.depends_on.includes(previous.id) && ready(step))
-      : -1;
-    const index = successor >= 0 ? successor : remaining.findIndex(ready);
-    const [step] = remaining.splice(Math.max(0, index), 1);
-    pending.delete(step.id);
-    ordered.push(step);
-  }
-  return ordered;
 }
 
 function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
@@ -80,8 +62,8 @@ function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
     if (start.top === end.top) {
       return { from, to, path: `M ${start.right} ${start.centerY} H ${end.left - 2}` };
     }
-    const outgoing = descending.filter(link => link.from === from);
-    const incoming = descending.filter(link => link.to === to);
+    const outgoing = descending.filter(link => link.from === from).sort((a, b) => a.end.centerX - b.end.centerX);
+    const incoming = descending.filter(link => link.to === to).sort((a, b) => a.start.centerX - b.start.centerX);
     if (columns.length === 1) {
       const side = trackPosition(5, start.left - 5, connections, connection);
       const leave = trackPosition(start.centerY, start.centerY + 18, outgoing, connection);
@@ -95,7 +77,9 @@ function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
     const endRow = rowNumber.get(end.top)!;
     const below = gapY(startRow, connection);
     const path = endRow === startRow + 1
-      ? `M ${startX} ${start.bottom} V ${below} H ${endX} V ${end.top - 2}`
+      ? (Math.abs(startX - endX) < 1
+        ? `M ${startX} ${start.bottom} V ${end.top - 2}`
+        : `M ${startX} ${start.bottom} V ${below} H ${endX} V ${end.top - 2}`)
       : `M ${startX} ${start.bottom} V ${below} H ${trackPosition(columns[0].right + 5, columns[1].left - 5, throughGutter, connection)} V ${gapY(endRow - 1, connection)} H ${endX} V ${end.top - 2}`;
     return { from, to, path };
   });
@@ -119,7 +103,7 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
       return incoming;
     });
     if (!steps.length) links.push({ from: "map-start", to: "map-end" });
-    return { ordered: branchOrder(steps), links, dependencies };
+    return { ordered: orderRouteSteps(steps), links, dependencies };
   }, [steps]);
   const titles = new Map(steps.map(step => [step.id, stepTitle(step)]));
   const nodes = [
@@ -182,20 +166,21 @@ export function RouteDiagram({ title, opportunityTitle, profileName, steps, step
         <h2>{title}</h2>
         {summary}
       </header>
+      <p className="rpg-small rpg-muted route-map-order-note">{t("v22.map.orderNote")}</p>
       <p id={`${id}-help`} className="sr-only">{t("Use arrow keys to move between map steps. Press Enter or Space to open step details.")}</p>
       <div className="route-map-scroll">
         <div className="route-map-canvas" ref={canvas} style={{ minWidth: zoom > 1 ? `${zoom * 100}%` : undefined, fontSize: `${Math.max(.8, zoom) * .9375}rem` }}>
           <svg className="route-map-connectors" aria-hidden="true">
             <defs><marker id={`${id}-arrow`} viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 6 3 0 6z" /></marker></defs>
-            {paths.map(({ from, to, path }) => <path key={`${from}-${to}`} d={path} markerEnd={`url(#${id}-arrow)`} />)}
+            {paths.map(({ from, to, path }) => <path key={`${from}-${to}`} data-from={from} data-to={to} d={path} markerEnd={`url(#${id}-arrow)`} />)}
           </svg>
           <ol className="route-map-grid" role="list" aria-describedby={`${id}-help`}>
             {nodes.map((node, index) => {
               const interactive = node.kind !== "start" && node.kind !== "end";
-              const props = { id: `${id}-${index}`, "data-map-id": node.id, className: `rpg-map-node rpg-map-node--${node.kind}` };
+              const props = { id: `${id}-${index}`, "data-map-id": node.id, "data-step-number": interactive ? index : undefined, className: `rpg-map-node rpg-map-node--${node.kind}` };
               const content = <>
                 <span className="route-node-number" aria-hidden="true">
-                  {node.kind === "done" ? <ArcadeIcon name="check" /> : interactive ? index : <ArcadeIcon name={node.kind === "start" ? "laptop" : "flag"} />}
+                  {interactive ? index : <ArcadeIcon name={node.kind === "start" ? "laptop" : "flag"} />}
                 </span>
                 <span className="route-node-copy">
                   <strong className="rpg-map-node-title" lang={node.english ? "en" : undefined}>{node.title}</strong>

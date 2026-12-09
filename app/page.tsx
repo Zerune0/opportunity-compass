@@ -33,7 +33,7 @@ export default function Home() {
         </div>
         <section className="home-demo" aria-labelledby="home-demo-title">
           <h2 id="home-demo-title"><T id="home.demo.summary" /></h2>
-          <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
+          <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href === "/quests" && isDemoMode() ? "/quests?sample=1" : href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
           <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
         </section>
       </section>
@@ -50,7 +50,7 @@ export default function Home() {
       <section className="home-footer-note rpg-stack" aria-labelledby="boundaries-title">
         <h2 id="boundaries-title"><T id="home.boundaries.title" /></h2>
         <p><T id="home.boundaries.short" /><InfoTip labelId="home.boundaries.tip"><T id="home.boundaries.body" /></InfoTip></p>
-        <div className="rpg-row"><Link href="/passport"><T id="Skill Passport" /></Link><Link href="/journal"><T id="Quest Journal" /></Link><Link href="/organizer"><T id={organizerLabel} /></Link>{showConnect && <Link href="/connect"><T id="home.links.connectDemo" /></Link>}<Link href="/data"><T id="home.links.exportData" /></Link></div>
+        <div className="rpg-row home-footer-links"><Link href="/passport"><T id="Skill Passport" /></Link><Link href="/journal"><T id="Quest Journal" /></Link><Link href="/organizer"><T id={organizerLabel} /></Link>{showConnect && <Link href="/connect"><T id="home.links.connectDemo" /></Link>}<Link href="/data"><T id="home.links.exportData" /></Link></div>
       </section>
     </div>
   );

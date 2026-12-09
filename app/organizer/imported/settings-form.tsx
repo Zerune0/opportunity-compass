@@ -261,7 +261,7 @@ export function SettingsForm({ settings, intended, problems, reimport, catalog, 
       )}
       <OpportunitiesSection settings={settings} catalog={catalog} at={at} id={id} />
       <div className="workbench-grid organizer-settings-grid">
-      <section className="rpg-card">
+      <section className="rpg-card organizer-plan-budget">
         <Field
           id={id("budget")}
           label={t("import.budget.label")}
@@ -457,7 +457,7 @@ function MeasuresSection({ settings, intended, at, id }: { settings: ImportedSet
       </h3>
       <p className="text-sm">{t("import.measure.intro")}</p>
       {settings.measures.length === 0 && <p className="text-sm text-gray-700">{t("import.measure.none")}</p>}
-      <ol className="space-y-4">
+      <ol className="organizer-measure-list">
         {settings.measures.map((m, index) => (
           <li key={m.key}>
             <MeasureFields draft={m} index={index} intended={intended} at={at} id={id} />

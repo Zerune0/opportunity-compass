@@ -63,10 +63,10 @@ export function SharingStatus() {
         {/* Off: a plain link to the per-field settings. On: a real button that stops sharing (clearShareSettings). */}
         {sharing === false && <Link ref={chooseLink} href="/connect/talent#share-heading" className="v2-outline-button connect-sharing__action"
           aria-describedby="connect-sharing-help">{t("arcade.connect.choose")} <ArcadeIcon name="arrow" /></Link>}
-        {sharing === true && <button type="button" className="v2-outline-button connect-sharing__action"
+        {sharing === true && <button type="button" className="rpg-button rpg-button--neutral connect-sharing__action"
           aria-describedby="connect-sharing-help" onClick={stopSharing}>{t("arcade.connect.stop")}</button>}
       </div>
-      <Link href="/connect/talent#share-heading" className="connect-settings-link">{t("connect.talent.share_heading")} <ArcadeIcon name="arrow" /></Link>
+      {sharing && <Link href="/connect/talent#share-heading" className="connect-settings-link">{t("connect.talent.share_heading")} <ArcadeIcon name="arrow" /></Link>}
       {result && <p role="status">{t(result === "failed" ? "connect.talent.stop_failed" : "connect.talent.stop_done")}</p>}
     </section>
   );

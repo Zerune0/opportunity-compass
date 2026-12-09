@@ -6,9 +6,11 @@ import { localRecordTag } from "../../lib/sample-origin";
 import type { Opportunity, StudentProfile } from "../../lib/types";
 import { explainCatalog, orderPreparedCatalog } from "./board-model";
 import { useQuestContext } from "./use-quest-context";
+import { useBoardQuery } from "./use-board-query";
 import QuestBoard from "./page";
 import { QuestTable } from "./QuestTable";
 
+vi.mock("./use-board-query", () => ({ useBoardQuery: vi.fn() }));
 vi.mock("./use-quest-context", () => ({
     sourceLabels: { official: "Official organizer", trusted_aggregator: "Trusted aggregator", user_posted: "User posted" },
     useQuestContext: vi.fn(),
@@ -36,9 +38,10 @@ const catalog = [posted, official];
 const today = "2026-11-19";
 const profile: StudentProfile = { id: "fixture-student", display_name: "Fixture Student", is_sample: true, grade: 10, interests: ["computer_science"], evidence: [] };
 
-function cards(p: StudentProfile | null = null, list: Opportunity[] = catalog): string {
+function cards(p: StudentProfile | null = null, list: Opportunity[] = catalog, query = ""): string {
+    vi.mocked(useBoardQuery).mockReturnValue(query);
     vi.mocked(useQuestContext).mockReturnValue({
-        catalog: list, saved: [official.id], profile: p, grants: [], today, loaded: true, setSaved: () => {},
+        catalog: list, saved: query.includes("savedOnly") ? [official.id, posted.id] : [official.id], profile: p, grants: [], today, loaded: true, setSaved: () => {},
     } as ReturnType<typeof useQuestContext>);
     return renderToStaticMarkup(React.createElement(QuestBoard));
 }
@@ -52,7 +55,17 @@ function table(p: StudentProfile | null = null): string {
 
 describe("Quest Board: Classic table and Adventure cards show the same opportunities and controls", () => {
     const cardHtml = cards();
+    const sampleHtml = cards(null, catalog, "?sample=1");
+    const savedHtml = cards(null, catalog, "?savedOnly=1");
     const tableHtml = table();
+
+    it("keeps real and sample cards in separate browse scopes", () => {
+        expect(cardHtml).toContain(official.title);
+        expect(cardHtml).not.toContain(posted.title);
+        expect(sampleHtml).toContain(posted.title);
+        expect(sampleHtml).not.toContain(official.title);
+        expect(cardHtml).toContain("1 real · 1 sample");
+    });
 
     it("renders cards before the view preference is read (the board's existing look)", () => {
         expect(cardHtml).toMatch(/class="rpg-route-grid[ "]/);
@@ -61,10 +74,10 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
 
     it("has every title link, save button and source marker in both views", () => {
         // The accessible name starts with the visible button text (WCAG 2.5.3): "Save opportunity" on cards, "Save" in the table.
-        for (const [html, saveText] of [[cardHtml, "Save opportunity"], [tableHtml, "Save"]] as const) {
+        for (const [html, saveText] of [[cardHtml + sampleHtml, "Save opportunity"], [tableHtml, "Save"]] as const) {
             const controls = markupControls(html);
             for (const o of catalog) {
-                expect(html).toContain(`href="/quests/${encodeURIComponent(o.id)}"`);
+                expect(html).toMatch(new RegExp(`href="/quests/${encodeURIComponent(o.id)}(?:[?][^"]*)?"`));
                 expect(html).toContain(o.title);
                 expect(html).toContain(o.organizer);
             }
@@ -76,23 +89,23 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
         // there is no official page.
         // Neither view spells out who verified it and when (that is on the details page, behind a small toggle).
         expect(cardHtml).not.toContain("Official organizer");
-        expect(cardHtml).toContain("<dt>Source</dt><dd>User posted</dd>");
+        expect(sampleHtml).toContain("<dt>Source</dt><dd>User posted</dd>");
         expect(cardHtml).toContain(">Official application</a>");
-        expect(cardHtml).toContain("No official page");
+        expect(sampleHtml).toContain("No official page");
         expect(tableHtml).toContain(">Official application</a>");
         expect(tableHtml).toMatch(/title="Official organizer\. Verified: \d{4}-\d{2}-\d{2}"/);
         expect(tableHtml).toContain("No official page");
     });
 
     it("keeps the official-link rule: only the official opportunity links out, never example.com", () => {
-        for (const html of [cardHtml, tableHtml]) {
+        for (const html of [cardHtml + sampleHtml, tableHtml]) {
             expect(html).toContain('href="https://fixture-league.edu/camp"');
             expect(html).not.toContain("example.com");
         }
     });
 
     it("shows the same format, location, deadline and fee text on cards and rows", () => {
-        for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week; 6 weeks"]) expect(cardHtml).toContain(text);
+        for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week; 6 weeks"]) expect(cardHtml + sampleHtml).toContain(text);
         // The table puts weekly hours and duration on two lines of one "Time" cell.
         for (const text of ["Online", "In person; Example City, CA, US", "2026-12-01", "Free", "3 h/week<br/>6 weeks"]) expect(tableHtml).toContain(text);
     });
@@ -100,7 +113,8 @@ describe("Quest Board: Classic table and Adventure cards show the same opportuni
     it("keeps the card order as the row order", () => {
         // User-posted records sort after official ones in both views (catalog lists the posted one first).
         expect(tableHtml.indexOf(official.title)).toBeLessThan(tableHtml.indexOf(posted.title));
-        expect(cardHtml.indexOf(official.title)).toBeLessThan(cardHtml.indexOf(posted.title));
+        expect(savedHtml).toContain(posted.title);
+        expect(savedHtml.indexOf(official.title)).toBeLessThan(savedHtml.indexOf(posted.title));
     });
 
     it("is an accessible table with a caption and scoped headers", () => {

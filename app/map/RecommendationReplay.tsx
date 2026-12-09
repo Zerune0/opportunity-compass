@@ -124,7 +124,7 @@ function ReplayStep({ before, after, open }: { before: PlanSnapshot; after: Plan
   const details = (typeof after.trigger_detail === "string" ? after.trigger_detail : "").split("\n")
     .filter((line) => line.trim() !== "" && line.trim() !== noChange);
   return (
-    <details open={open}>
+    <details className="map-fold" open={open}>
       <summary>
         {after.taken_on}: {ui(triggerLabel(after.trigger))}{open ? ` ${t("(latest)")}` : ""}
       </summary>

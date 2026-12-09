@@ -1,7 +1,7 @@
 import type { ComponentPropsWithoutRef } from "react";
 
 type ButtonProps = ComponentPropsWithoutRef<"button"> & {
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "neutral" | "success" | "danger";
 };
 
 export function RpgButton({

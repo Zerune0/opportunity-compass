@@ -1,9 +1,14 @@
 "use client";
 
+import { ArcadeIcon, opportunityIcon } from "@/components/rpg/ArcadeIcon";
+import { useQuestContext } from "@/app/quests/use-quest-context";
+import { categories, categoryText } from "@/app/quests/quest-labels";
+import { matchesDiscovery } from "@/app/quests/board-discovery";
+import { boardPage, moreLabel, nextShowCount, PAGE_SIZE } from "@/app/quests/board-paging";
 import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
 import { useTranslation } from "@/components/rpg/translation";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { catalogOpportunities, sampleProfiles } from "@/lib/data";
 import { saveProfile } from "@/lib/store";
 import type { StudentProfile } from "@/lib/types";
@@ -75,13 +80,46 @@ export function LoadSampleAndOpenMap({ opportunityId = demoMapOpportunityId }: {
 export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; profileName?: string }) {
   const { t, locale } = useTranslation();
   const catalog = catalogOpportunities();
-  const demo = catalog.find((o) => o.id === demoMapOpportunityId);
+  const demo = catalog.find(o => o.id === demoMapOpportunityId);
+  const real = catalog.filter(o => !o.is_sample);
+  const { saved, loaded } = useQuestContext();
+  const savedCount = real.filter(o => saved.includes(o.id)).length;
+  const [chosen, setChosen] = useState<"saved" | "all" | "sample">();
+  const view = chosen ?? (loaded && savedCount ? "saved" : "all");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const results = real.filter(o =>
+    (view !== "saved" || saved.includes(o.id)) &&
+    (!category || o.category === category) &&
+    matchesDiscovery(o, { q: query, maxFee: "", closingSoon: false }, ""),
+  );
+  const page = boardPage(results.length, shown);
+  const more = moreLabel(page, t);
+  const panelId = useId();
+  const resultList = useRef<HTMLUListElement>(null);
+  const focusIndex = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const index = focusIndex.current;
+    if (index === null) return;
+    focusIndex.current = null;
+    resultList.current?.querySelectorAll("a")[index]?.focus();
+  }, [page.shown]);
   return (
     <div className="arcade-screen arcade-ground rpg-stack rpg-stack--loose adventure-workspace" lang={locale}>
       <ArcadeHeading className="rpg-head-map" icon="flag" title={t("Adventure Map")}
         description={t("Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.")} />
-      {/* Demo mode only: in production mode the sample opportunity is not in the catalog (lib/data isDemoMode). */}
-      {demo && <section className="rpg-card rpg-stack" aria-labelledby="map-demo-title">
+      <div className="rpg-row map-picker-views" role="group" aria-label={t("v22.map.scope")}>
+        <button type="button" className="rpg-button rpg-button--neutral" aria-pressed={view === "saved"} aria-controls={panelId}
+          onClick={() => { setChosen("saved"); setShown(PAGE_SIZE); }}>{t("v22.map.saved")} <span className="rpg-tag">{savedCount}</span></button>
+        <button type="button" className="rpg-button rpg-button--neutral" aria-pressed={view === "all"} aria-controls={panelId}
+          onClick={() => { setChosen("all"); setShown(PAGE_SIZE); }}>{t("v22.map.all")}</button>
+        {demo && <button type="button" className="rpg-button rpg-button--neutral" aria-pressed={view === "sample"} aria-controls={panelId}
+          onClick={() => setChosen("sample")}>{t("v22.map.sample")}</button>}
+      </div>
+      <section id={panelId} className="rpg-stack" aria-labelledby="map-pick-title">
+        <h2 id="map-pick-title">{t(view === "sample" ? "v22.map.sample" : "Choose an opportunity")}</h2>
+      {view === "sample" && demo && <section className="rpg-card rpg-stack" aria-labelledby="map-demo-title">
         <h2 id="map-demo-title">{t("See a sample map")}</h2>
         {hasProfile ? (
           <>
@@ -97,16 +135,43 @@ export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; pro
           </>
         )}
       </section>}
-      <section className="rpg-stack" aria-labelledby="map-pick-title">
-        <h2 id="map-pick-title">{demo ? t("Or choose any opportunity") : t("Choose an opportunity")}</h2>
-        <ul className="rpg-list">
-          {catalog.map((o) => (
-            <li key={o.id}>
-              <Link href={mapHref(o.id)} lang="en">{o.title}</Link>
-              <span className="rpg-small rpg-muted"> &middot; <span lang="en">{o.organizer}</span></span>
-            </li>
-          ))}
-        </ul>
+        {!hasProfile && demo && view !== "sample" && <div className="map-picker-onboarding"><LoadSampleAndOpenMap /></div>}
+        {view !== "sample" && <>
+          <div className="map-picker-controls">
+            <label className="rpg-field">{t("quests.board.search")}
+              <input type="search" value={query} placeholder={t("quests.board.searchPlaceholder")}
+                onChange={event => { setQuery(event.target.value); setShown(PAGE_SIZE); }} />
+            </label>
+            <label className="rpg-field">{t("quests.board.type")}
+              <select value={category} onChange={event => { setCategory(event.target.value); setShown(PAGE_SIZE); }}>
+                <option value="">{t("quests.board.allTypes")}</option>
+                {Object.keys(categories).map(kind => <option value={kind} key={kind}>{categoryText(kind, t)}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="rpg-small rpg-muted" role="status">{t("v22.map.count", { shown: page.shown, total: page.total })}</p>
+          {view === "saved" && savedCount === 0
+            ? <div className="rpg-card"><p>{t("v22.map.emptySaved")}</p><Link href="/quests">{t("Quest Board")}</Link></div>
+            : page.total === 0 && <p>{t("quests.board.noResults")}</p>}
+          <ul className="rpg-plain-list map-picker-list" ref={resultList}>
+            {results.slice(0, page.shown).map(o => (
+              <li key={o.id}>
+                <Link href={mapHref(o.id)} className="map-picker-card">
+                  <ArcadeIcon name={opportunityIcon(o.category)} />
+                  <span className="map-picker-card__copy"><strong lang="en">{o.title}</strong>
+                    <small lang="en" className="rpg-muted">{o.organizer}</small>
+                    <span className="rpg-tag">{categoryText(o.category, t)}</span>
+                  </span>
+                  <span className="map-picker-card__action"><span className="map-picker-card__label">{t("v22.map.open")}</span><ArcadeIcon name="arrow" /></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {more && <button type="button" className="rpg-button rpg-button--secondary" onClick={() => {
+            focusIndex.current = page.shown;
+            setShown(nextShowCount(page));
+          }}>{more}</button>}
+        </>}
       </section>
     </div>
   );
