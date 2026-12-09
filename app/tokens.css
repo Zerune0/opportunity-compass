@@ -14,19 +14,19 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --color-error: oklch(72% 0.15 27);
-  --color-success: oklch(76% 0.13 150);
-  --color-paper: oklch(14% 0.030 300);
-  --color-paper-2: oklch(18.5% 0.032 300);
-  --color-paper-3: oklch(23% 0.035 300);
-  --color-ink: oklch(95% 0.014 315);
-  --color-ink-2: oklch(87% 0.018 315);
-  --color-muted: oklch(71% 0.024 315);
-  --color-rule: oklch(34% 0.04 300);
-  --color-accent: oklch(80% 0.165 72);
-  --color-accent-2: oklch(60% 0.145 242);
-  --color-accent-ink: oklch(14% 0.030 300);
-  --color-focus: oklch(80% 0.165 72);
+  --color-error: #ed8178;
+  --color-success: #75d67b;
+  --color-paper: #0d0e19;
+  --color-paper-2: #11121e;
+  --color-paper-3: #1b1c29;
+  --color-ink: #f0edf6;
+  --color-ink-2: #d7d3e2;
+  --color-muted: #aba7ba;
+  --color-rule: #434255;
+  --color-accent: #ffbc36;
+  --color-accent-2: #2ad3df;
+  --color-accent-ink: #120f0e;
+  --color-focus: #ffc74a;
   --color-crt-r: oklch(63% 0.24 25);
   --color-crt-g: oklch(80% 0.25 140);
   --color-crt-b: oklch(60% 0.24 265);
@@ -35,9 +35,9 @@
   --font-display: "Bungee", "Impact", sans-serif;
   --font-body: "Chivo", ui-sans-serif, sans-serif;
   --font-outlier: "Silkscreen", monospace;
-  --radius-card: 4px;
-  --radius-pill: 0;
-  --shadow-card: 6px 6px 0 var(--color-accent-2);
+  --radius-card: 8px;
+  --radius-pill: 5px;
+  --shadow-card: 0 2px 10px #05050c50;
   --tracking-display: 0;
 }
 :root {

@@ -95,7 +95,7 @@ function mini(p: Partial<Scenario>): Scenario {
 // ───────────────────────────── 权衡场景数据 ─────────────────────────────
 
 describe('venue-tradeoff 场景数据', () => {
-  it('全部是示例：占位机会、example.com、示例学生，通过机会 / 档案校验', () => {
+  it('全部是示例：示例机会、example.com、示例学生，通过机会 / 档案校验', () => {
     const s = venueTradeoffScenario;
     expect(s.is_sample).toBe(true);
     expect(s.students).toHaveLength(9);
@@ -103,7 +103,7 @@ describe('venue-tradeoff 场景数据', () => {
     expect(s.opportunities.map((o) => o.id)).toEqual([WD, WE]);
     for (const o of s.opportunities) {
       expect(o.is_sample).toBe(true);
-      expect(o.title).toContain('Placeholder');
+      expect(o.title).toMatch(/^\[Sample\] /);
       expect(o.official_url).toContain('example.com');
     }
     expect(validateOpportunities(s.opportunities)).toEqual([]);

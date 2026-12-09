@@ -7,7 +7,7 @@ import { dictionaries, translate, type Locale, type MessageKey } from "./catalog
  * labels. Anything not matched exactly is returned as it was, so nothing is inferred from unfamiliar wording.
  */
 
-type Field = "keep" | "fields" | "barriers" | "range";
+type Field = "keep" | "fields" | "barriers" | "range" | "statuses";
 type Rule = { pattern: RegExp; key: MessageKey; fields: [name: string, kind: Field][] };
 
 /** One or more quoted labels: "A", "B". */
@@ -24,8 +24,9 @@ const explanationRules: Rule[] = [
   { pattern: /^Your profile says your country is (\S+); required: (.+?)\. Does not meet it\.$/, key: "map.engine.explain.countryNo", fields: [["country", "keep"], ["countries", "keep"]] },
   { pattern: /^This requires being a citizen or legal resident of (.+?), but your profile has no citizenship \/ residency yet, so we can't tell\.$/, key: "map.engine.explain.citizenMissing", fields: [["countries", "keep"]] },
   { pattern: /^Your profile says your citizenship \/ residency is (.+?); required: (.+?)\. (Meets it|Does not meet it)\.$/, key: "map.engine.explain.citizen", fields: [["mine", "keep"], ["countries", "keep"], ["result", "keep"]] },
-  { pattern: /^This requires one of these statuses: (.+?), but your profile has no status yet, so we can't tell\.$/, key: "map.engine.explain.statusMissing", fields: [["statuses", "keep"]] },
-  { pattern: /^Your profile does not list any of the required statuses \((.+?)\)\. If one does apply to you, add it to your profile\.$/, key: "map.engine.explain.statusNo", fields: [["statuses", "keep"]] },
+  { pattern: /^This requires one of these statuses: (.+?), but your profile has no status yet, so we can't tell\.$/, key: "map.engine.explain.statusMissing", fields: [["statuses", "statuses"]] },
+  { pattern: /^Your profile does not list any of the required statuses \((.+?)\)\. If one does apply to you, add it to your profile\.$/, key: "map.engine.explain.statusNo", fields: [["statuses", "statuses"]] },
+  { pattern: /^Your profile lists (.+?), which meets the requirement \(any one of: (.+?)\)\.$/, key: "map.engine.explain.statusYes", fields: [["mine", "statuses"], ["statuses", "statuses"]] },
 ];
 
 /** Sentences that are joined with a space into one reason (lib/match nextCycle / sameFieldCandidate, lib/path/plan). */
@@ -66,6 +67,46 @@ function hasKey(key: string): key is MessageKey {
   return Object.hasOwn(dictionaries.en, key);
 }
 
+/** A snake_case machine value that is a whole word (not part of a link, path or dotted name). */
+const MACHINE_VALUE = /(?<![\w/.:=#?&@-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/@-]|\.\w)/g;
+
+/**
+ * A machine value as words: its field, skill or status label in this language when the catalog has one, otherwise
+ * the value with underscores as spaces (computer_science → "computer science"; an unknown value is never guessed).
+ */
+export function machineValueLabel(locale: Locale, value: string): string {
+  for (const key of [`site.field.${value}`, `site.skill.${value}`, value.replaceAll("_", " ")]) {
+    if (hasKey(key)) return translate(locale, key);
+  }
+  return value.replaceAll("_", " ");
+}
+
+/**
+ * Sentences that carry text a student typed (app/map/plan-snapshots.ts: the evidence title after "Added evidence: ").
+ * They are never rewritten: a title such as my_robot_v2 is the student's own wording.
+ */
+const USER_TEXT_SENTENCES = [/^Added evidence: /];
+
+/** Quoted data in any of the page languages: "…", “…”, «…». */
+const QUOTED_DATA = /("[^"]*"|“[^”]*”|«[^»]*»)/;
+
+/** Everything after this marker is the organizer's official text (which can itself contain straight quotes). */
+const OFFICIAL_TEXT = 'Official text: "';
+
+/**
+ * English engine text with its snake_case machine values (interests, fields, statuses, skills) shown as words.
+ * Left exactly as written: sentences with a student's own text, quoted text ("…", “…”, «…»: requirement labels,
+ * titles), and everything from `Official text: "` to the end (official excerpts).
+ */
+export function readableEngineText(text: string): string {
+  if (USER_TEXT_SENTENCES.some((pattern) => pattern.test(text))) return text;
+  const official = text.indexOf(OFFICIAL_TEXT);
+  const head = official < 0 ? text : text.slice(0, official);
+  const tail = official < 0 ? "" : text.slice(official);
+  return head.split(QUOTED_DATA).map((part, index) =>
+    index % 2 === 1 ? part : part.replace(MACHINE_VALUE, (value) => machineValueLabel("en", value))).join("") + tail;
+}
+
 function listLabels(locale: Locale, prefix: string, list: string): string {
   return list.split(", ")
     .map((value) => (hasKey(`${prefix}${value}`) ? translate(locale, `${prefix}${value}` as MessageKey) : value.replaceAll("_", " ")))
@@ -91,18 +132,23 @@ function apply(locale: Locale, rule: Rule, match: RegExpExecArray): string {
     values[name] = kind === "fields" ? listLabels(locale, "site.field.", value)
       : kind === "barriers" ? listLabels(locale, "map.barrier.", value)
       : kind === "range" ? rangeLabel(locale, value)
+      : kind === "statuses" ? value.split(" / ").map((status) => machineValueLabel(locale, status)).join(" / ")
       : value;
   });
   if (values.result) values.result = translate(locale, values.result === "Meets it" ? "map.engine.meets" : "map.engine.doesNotMeet");
   return translate(locale, rule.key, values);
 }
 
-function translateExplanation(locale: Locale, text: string): string {
+function explanationOrNull(locale: Locale, text: string): string | null {
   for (const rule of explanationRules) {
     const match = rule.pattern.exec(text);
     if (match) return apply(locale, rule, match);
   }
-  return text;
+  return null;
+}
+
+function translateExplanation(locale: Locale, text: string): string {
+  return explanationOrNull(locale, text) ?? text;
 }
 
 /** Returns the translation, or null when the text is not made only of known sentences. */
@@ -114,6 +160,9 @@ export function translateSiteEngineText(locale: Locale, text: string): string | 
     const base = translate(locale, "map.engine.blockedRequirement", { label, explanation: translateExplanation(locale, explanation), quote });
     return again ? `${base} ${translate(locale, "map.engine.planAgain")}` : base;
   }
+  // An eligibility explanation on its own (Quest Details lists one per requirement).
+  const explanation = explanationOrNull(locale, text);
+  if (explanation !== null) return explanation;
   let remaining = text;
   const parts: string[] = [];
   while (remaining) {

@@ -73,6 +73,7 @@ import type {
   StudentProfile,
 } from '../types';
 import {
+  alreadyCoveredReason,
   DEADLINE_TODAY_WARNING,
   FEE_UNKNOWN_WARNING,
   PARTNER_STEP_ID,
@@ -287,7 +288,7 @@ function stepFromPrep(profile: StudentProfile, opp: Opportunity, prep: PrepItem,
     hours: safeNonNeg(prep.estimated_hours),
     cost_usd: safeNonNeg(prep.estimated_cost_usd),
     skipped,
-    skip_reason: skipped ? `Already covered by ${covering.map((e) => `"${e.title}"`).join(', ')}` : null,
+    skip_reason: skipped ? alreadyCoveredReason(covering) : null,
     satisfied_by_evidence_ids: covering.map((e) => e.id),
     relation: prepRelation(prep, opp, official),
     official,

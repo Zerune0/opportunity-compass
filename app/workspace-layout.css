@@ -39,7 +39,10 @@
     inset-inline: 0;
     bottom: 0;
     z-index: var(--z-sticky-nav);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* Columns size from their labels: free space goes first to the narrowest tracks (up to each label's own width),
+       and what is left is shared equally (auto tracks stretch). Short labels (Map, Mapa, 地图, More) leave room for
+       long ones (Pasaporte, Passport), so they stay on one line at 375px even with a wider fallback font. */
+    grid-template-columns: repeat(5, minmax(0, auto));
     gap: var(--space-2xs);
     align-items: stretch;
     padding: var(--space-2xs) var(--space-xs) max(var(--space-2xs), env(safe-area-inset-bottom));
@@ -52,12 +55,17 @@
     place-items: center;
     text-align: center;
     min-height: 3rem;
-    padding: var(--space-2xs);
+    /* 2px at the sides: with the 4px gap, neighbouring labels stay at least 8px apart. When the labels do not all fit
+       (320px, 200% text) longer words are hyphenated or wrap; nothing is clipped. */
+    padding: var(--space-2xs) 2px;
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .shell-more { position: relative; }
-  .shell-more > summary { cursor: pointer; list-style: none; }
+  /* "More…" on one line: with the grid above, the text and the "…" (::after) were two grid rows. As a flex row they
+     share a line, and still wrap (never clipped) when the bar is narrower or the text is larger. */
+  .shell-more > summary { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; align-content: center; cursor: pointer; list-style: none; }
   .shell-more > summary::-webkit-details-marker { display: none; }
   .shell-more > summary::after { content: "…"; }
   .shell-more__menu {
@@ -77,28 +85,6 @@
   .shell-more__menu .shell-view { border-top: 1px solid var(--color-rule); padding-top: var(--space-xs); }
   .shell-more__links .shell-link { min-height: var(--control); display: flex; align-items: center; }
 }
-.passport-avatar {
-  display: grid;
-  place-items: center;
-  inline-size: 3rem;
-  block-size: 3rem;
-  flex: none;
-  color: var(--color-accent);
-  background: var(--color-paper-3);
-  border: 1px solid var(--color-accent-2);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-}
-.passport-summary p { margin: 0; }
-.passport-skill-row { min-width: 0; }
-.passport-skill-row a { display: inline-block; margin-inline-start: var(--space-xs); }
-.adventure-workspace { gap: var(--space-lg); }
-.adventure-workspace .rpg-score { margin-block: var(--space-2xs); }
-.map-workbench .rpg-map-diagram { background: var(--color-paper-2); padding: var(--space-sm); border: 1px solid var(--color-rule); }
-.map-workbench .rpg-map-node[aria-current="step"] > rect { stroke: var(--color-accent); stroke-width: 5; }
-.map-workbench .rpg-map-edge { stroke: var(--color-accent-2); }
-.map-workbench .map-next-step { border-color: var(--color-accent); }
-.map-step-facts { grid-template-columns: minmax(0, 1fr); }
 .organizer-settings-grid > * { margin: 0; }
 .organizer-advanced > summary { cursor: pointer; font-weight: 700; }
 .organizer-advanced[open] > summary { margin-bottom: var(--space-sm); }
@@ -111,22 +97,229 @@
 @media (min-width: 56rem) {
   .organizer-settings-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 }
-@media (max-width: 55.99rem) {
+.shell-main:has(> .adventure-workspace, > .passport-workspace) { max-width: 80rem; }
+.v2-outline-button, .v2-primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  max-width: 100%;
+  padding: .5rem .9rem;
+  border: 1px solid var(--color-answer-text);
+  border-radius: 6px;
+  color: var(--color-answer-text);
+  background: transparent;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.v2-outline-button:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.v2-outline-button:disabled { opacity: .55; cursor: default; }
+.v2-primary-button { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-ink); }
+.v2-primary-button:hover { background: var(--color-warn); color: var(--color-accent-ink); }
+.v2-outline-button:focus-visible, .v2-primary-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+:is(.adventure-workspace, .passport-workspace) .quest-tabs__list {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: .5rem;
+  border: 0;
+}
+:is(.adventure-workspace, .passport-workspace) .quest-tabs__list [role="tab"] {
+  min-height: var(--control);
+  max-width: 100%;
+  padding: .5rem .9rem;
+  border: 1px solid var(--color-muted);
+  border-radius: 6px;
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+  white-space: normal;
+}
+:is(.adventure-workspace, .passport-workspace) .quest-tabs__list [aria-selected="true"] {
+  border-color: var(--color-accent);
+  background: color-mix(in oklab, var(--color-accent) 13%, var(--color-paper-2));
+  color: var(--color-accent);
+  box-shadow: inset 0 -2px var(--color-accent);
+}
+:is(.adventure-workspace, .passport-workspace) :is(.rpg-card, .quest-tabs__panel) { min-width: 0; }
+:is(.adventure-workspace, .passport-workspace) :is(.rpg-card, .profile-editor-disclosure) { border-radius: 8px; }
+.passport-workspace { gap: var(--space-lg); }
+.passport-summary {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.passport-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.passport-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 4rem;
+  block-size: 4rem;
+  flex: none;
+  color: var(--color-answer-text);
+  background: var(--color-paper-3);
+  border: 1px solid var(--color-muted);
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+.passport-avatar-pixels { display: grid; grid-template-columns: repeat(8, 5px); grid-auto-rows: 5px; }
+.passport-name, .passport-meta { gap: .35rem .65rem; }
+.passport-summary .rpg-tag { font-size: var(--text-xs); border-radius: 4px; }
+.passport-skill-row { min-width: 0; }
+.passport-skill-row a { display: inline-block; margin-inline-start: var(--space-xs); }
+.evidence-library { padding: clamp(1rem, 2vw, 1.5rem); }
+.evidence-library-head, .evidence-search, .evidence-filters { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.evidence-library-head { justify-content: space-between; align-items: center; }
+.evidence-library-head p { margin-block-start: .25rem; }
+.evidence-search > :first-child, .evidence-filters > * { flex: 1 1 10rem; min-width: 0; }
+.evidence-search > :last-child { flex: 0 1 auto; min-width: 0; }
+.evidence-library :is(input, select) {
+  width: 100%;
+  min-height: var(--control);
+  padding: .5rem .8rem;
+  border: 1px solid var(--color-muted);
+  border-radius: 6px;
+}
+.evidence-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-paper-3);
+}
+.evidence-empty > span {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--color-accent-2);
+  border-radius: 6px;
+  color: var(--color-answer-text);
+  background: color-mix(in oklab, var(--color-accent-2) 12%, var(--color-paper-2));
+}
+.evidence-empty h3 { font-size: var(--text-base, 1rem); }
+.passport-workspace .rpg-inventory { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+.passport-workspace .rpg-slot { padding: var(--space-sm); border: 1px solid var(--color-rule); box-shadow: none; }
+.passport-workspace .rpg-slot button { align-self: start; }
+.passport-workspace .rpg-slot__meta { padding: 0; border: 0; background: transparent; }
+
+.adventure-workspace { gap: var(--space-lg); }
+.map-workbench > .rpg-card { padding: clamp(1rem, 2vw, 1.5rem); }
+.map-opportunity {
+  display: grid;
+  gap: var(--space-xs) var(--space-lg);
+  align-items: center;
+  padding: var(--space-sm);
+}
+.map-quest-info { display: grid; gap: .25rem; }
+.map-quest-info h2 { font-size: var(--text-lg); }
+.map-quest-note { grid-column: 1 / -1; }
+.map-meta { gap: var(--space-2xs) var(--space-md); }
+.map-head-actions { gap: var(--space-xs); }
+.map-workbench .map-next-step { border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-paper-2)); }
+.map-next-step > h2 {
+  color: var(--color-answer-text);
+  font-family: var(--font-outlier);
+  font-size: .85rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.map-next-step > h3 { font-size: var(--text-xl); }
+.map-next-step > .rpg-tag { align-self: start; }
+.map-step-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs); }
+.map-step-facts > div { padding: var(--space-xs); background: var(--color-paper); }
+.map-resources { padding-inline: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 6px; }
+.map-resources > summary, .route-map-zoom > summary { cursor: pointer; }
+.map-resources dl { display: grid; gap: var(--space-xs); padding-block-end: var(--space-xs); }
+.map-resources dd { margin: 0; }
+.route-map-head > :not(h2) { margin-block-start: .35rem; }
+.route-map-head summary { width: fit-content; cursor: pointer; color: var(--color-answer-text); }
+.route-map-scroll {
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-paper);
+}
+.route-map-canvas {
+  position: relative;
+  background-image: radial-gradient(circle, color-mix(in oklab, var(--color-muted) 33%, transparent) 1px, transparent 1.15px);
+  background-size: 16px 16px;
+}
+.route-map-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.65rem;
+  margin: 0;
+  padding: 1rem 1rem 1rem 2.4rem;
+  list-style: none;
+}
+.route-map-grid > li { display: flex; min-width: 0; }
+.route-map-connectors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.route-map-connectors > path { fill: none; stroke: var(--color-answer-text); stroke-width: 1.5; stroke-dasharray: 4 4; opacity: .85; }
+.route-map-connectors marker path { fill: var(--color-answer-text); }
+.rpg-map-node {
+  --node-tone: var(--color-answer-text);
+  display: grid;
+  width: 100%;
+  min-height: 6rem;
+  align-content: center;
+  gap: .35rem;
+  padding: .65em .8em;
+  overflow-wrap: anywhere;
+  text-align: start;
+  color: var(--color-ink);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-muted);
+  border-radius: 6px;
+}
+/* Node and legend tones: each step kind has its own colour (at least 3:1 against the node background), and the kind is
+   also written on every node, so colour is never the only cue. */
+.rpg-map-node--official { --node-tone: #b69cff; }
+.rpg-map-node--application { --node-tone: var(--color-ink-2); }
+.rpg-map-node--unclear { --node-tone: var(--color-muted); }
+.rpg-map-node--suggestion { --node-tone: var(--color-accent); }
+.rpg-map-node--done { --node-tone: var(--color-success); }
+.rpg-map-node--end { --node-tone: var(--color-muted); }
+button.rpg-map-node { cursor: pointer; }
+button.rpg-map-node:hover { border-color: var(--node-tone); background: var(--color-paper-3); }
+.rpg-map-node[aria-current="step"] {
+  border-color: var(--color-accent);
+  background: color-mix(in oklab, var(--color-accent) 12%, var(--color-paper-2));
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.rpg-map-node:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.rpg-map-node-title { font-size: 1em; line-height: 1.3; }
+.rpg-map-node-kind { display: flex; gap: .45em; align-items: baseline; color: var(--color-muted); font-size: max(.75rem, .83em); }
+.route-map-footer, .rpg-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.route-map-footer { justify-content: space-between; }
+.rpg-map-legend { color: var(--color-muted); font-size: var(--text-sm); }
+.rpg-map-legend > span { border-inline-start: 3px solid var(--node-tone, var(--color-answer-text)); padding-inline-start: .4rem; }
+.route-map-zoom > div { padding-block-end: .5rem; }
+@media (min-width: 64rem) {
+  .map-workbench { grid-template-columns: minmax(0, 1fr) minmax(17rem, .43fr); }
+  .map-opportunity { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (max-width: 63.99rem) {
+  .map-workbench { grid-template-columns: minmax(0, 1fr); }
   .map-next-step { grid-row: 1; }
 }
-
-@media screen and (max-width: 51.25rem) {
-  .adventure-workspace > .rpg-head { padding: var(--space-sm); gap: var(--space-xs); }
-  .adventure-workspace .map-head-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); }
-  .adventure-workspace .map-head-actions .rpg-button--secondary { width: auto; }
-  .adventure-workspace .map-route-summary { padding: var(--space-sm); gap: var(--space-xs); }
-  .adventure-workspace .map-route-summary .rpg-figure { font-size: var(--text-2xl); }
+@media (max-width: 40rem) {
+  .passport-identity { gap: var(--space-xs); }
+  .evidence-search > :first-child { flex-basis: 9rem; }
+  .evidence-search > :last-child { flex-shrink: 1; }
 }
-.adventure-workspace > .rpg-head, .adventure-workspace .map-route-summary {
-  padding: var(--space-md);
-  gap: var(--space-xs);
-}
-.adventure-workspace > .rpg-head h2 { max-width: none; }
-.map-route-meta, .map-meta { column-gap: var(--space-md); row-gap: var(--space-2xs); }
-.adventure-workspace .map-route-summary .rpg-figure { font-size: var(--text-2xl); }
-.map-route-meta :is(h2, p) { margin: 0; }

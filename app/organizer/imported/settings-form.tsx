@@ -150,7 +150,7 @@ function Radios<V extends string>({
               value={o.value}
               checked={value === o.value}
               onChange={() => onChange(o.value)}
-              className="h-4 w-4 shrink-0"
+              className="h-6 w-6 shrink-0"
             />
             <span>{o.label}</span>
           </label>
@@ -219,7 +219,7 @@ function Check({ id, label, checked, onChange, describedById }: { id?: string; l
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         aria-describedby={describedById}
-        className="h-4 w-4 shrink-0"
+        className="h-6 w-6 shrink-0"
       />
       <span className="min-w-0 break-words">{label}</span>
     </label>

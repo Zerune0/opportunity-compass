@@ -1,5 +1,6 @@
 "use client";
 
+import { pluralKey } from "@/messages/plural";
 import { translatePlanNote } from "@/messages/engine";
 
 import { useTranslation } from "@/components/rpg/translation";
@@ -92,7 +93,7 @@ export function WeeklyLoadTable({ weeks, titleOf }: { weeks: WeeklyLoad[]; title
                 <tr key={week.week_start}>
                   <th scope="row" data-label={t("Week of")}>
                     {week.week_start}
-                    {week.days < 7 && <span className="rpg-muted rpg-small"> ({t("{days} days", { days: week.days })})</span>}
+                    {week.days < 7 && <span className="rpg-muted rpg-small"> ({t(pluralKey(locale, "journal.load.days", week.days), { days: week.days })})</span>}
                   </th>
                   <td data-label={t("Hours needed")}>
                     <span>{fmt(week.hours_needed)}</span>
@@ -112,7 +113,7 @@ export function WeeklyLoadTable({ weeks, titleOf }: { weeks: WeeklyLoad[]; title
                     {week.opportunity_ids.length <= 1 ? <span lang="en">{week.opportunity_ids.map(titleOf).join("; ")}</span> : (
                       <>
                         <span className="print:hidden">
-                          {t("{count} quests", { count: week.opportunity_ids.length })}{" "}
+                          {t(pluralKey(locale, "journal.load.quests", week.opportunity_ids.length), { count: week.opportunity_ids.length })}{" "}
                           <DetailDialog printCopy={false} label={t("See which")} subject={t("week of {date}", { date: week.week_start })} title={t("Quests in the week of {date}", { date: week.week_start })}>
                             <ul className="rpg-list">{week.opportunity_ids.map((id) => <li key={id} lang="en">{titleOf(id)}</li>)}</ul>
                           </DetailDialog>

@@ -84,7 +84,8 @@
   }
   textarea { min-height: 6rem; }
   input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--color-accent); }
-  input[type="checkbox"], input[type="radio"] { width: 1.15rem; height: 1.15rem; }
+  /* 24px: the WCAG 2.5.8 minimum target size, also when the label around it is short. */
+  input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; flex-shrink: 0; }
   :is(input, select, textarea):hover { border-color: var(--color-ink-2); }
   :is(input, select, textarea):disabled { background: var(--color-disabled); color: var(--color-disabled-ink); border-color: var(--color-rule); cursor: not-allowed; }
   label { font-weight: 700; font-size: var(--text-sm); }
@@ -104,7 +105,12 @@
   .shell-bar { position: sticky; top: 0; z-index: var(--z-sticky-nav); background: var(--color-paper-2); border-bottom: var(--rule-bar) solid var(--color-accent); box-shadow: 0 4px 0 var(--color-accent-2); }
   .shell-bar__inner, .shell-main { width: 100%; max-width: var(--shell); margin-inline: auto; padding-inline: var(--space-lg); }
   .shell-bar__inner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-lg); padding-block: var(--space-sm); }
-  .shell-main { padding-block: var(--space-xl) var(--space-3xl); }
+  .shell-main { padding-block: var(--space-xl) var(--space-3xl); scroll-margin-top: var(--shell-bar-height, 0px); }
+  /* The skip link's target: focused by the link only (tabIndex -1), so no focus ring around the whole page. */
+  .shell-main:focus { outline: none; }
+  /* "Skip to main content" (WCAG 2.4.1): off screen until it has keyboard focus, then above the sticky header. */
+  .skip-link { position: fixed; top: var(--space-xs); inset-inline-start: var(--space-xs); z-index: var(--z-tooltip); padding: var(--space-xs) var(--space-md); min-height: var(--control); display: inline-flex; align-items: center; background: var(--color-paper-2); color: var(--color-ink); border: 2px solid var(--color-focus); font-weight: 700; transform: translateY(calc(-100% - 2 * var(--space-xs) - 4px)); }
+  .skip-link:focus { transform: none; outline: 2px solid var(--color-focus); outline-offset: 2px; }
   .shell-mark { font-family: var(--font-display); font-size: var(--text-lg); text-transform: uppercase; text-decoration-line: none; line-height: 1; }
   .shell-mark:hover { color: var(--color-accent); }
   .shell-view { display: grid; gap: var(--space-2xs); min-width: 0; max-width: 100%; }
@@ -309,6 +315,7 @@ body::before {
   .quest-tabs__list [role="tab"]:hover { color: var(--color-ink); }
   .quest-tabs__list [role="tab"][aria-selected="true"] { color: var(--color-ink); background: var(--color-paper-2); border-color: var(--color-rule); box-shadow: inset 0 3px 0 var(--color-accent); }
   .quest-tabs__list [role="tab"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .quest-tabs__list [role="tab"] { position: relative; } /* keeps the sr-only name inside the tab */
   .quest-tabs__badge { padding: 0 var(--space-xs); border: 1px solid var(--color-rule); border-radius: var(--radius-pill); font-size: var(--text-sm); font-weight: 400; color: var(--color-ink-2); }
   .quest-tabs__panel:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
   @media (max-width: 40rem) { .quest-tabs__list [role="tab"] { padding: var(--space-xs) var(--space-sm); font-size: var(--text-sm); } }
@@ -515,7 +522,7 @@ body::before { opacity: .16; }
   .home-hero { padding: clamp(1.5rem, 5vw, 4rem); border: 1px solid var(--color-rule); border-top: 3px solid var(--color-accent); background: linear-gradient(120deg, var(--color-paper-3), var(--color-paper-2)); display: grid; gap: 1.5rem; }
   .home-eyebrow { color: var(--color-accent); font-size: .8rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
   .home-hero h1 { font-size: clamp(2rem, 5vw, 3.5rem); max-width: 24ch; line-height: 1.15; text-transform: none; }
-  .home-hero h1 span { color: var(--color-answer-text); }
+  .home-hero h1 .home-title-accent { color: var(--color-answer-text); }
   .home-description { max-width: 48ch; color: var(--color-ink-2); font-size: 1.125rem; line-height: 1.65; }
   .home-actions { margin-block: .25rem; gap: 1rem; }
   .home-journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--color-rule); }
@@ -523,10 +530,11 @@ body::before { opacity: .16; }
   .home-journey article + article { border-left: 1px solid var(--color-rule); }
   .home-journey p { color: var(--color-muted); line-height: 1.65; }
   .home-journey a { font-size: .875rem; }
-  .home-number { font-family: var(--font-outlier); font-size: .875rem; color: var(--color-accent); }
   .home-demo, .profile-editor-disclosure { border: 1px solid var(--color-rule); padding: 1rem 1.5rem; background: var(--color-paper-2); }
-  .home-demo summary, .profile-editor-disclosure summary { font-weight: 700; }
-  .home-demo-steps { display: grid; gap: 1.25rem; padding-left: 1.5rem; margin-block: 1.5rem; }
+  .home-demo h2 { font-size: var(--text-lg); }
+  .profile-editor-disclosure summary { font-weight: 700; }
+  .home-demo-steps { display: grid; gap: 1rem; list-style: decimal; padding-inline-start: 1.5rem; margin-block: 1rem; }
+  .home-demo-steps li::marker { color: var(--color-accent); font-weight: 700; }
   .home-footer-note { padding-top: 1.5rem; border-top: 1px solid var(--color-rule); color: var(--color-muted); }
   .home-footer-note h2 { font-size: 1.125rem; color: var(--color-ink); }
   .home-footer-note a { font-size: .875rem; }
@@ -555,36 +563,9 @@ body::before { opacity: .16; }
 .shell-link, .view-choice .rpg-button { white-space: normal; overflow-wrap: anywhere; }
 
 
-/* PWA connectivity notice and accessible route diagram. */
+/* PWA connectivity notice. */
 .offline-banner { position: sticky; top: 0; z-index: 80; padding: .75rem 1rem; background: #fff2cc; color: #231700; border-block-end: 3px solid #d78b00; font-weight: 700; }
-.rpg-map-diagram { min-width: 0; overflow-x: auto; }
-.rpg-map-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.rpg-route-svg { width: 100%; min-width: 44rem; max-width: none; height: auto; border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
-.rpg-map-edge { fill: none; stroke: var(--color-muted); stroke-width: 4; stroke-dasharray: 9 7; }
-.rpg-map-arrowhead { fill: var(--color-muted); }
-.rpg-map-node { cursor: pointer; outline: none; }
-.rpg-map-node rect { fill: var(--color-paper); stroke: var(--color-rule); stroke-width: 3; }
-.rpg-map-node circle { fill: var(--color-paper-3); stroke: var(--color-rule); stroke-width: 2; }
-.rpg-map-node text { fill: var(--color-ink); font: 700 15px var(--font-body); }
-.rpg-map-node-title { font-size: 17px !important; }
-.rpg-map-node-kind { font-size: 16px !important; fill: var(--color-muted) !important; }
-.rpg-map-node--official rect { stroke: #4eb6f7; }
-.rpg-map-node--official circle { fill: #137eae; }
-.rpg-map-node--official circle + text, .rpg-map-node--suggestion circle + text, .rpg-map-node--done circle + text { fill: #fff; }
-.rpg-map-node--suggestion rect { stroke: #eaa225; }
-.rpg-map-node--suggestion circle { fill: #986500; }
-.rpg-map-node--done rect { stroke: #47b777; stroke-dasharray: 8 5; }
-.rpg-map-node--done circle { fill: #187d48; }
-.rpg-map-node--start rect, .rpg-map-node--end rect { stroke: var(--color-accent); stroke-width: 4; }
-.rpg-map-node:focus-visible rect { stroke: #fff; stroke-width: 5; filter: drop-shadow(0 0 4px #35bfff); }
-.rpg-map-legend { display: flex; flex-wrap: wrap; gap: .75rem; }
-.rpg-map-legend > span { padding: .25rem .5rem; border-inline-start: 4px solid; }
-.rpg-map-legend__official { border-color: #4eb6f7 !important; }
-.rpg-map-legend__suggestion { border-color: #eaa225 !important; }
-.rpg-map-legend__done { border-color: #47b777 !important; }
-@media (prefers-reduced-motion: reduce) { .rpg-map-node rect { transition: none !important; animation: none !important; } }
 .offline-banner { margin: 0; }
-.rpg-route-svg { display: block; }
 
 /* InfoTip (components/rpg/InfoTip.tsx): a small circled "i" button; its panel opens below it on click / tap / Enter /
    Space and is printed in full. MoreInfo: a native disclosure for longer explanations. Unlayered so Tailwind

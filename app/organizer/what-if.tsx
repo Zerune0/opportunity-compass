@@ -22,10 +22,13 @@
  * ./use-sample-text 的 lib()（./sample-text 的呈现层翻译，认不出的原样显示、标 lang="en"）。场景标题、说明、措施名称
  * 与底线标签按 id 查目录；机会标题不翻译（标 lang="en"）。document.title 与元数据一样用英文。英文页面的标记与以前相同。
  */
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
+import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
+import { T as SiteT } from "@/components/rpg/translation";
 import { InfoTip, MoreInfo } from "@/components/rpg/InfoTip";
 import { DetailDialog } from "@/components/rpg/DetailDialog";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   defaultWhatIfInput,
   isPlaceholderOpportunity,
@@ -46,6 +49,7 @@ import { readLoadedProfileRef } from "./bridge-store";
 import { useImportText } from "./import/use-import-text";
 import type { ImportMessageKey } from "./import/messages.en";
 import { byId } from "./sample-text";
+import { sampleCopyText } from "./sample-copy";
 import {
   autoSelectedNote,
   chooseScenario,
@@ -188,7 +192,7 @@ export const ORGANIZER_STEPS: { step: OrganizerStep; label: string; key: Message
   { step: 3, label: "Compare and apply", key: "organizer.ui.step.compare_apply" },
 ];
 
-export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) {
+export default function WhatIf({ entries, sourceControls }: { entries: ClientScenarioEntry[]; sourceControls?: ReactNode }) {
   const [choice, setChoice] = useState<ScenarioChoice>(() => initialScenarioChoice(entries));
   const entry = selectedEntry(entries, choice);
   const { step, reached, goTo, replaceStep, resetReached } = useOrganizerStep();
@@ -218,8 +222,10 @@ export default function WhatIf({ entries }: { entries: ClientScenarioEntry[] }) 
   return (
     <div className="space-y-6" lang={locale === "en" ? undefined : locale}>
       <header className="rpg-stack organizer-head">
-        <h1 className="text-2xl font-bold">{t("organizer.ui.heading")}</h1>
-        <div role="note" className="space-y-1 rounded border-2 border-amber-600 bg-amber-50 p-3 text-amber-950">
+        <ArcadeHeading icon="cubes" title={<SiteT id="Organizer" />} description={<SiteT id="arcade.organizer.intro" />}
+          badge={<span className="rpg-tag arcade-context-badge"><SiteT id="arcade.organizer.simulation" /></span>} />
+        {sourceControls}
+        <div role="note" className="organizer-boundary">
           <p className="font-semibold">{t("organizer.ui.note_prefix")}{lib(WHATIF_LABELS.simulation)}</p>
           <p className="font-semibold">{lib(WHATIF_LABELS.sample)}</p>
           <p className="text-sm">
@@ -478,7 +484,7 @@ function ScenarioWhatIf({
   return (
     <div className="space-y-6">
       {step === 1 && (
-        <section aria-labelledby="organizer-step-heading" className="space-y-6">
+        <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step1_heading")}</h2>
           <dl className="grid gap-1 text-sm text-gray-700 sm:grid-cols-[auto_1fr] sm:gap-x-3">
             <dt className="font-medium">{t("organizer.ui.scenario")}</dt>
@@ -493,7 +499,7 @@ function ScenarioWhatIf({
                   {/* 与视图的 is_placeholder、假设说明用同一个判定；场景模板拒绝被它判为占位的目录机会。 */}
                   {isPlaceholderOpportunity(o) && (
                     <span className="ml-2 inline-block rounded border border-gray-500 px-1.5 text-xs text-gray-800">
-                      {lib(WHATIF_LABELS.placeholder_opportunity)}
+                      {t("organizer.ui.sample_opportunity_tag")}
                     </span>
                   )}
                 </span>
@@ -537,6 +543,7 @@ function ScenarioWhatIf({
               onReset={reset}
             />
           </div>
+          {/* After the settings in reading and tab order: the problems and the button follow the controls they are about. */}
           <div className="org-step-actions">
             {!view && <InvalidInput st={st} problems={inputErrors} />}
             <button type="button" className="rpg-button rpg-button--primary" disabled={!view} onClick={() => onGo(2)}>
@@ -547,7 +554,7 @@ function ScenarioWhatIf({
       )}
 
       {step === 2 && (
-        <section aria-labelledby="organizer-step-heading" className="space-y-6">
+        <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{importT("import.whatif.step2_heading")}</h2>
           <div className="org-settings-summary">
             <p><span className="font-medium">{title}</span> · {summary}</p>
@@ -564,7 +571,7 @@ function ScenarioWhatIf({
       )}
 
       {step === 3 && (
-        <section aria-labelledby="organizer-step-heading" className="space-y-6">
+        <section aria-labelledby="organizer-step-heading" className="rpg-card organizer-step-panel">
           <h2 id="organizer-step-heading" tabIndex={-1} className="text-xl font-semibold">{t("organizer.ui.step3_heading")}</h2>
           <div className="org-settings-summary">
             <p><span className="font-medium">{title}</span> · {summary}</p>
@@ -645,7 +652,7 @@ function Controls(props: {
 
   return (
     <section aria-labelledby="controls-heading" className="min-w-0 space-y-5">
-      <h2 id="controls-heading" className="text-lg font-semibold">
+      <h2 id="controls-heading" className="rpg-row text-lg font-semibold"><ArcadeIcon name="settings" />
         {t("organizer.ui.plan_settings")}
       </h2>
 
@@ -760,7 +767,7 @@ function Controls(props: {
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
                     <input
                       type="checkbox"
-                      className="h-4 w-4"
+                      className="h-6 w-6 shrink-0"
                       aria-label={t("organizer.ui.labelled", { label: includeLabel, name })}
                       checked={isOn}
                       onChange={(e) => props.onToggleEnabled(iv.id, e.target.checked)}
@@ -776,7 +783,7 @@ function Controls(props: {
                     <input
                       type="checkbox"
                       role="switch"
-                      className="h-4 w-4"
+                      className="h-6 w-6 shrink-0"
                       aria-label={t("organizer.ui.labelled", { label: t("organizer.ui.required"), name })}
                       checked={isReq}
                       disabled={!isOn}
@@ -854,7 +861,7 @@ function Controls(props: {
             <input
               type="radio"
               name={modeName}
-              className="mt-1 h-4 w-4 shrink-0"
+              className="h-6 w-6 shrink-0"
               checked={props.mode === m}
               onChange={() => props.onMode(m)}
             />
@@ -924,7 +931,7 @@ function Controls(props: {
                     <label className="inline-flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
-                        className="h-4 w-4"
+                        className="h-6 w-6 shrink-0"
                         aria-label={t("organizer.ui.set_floor", { floor: label })}
                         aria-describedby={basisId}
                         checked={on}
@@ -1278,9 +1285,10 @@ function ResultsReference({ st, view }: { st: ST; view: WhatIfView }) {
         <h3 className="font-semibold">{importT("import.whatif.assumptions_heading")}</h3>
         <MoreInfo summary={t("organizer.ui.more.assumptions")} className="mt-1 text-sm">
           <ul className="list-disc space-y-0.5 pl-5 text-gray-700">
-            {view.assumptions.map((a) => (
-              <li key={a}>{lib(a)}</li>
-            ))}
+            {view.assumptions.map((a) => {
+              const sample = sampleCopyText(a, st.locale, t);
+              return <li key={a}>{sample ?? lib(a)}</li>;
+            })}
           </ul>
         </MoreInfo>
         {view.status !== "UNSUPPORTED_INPUT" && (

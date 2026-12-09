@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
+import { ArcadeIcon, opportunityIcon } from "@/components/rpg/ArcadeIcon";
 import { opportunityStatus } from "../catalog-lifecycle";
 import { CorrectionReportPanel } from "../correction-report-panel";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { useQuestContext, type QuestContext } from "../use-quest-context";
 import { QuestAssessment } from "./quest-assessment";
-import { feeText, localRecordText, placeText, showsOfficialLink, sourceText } from "../quest-labels";
+import { categoryText, formatAndLocationText, feeText, localRecordText, placeText, showsOfficialLink, sourceText } from "../quest-labels";
 import { Data, useQuestT } from "../quest-i18n";
 import type { MessageKey } from "../../../messages/catalog";
 import type { Opportunity, OpportunityFormat } from "../../../lib/types";
@@ -44,12 +45,20 @@ export function QuestDetailContent({ opportunity, context, embedded = false, bac
     const anyUnknown = facts.some(([, value]) => value == null);
     const localTag = localRecordText(opportunity, t);
     const place = placeText(opportunity);
-    return <div lang={locale} className="rpg-stack quest-detail-content">{!embedded && <p><Link href={backHref}>{t("quests.backToBoard")}</Link></p>}<header className="rpg-head crt">
+    return <div lang={locale} className="rpg-stack quest-detail-content">{!embedded && <p><Link href={backHref}>{t("quests.backToBoard")}</Link></p>}<header className={embedded ? "rpg-head quest-preview-head" : "rpg-head"}>
  {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : opportunity.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
- <Title lang={dataLang} tabIndex={embedded ? -1 : undefined}>{opportunity.title}</Title><p lang={dataLang}>{opportunity.organizer}{place && `, ${place}`}</p><p lang={dataLang}>{opportunity.summary}</p>
+ <Title lang={dataLang} tabIndex={embedded ? -1 : undefined}>{embedded && <ArcadeIcon name={opportunityIcon(opportunity.category)} />}{opportunity.title}</Title>
+ {embedded && <div className="rpg-row"><span className="rpg-tag">{categoryText(opportunity.category,t)}</span><span className="rpg-tag">{formatAndLocationText(opportunity,t)}</span></div>}
+ <p lang={dataLang}>{opportunity.organizer}{place && `, ${place}`}</p><p lang={dataLang}>{opportunity.summary}</p>
  {archived && <div role="status" className="rpg-stack"><p className="rpg-row"><span className="rpg-tag rpg-tag--warning">{t("quests.details.deadlinePassed")}</span></p><p>{t("quests.details.archivedNote")} <Link href="/quests/archive">{t("quests.details.viewArchive")}</Link></p></div>}
- <dl className="rpg-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? unknown}</dd></div>)}</dl>{anyUnknown && <p className="rpg-small rpg-muted">{t("quests.details.unknownItems")}</p>}{showsOfficialLink(opportunity)
-    ? <details className="rpg-source__meta"><summary>{t("Source & verification")}</summary><ul><li>{sourceText(opportunity, t)}</li><li>{t("quests.details.verified", { date: opportunity.verified_on })}{opportunity.verified_by ? <> · <Data>{opportunity.verified_by}</Data></> : ""}</li></ul></details>
+ {embedded ? <details className="quest-preview-facts">
+   <summary><ArcadeIcon name="file" />{t("arcade.quest.facts")}</summary>
+   <dl className="rpg-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? unknown}</dd></div>)}</dl>
+   {anyUnknown && <p className="rpg-small rpg-muted">{t("quests.details.unknownItems")}</p>}
+ </details> : <><dl className="rpg-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? unknown}</dd></div>)}</dl>
+   {anyUnknown && <p className="rpg-small rpg-muted">{t("quests.details.unknownItems")}</p>}</>}
+ {showsOfficialLink(opportunity)
+    ? <details className="rpg-source__meta"><summary>{embedded && <ArcadeIcon name="external" />}{t("Source & verification")}</summary><ul><li>{sourceText(opportunity, t)}</li><li>{t("quests.details.verified", { date: opportunity.verified_on })}{opportunity.verified_by ? <> · <Data>{opportunity.verified_by}</Data></> : ""}</li></ul></details>
     : <dl className="quest-facts"><dt>{t("quests.label.source")}</dt><dd>{sourceText(opportunity, t)}</dd><dt>{posted ? t("quests.details.sampleRecord") : t("quests.details.recordDate")}</dt><dd>{opportunity.verified_on}</dd></dl>}
  {opportunity.deadline_note && <p lang={dataLang}>{opportunity.deadline_note}</p>}
  <div className="rpg-row">

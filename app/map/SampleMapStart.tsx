@@ -1,5 +1,6 @@
 "use client";
 
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
 import { useTranslation } from "@/components/rpg/translation";
 import Link from "next/link";
 import { useState } from "react";
@@ -76,11 +77,9 @@ export function MapStart({ hasProfile, profileName }: { hasProfile: boolean; pro
   const catalog = catalogOpportunities();
   const demo = catalog.find((o) => o.id === demoMapOpportunityId);
   return (
-    <div className="rpg-stack rpg-stack--loose" lang={locale}>
-      <header className="rpg-head crt">
-        <h1>{t("Adventure Map")}</h1>
-        <p>{t("Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.")}</p>
-      </header>
+    <div className="arcade-screen rpg-stack rpg-stack--loose" lang={locale}>
+      <ArcadeHeading className="rpg-head-map" icon="flag" title={t("Adventure Map")}
+        description={t("Pick a real opportunity as your main quest. The map shows two or three preparation routes toward it, step by step.")} />
       {/* Demo mode only: in production mode the sample opportunity is not in the catalog (lib/data isDemoMode). */}
       {demo && <section className="rpg-card rpg-stack" aria-labelledby="map-demo-title">
         <h2 id="map-demo-title">{t("See a sample map")}</h2>

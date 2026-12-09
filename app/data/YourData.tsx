@@ -1,5 +1,7 @@
 "use client";
 
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
+import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { InfoTip } from "@/components/rpg/InfoTip";
 import { profileDisplayName } from "@/components/rpg/profile-labels";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
@@ -59,6 +61,7 @@ type Notice = { key: MessageKey; values?: Record<string, string | number> } | { 
 export function YourData() {
   const { t, locale } = useTranslation();
   const [current, setCurrent] = useState<BackupSummary>();
+  const [lastRecordDate, setLastRecordDate] = useState<string>();
   const [exportMessage, setExportMessage] = useState<Notice | null>(null);
   const [importMessage, setImportMessage] = useState<Notice | null>(null);
   const [deleteMessage, setDeleteMessage] = useState<Notice | null>(null);
@@ -73,7 +76,15 @@ export function YourData() {
 
   // Browser-only: re-read localStorage after every write so the page shows what is stored.
   const refresh = useCallback(() => {
-    setCurrent(summarizeBackup({ data: collectBackupData() }));
+    const data = collectBackupData();
+    setCurrent(summarizeBackup({ data }));
+    const dates = [
+      ...(data.profile?.evidence ?? []).map(item => item?.added_on),
+      ...data.journal.flatMap(entry => [entry.added_on, entry.submitted_on, ...entry.history.map(item => item.on), ...entry.tasks.map(task => task.done_on)]),
+      ...data.share_settings.map(settings => settings.updated_on),
+      ...data.plan_snapshots.map(snapshot => snapshot.taken_on),
+    ];
+    setLastRecordDate(dates.filter((date): date is string => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)).sort().at(-1));
   }, []);
 
   useEffect(() => {
@@ -159,16 +170,12 @@ export function YourData() {
   const noticeText = (notice: Notice | null) => !notice ? "" : "raw" in notice ? `${backupText(locale, notice.raw)}${notice.suffix ? ` ${t(notice.suffix)}` : ""}` : t(notice.key, notice.values);
 
   return (
-    <div className="rpg-stack rpg-stack--loose" lang={locale}>
-      <header className="rpg-head crt">
-        <h1>{t("data.title")}</h1>
-        <p>{cloudConfigured() ? t("data.intro.cloud_short") : t("data.intro.local_short")}<InfoTip label={t("data.intro.tip")}>{cloudConfigured() ? t("data.intro.cloud") : t("data.intro.local")}</InfoTip></p>
-        <p className="rpg-small rpg-muted">{t("data.backup_note")}</p>
-      </header>
-
-      <div className="workbench-grid data-workspace">
+    <div className="arcade-screen rpg-stack" lang={locale}>
+      <ArcadeHeading icon="data" title={t("data.title")}
+        description={<>{cloudConfigured() ? t("data.intro.cloud_short") : t("data.intro.local_short")}<InfoTip label={t("data.intro.tip")}>{cloudConfigured() ? t("data.intro.cloud") : t("data.intro.local")}</InfoTip></>} />
+      <div className="rpg-stack data-workspace">
       <QuestCard aria-labelledby="stored-title">
-        <h2 id="stored-title">{t("data.stored.title")}</h2>
+        <h2 id="stored-title"><ArcadeIcon name="searchBars" />{t("data.stored.title")}</h2>
         {current === undefined ? (
           <p className="rpg-muted">{t("data.stored.loading")}</p>
         ) : (
@@ -177,22 +184,31 @@ export function YourData() {
               <dt>{t("data.profile")}</dt>
               <dd>{profileLabel(current, t)} {current.profile_is_sample && <SampleTag />}</dd>
             </div>
-            {ROWS.map((row) => (
+            {ROWS.filter(row => row.key === "evidence" || row.key === "journal_entries").map((row) => (
               <div key={row.key}>
                 <dt>{t(row.labelKey)}</dt>
                 <dd>{current[row.key] as number} {row.sample && <SampleTag />}</dd>
               </div>
             ))}
+            <div><dt>{t("arcade.data.lastRecorded")}</dt><dd>{lastRecordDate ? <time dateTime={lastRecordDate}>{lastRecordDate}</time> : t("Not recorded")}</dd></div>
           </dl>
         )}
+        {current && <details className="data-more">
+          <summary>{t("arcade.data.more")}</summary>
+          <dl className="rpg-facts data-overview-facts">
+            {ROWS.filter(row => row.key !== "evidence" && row.key !== "journal_entries").map(row => (
+              <div key={row.key}><dt>{t(row.labelKey)}</dt><dd>{current[row.key] as number} {row.sample && <SampleTag />}</dd></div>
+            ))}
+          </dl>
+        </details>}
         <p className="rpg-small rpg-muted">{t("data.sample_note")}</p>
       </QuestCard>
 
-      <div className="rpg-stack">
+      <div className="data-actions">
       <QuestCard aria-labelledby="export-title">
         <h2 id="export-title">{t("data.export.title")}</h2>
         <p>{t("data.export.intro")}</p>
-        <RpgButton onClick={exportData}>{t("data.export.button")}</RpgButton>
+        <RpgButton onClick={exportData}><ArcadeIcon name="download" />{t("data.export.button")}</RpgButton>
         <p role="status" className="rpg-small">{noticeText(exportMessage)}</p>
         <p role="status" className="rpg-small">
           {exportTooLarge ? t("data.export.too_large") : ""}
@@ -200,7 +216,7 @@ export function YourData() {
       </QuestCard>
 
       <QuestCard aria-labelledby="import-title">
-        <h2 id="import-title">{t("data.import.title")}</h2>
+        <h2 id="import-title"><ArcadeIcon name="upload" />{t("data.import.title")}</h2>
         <p>{t("data.import.intro")}</p>
         <label className="rpg-field">
           {t("data.import.file")}
@@ -272,6 +288,14 @@ export function YourData() {
           </div>
         )}
       </QuestCard>
+      </div>
+
+      <QuestCard className="data-danger" aria-labelledby="delete-title">
+        <h2 id="delete-title"><ArcadeIcon name="trash" />{t("data.delete.title")}</h2>
+        <p>{t("data.delete.intro")} <StatusTag tone="danger">{t("data.delete.irreversible")}</StatusTag></p>
+        <RpgButton variant="secondary" onClick={deleteAll}>{t("data.delete.button")}</RpgButton>
+        <p role="status" className="rpg-small">{noticeText(deleteMessage)}</p>
+      </QuestCard>
 
       {cloudConfigured() ? (
         <QuestCard>
@@ -282,15 +306,7 @@ export function YourData() {
         <QuestCard><h2>{t("data.cloudAccount")}</h2><p>{t("data.cloudUnavailable")}</p></QuestCard>
       )}
 
-
-      <QuestCard className="data-danger" aria-labelledby="delete-title">
-        <p className="rpg-tag rpg-tag--danger">{t("data.dangerZone")}</p>
-        <h2 id="delete-title">{t("data.delete.title")}</h2>
-        <p>{t("data.delete.intro")} <StatusTag tone="danger">{t("data.delete.irreversible")}</StatusTag></p>
-        <RpgButton variant="secondary" onClick={deleteAll}>{t("data.delete.button")}</RpgButton>
-        <p role="status" className="rpg-small">{noticeText(deleteMessage)}</p>
-      </QuestCard>
-      </div>
+      <p className="rpg-small rpg-muted">{t("data.backup_note")}</p>
       </div>
     </div>
   );

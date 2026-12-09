@@ -346,7 +346,8 @@ describe('服务器端渲染（还没读本机数据）', () => {
 
   it('What-if（演示模式）：大标题是导入名单的 What-if', () => {
     const html = renderToStaticMarkup(createElement(ImportedWhatIf, { demo: true, catalog: [] }));
-    expect(html).toContain(`>${formatImportMessage('import.whatif.heading')}</h1>`);
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe('Organizer');
+    expect(html).toContain(formatImportMessage('import.whatif.heading'));
   });
 
   it('障碍汇总（正式模式）：没有表格、没有大标题', () => {
@@ -359,7 +360,8 @@ describe('服务器端渲染（还没读本机数据）', () => {
     const sample = renderToStaticMarkup(createElement(OrganizerShell, { source: 'sample', entries: [], catalog: [] }));
     expect(sample).toContain('No sample scenarios available.');
     const imported = renderToStaticMarkup(createElement(OrganizerShell, { source: 'imported', entries: [], catalog: [] }));
-    expect(imported).toContain(`>${formatImportMessage('import.whatif.heading')}</h1>`);
+    expect(imported.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, '')).toBe('Organizer');
+    expect(imported).toContain(formatImportMessage('import.whatif.heading'));
     expect(imported).not.toContain('No sample scenarios available.');
     const barriersSample = renderToStaticMarkup(createElement(BarrierShell, { source: 'sample', sample: createElement('p', null, 'sample-marker'), catalog: [] }));
     expect(barriersSample).toContain('sample-marker');

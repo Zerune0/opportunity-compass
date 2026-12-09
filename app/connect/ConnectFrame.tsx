@@ -58,6 +58,10 @@ export function ConnectFrame({
   const pathname = usePathname();
   if (isCloudPath(pathname)) return <>{children}</>;
   if (!demo) return <>{unavailable}</>;
+  if (pathname === "/connect") return <div className="connect-home-frame rpg-stack">
+    {children}
+    {demoNotice}
+  </div>;
   return (
     <div className="space-y-6">
       {demoNotice}

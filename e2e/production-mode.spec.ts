@@ -113,7 +113,6 @@ test("home page has no Connect link but keeps the sample demo entry and steps", 
   await expect(main.getByRole("link", { name: /Connect/ })).toHaveCount(0);
   await expect(main.locator('a[href^="/connect"]')).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Try a sample demo" })).toHaveAttribute("href", "/passport");
-  await main.getByText("How the sample demo works").click();
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toBeVisible();
 });
 

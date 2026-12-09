@@ -1,5 +1,6 @@
 "use client";
 
+import { pluralKey } from "@/messages/plural";
 import { translatePlanNote } from "@/messages/engine";
 
 import { useTranslation } from "@/components/rpg/translation";
@@ -141,7 +142,7 @@ export function CrossPlanSection({ profile, entries, materials, findOpportunity,
               </ul>
             )}
             <p>
-              <strong>{t("Total: {hours} hours ({without} without reuse)", { hours: fmt(plan.total_hours), without: fmt(plan.total_hours_without_reuse) })}</strong>
+              <strong>{t(pluralKey(locale, "journal.cross.total", plan.total_hours), { hours: fmt(plan.total_hours), without: fmt(plan.total_hours_without_reuse) })}</strong>
             </p>
           </section>
 

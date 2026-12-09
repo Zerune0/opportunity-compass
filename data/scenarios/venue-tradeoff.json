@@ -7,13 +7,13 @@
   "opportunities": [
     {
       "id": "placeholder-weekday-session",
-      "title": "[Sample / Placeholder] Weekday session: in-person science workshop (Wednesday afternoon)",
+      "title": "[Sample] Weekday session: in-person science workshop (Wednesday afternoon)",
       "organizer": "Sample organizer (placeholder)",
       "category": "project",
       "fields": [
         "science"
       ],
-      "summary": "Placeholder opportunity: the weekday session from the same organizer. For the trade-off demo only; not a real opportunity.",
+      "summary": "Sample opportunity: the weekday session from the same organizer. For the trade-off demo only; not a real opportunity.",
       "official_url": "https://example.com/placeholder-weekday-session",
       "verified_on": "2026-11-17",
       "verified_by": "Placeholder data (not verified, not a real opportunity)",
@@ -70,13 +70,13 @@
     },
     {
       "id": "placeholder-weekend-session",
-      "title": "[Sample / Placeholder] Weekend session: in-person science workshop (Saturday)",
+      "title": "[Sample] Weekend session: in-person science workshop (Saturday)",
       "organizer": "Sample organizer (placeholder)",
       "category": "project",
       "fields": [
         "science"
       ],
-      "summary": "Placeholder opportunity: the weekend session from the same organizer. For the trade-off demo only; not a real opportunity.",
+      "summary": "Sample opportunity: the weekend session from the same organizer. For the trade-off demo only; not a real opportunity.",
       "official_url": "https://example.com/placeholder-weekend-session",
       "verified_on": "2026-11-17",
       "verified_by": "Placeholder data (not verified, not a real opportunity)",
