@@ -2,6 +2,8 @@
   --shell: 80rem;
   --color-answer-text: #61dce5;
   --arcade-control-border: #69677e;
+  --arcade-warning-ink: #e9ae83;
+  --arcade-warning-border: #8e5e43;
   --arcade-amber-face: linear-gradient(180deg, #ffca4f, #f6a91e);
 }
 
@@ -101,8 +103,9 @@ body::before { opacity: 0; }
   max-width: none;
   color: var(--color-ink);
   font-family: var(--font-outlier);
-  font-size: clamp(1.6rem, 3.15vw, 2.65rem);
-  line-height: 1.04;
+  font-size: clamp(1.55rem, 2.6vw, 2.25rem);
+  letter-spacing: -.022em;
+  line-height: 1.12;
   text-wrap: initial;
 }
 .arcade-heading h1 > .arcade-icon {
@@ -130,13 +133,41 @@ body::before { opacity: 0; }
 .rpg-button--primary, .v2-primary-button { background: var(--arcade-amber-face); color: var(--color-accent-ink); border-color: #ffc658; }
 .rpg-button--primary:hover, .v2-primary-button:hover { background: #ffcb58; color: var(--color-accent-ink); }
 .rpg-button:disabled, .v2-primary-button:disabled { background: var(--color-disabled); color: var(--color-disabled-ink); box-shadow: none; }
-.rpg-button[aria-pressed="true"] { background: var(--arcade-amber-face); border-color: var(--color-accent); }
-:is(.v2-outline-button, .v2-primary-button) {
+.rpg-button[aria-pressed="true"] { background: var(--arcade-amber-face); color: var(--color-accent-ink); border-color: var(--color-accent); }
+.rpg-button:is(.rpg-button--secondary, .rpg-button--neutral, .rpg-button--success, .rpg-button--danger),
+.v2-outline-button { box-shadow: none; transition: translate var(--dur-micro) var(--ease-out), background-color var(--dur-micro) steps(1); }
+.rpg-button:is(.rpg-button--secondary, .rpg-button--neutral, .rpg-button--success, .rpg-button--danger):hover,
+.v2-outline-button:not(:disabled):hover { translate: none; }
+.rpg-button:is(.rpg-button--secondary, .rpg-button--neutral, .rpg-button--success, .rpg-button--danger):not(:disabled):active,
+.v2-outline-button:not(:disabled):active { translate: 1px 1px; }
+.rpg-button:is(.rpg-button--secondary, .rpg-button--neutral):not(:disabled, [aria-pressed="true"]):hover {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+.rpg-button:is(.rpg-button--secondary,.rpg-button--neutral)[aria-pressed="true"]:not(:active) { translate: none; }
+.rpg-button--neutral { background: var(--color-paper-2); color: var(--color-ink); }
+.rpg-button--success:not(:disabled), .rpg-button--success[aria-pressed="true"]:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-success) 52%, var(--color-rule));
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 9%, var(--color-paper-2));
+  translate: none;
+}
+.rpg-button--danger:not(:disabled) { color: var(--color-error); border-color: var(--color-error); background: var(--color-paper-2); }
+.rpg-button--danger:not(:disabled):hover { background: color-mix(in srgb, var(--color-error) 12%, var(--color-paper-2)); }
+.rpg-button:is(.rpg-button--neutral,.rpg-button--success,.rpg-button--danger):disabled { border-color: var(--color-rule); }
+.rpg-tag.quest-deadline-warning { color: var(--arcade-warning-ink); border-color: var(--arcade-warning-border); }
+.arcade-context-badge, .rpg-tag--sample {
+  color: var(--color-ink-2);
+  border-color: var(--arcade-control-border);
+  border-radius: var(--radius-pill);
+}
+
+.v2-primary-button {
   box-shadow: var(--shadow-press);
   transition: translate var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
 }
-:is(.v2-outline-button, .v2-primary-button):not(:disabled):hover { translate: -2px -2px; box-shadow: var(--shadow-press-hover); }
-:is(.v2-outline-button, .v2-primary-button):not(:disabled):active { translate: 3px 3px; box-shadow: var(--shadow-press-down); }
+.v2-primary-button:not(:disabled):hover { translate: -2px -2px; box-shadow: var(--shadow-press-hover); }
+.v2-primary-button:not(:disabled):active { translate: 3px 3px; box-shadow: var(--shadow-press-down); }
 .v2-outline-button { border-color: var(--color-accent-2); color: var(--color-answer-text); }
 .arcade-screen :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
   border: 1px solid var(--arcade-control-border);
@@ -241,10 +272,10 @@ body::before { opacity: 0; }
   font-weight: 700;
 }
 .route-node-number .arcade-icon { width: .9rem; height: .9rem; }
-.arcade-screen .rpg-map-node--done { --node-tone: var(--color-accent-2); border-color: var(--node-tone); }
+.arcade-screen .rpg-map-node--done { --node-tone: var(--color-success); border-color: var(--node-tone); }
 /* Step nodes carry their kind's tone on the leading edge, like the legend below the map. */
 .arcade-screen button.rpg-map-node { border-inline-start: 3px solid var(--node-tone); }
-.rpg-map-node--done .route-node-number { background: var(--color-accent-2); color: var(--color-accent-ink); }
+.rpg-map-node--done .route-node-number { background: var(--color-success); color: var(--color-accent-ink); }
 .rpg-map-node--done .route-node-number .arcade-icon { color: inherit; }
 .arcade-screen .rpg-map-node[aria-current="step"] {
   background: linear-gradient(#221e1c, #1b1718);
@@ -356,7 +387,6 @@ body::before { opacity: 0; }
 }
 
 /* Organizer */
-.arcade-context-badge { color: var(--color-answer-text); border-color: var(--color-accent-2); border-radius: 999px !important; }
 .organizer-boundary {
   padding: .65rem .8rem;
   border: 1px solid var(--color-rule);
@@ -406,11 +436,11 @@ body::before { opacity: 0; }
   font-size: var(--text-sm);
 }
 .arcade-screen .organizer-step-panel { gap: var(--space-md); }
-.organizer-plan-controls .organizer-settings-grid { grid-template-columns: minmax(0, 1fr); }
+.organizer-workspace .organizer-settings-grid { grid-template-columns: minmax(0, 1fr); }
+.organizer-workspace .organizer-plan-budget { width: min(100%, 40rem); }
 .organizer-plan-controls .organizer-advanced { margin: 0; }
 @media (min-width: 56rem) {
   .organizer-context { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
-  .organizer-plan-controls .organizer-settings-grid { grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); }
 }
 
 /* Connect and Your Data */
@@ -432,7 +462,7 @@ body::before { opacity: 0; }
 .connect-tool-card > .arcade-icon:first-child { width: 2rem; height: 2rem; }
 .connect-tool-card:hover { border-color: var(--color-accent-2); color: var(--color-ink); }
 .connect-sharing h2, .data-workspace h2 { display: flex; align-items: center; gap: .55rem; }
-.connect-sharing__row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.connect-sharing__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
 .connect-settings-link { display: inline-flex; align-items: center; align-self: start; min-height: 44px; gap: .4rem; }
 .connect-settings-link .arcade-icon { width: .85rem; }
 .connect-sharing__action { flex: none; gap: .4rem; }
@@ -473,7 +503,19 @@ body::before { opacity: 0; }
 }
 .home-refresh .home-eyebrow { display: flex; align-items: center; gap: .5rem; }
 .home-refresh .home-eyebrow .arcade-icon { color: var(--color-accent); }
-.home-refresh .home-hero h1 { font-family: var(--font-outlier); text-wrap: balance; }
+.home-refresh .home-hero h1 {
+  font-family: var(--font-outlier);
+  font-size: clamp(2rem, 3.15vw, 2.45rem);
+  line-height: 1.14;
+  letter-spacing: -.022em;
+  max-width: none;
+  text-wrap: balance;
+}
+.home-refresh .home-demo { background: color-mix(in srgb, var(--color-paper-3) 66%, var(--color-paper-2)); }
+.home-refresh .home-journey article { display: flex; flex-direction: column; }
+.home-refresh .home-journey article > a { align-self: start; margin-block-start: auto; }
+.home-footer-links { gap: var(--space-xs) var(--space-md); }
+.home-footer-links > a { display: inline-flex; align-items: center; min-height: var(--control); }
 .home-refresh .home-demo, .home-refresh .home-journey { border-radius: var(--radius-card); }
 .home-refresh .home-journey { background: var(--color-paper-2); }
 .home-refresh .home-journey article { padding: clamp(.9rem, 2vw, 1.5rem); }
@@ -482,16 +524,6 @@ body::before { opacity: 0; }
 .journal-task-actions { justify-content: space-between; }
 .journal-task-edit { align-items: end; padding-block: .5rem; }
 .journal-task-edit label { flex: 1 1 12rem; }
-.data-actions ::file-selector-button {
-  margin-inline-end: .7rem;
-  padding: .35rem .7rem;
-  border: 1px solid var(--color-accent-2);
-  border-radius: 6px;
-  background: var(--color-paper);
-  color: var(--color-answer-text);
-  cursor: pointer;
-}
-
 .shell-bar .arcade-desktop-settings { position: relative; flex: none; }
 .arcade-desktop-settings > summary { list-style: none; }
 .arcade-desktop-settings > summary::-webkit-details-marker { display: none; }
@@ -538,7 +570,83 @@ body::before { opacity: 0; }
   .evidence-filters > * { flex-basis: 7rem; }
 }
 
-/* Map step cards: the time-and-cost fact stays visible as one compact box; the rest opens under "Step details". */
-.rpg-step-panel__facts--summary { display: flex; flex-wrap: wrap; margin-block: var(--space-xs); }
-.rpg-step-panel__facts--summary > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-xs); padding: var(--space-xs) var(--space-sm); }
-.rpg-step-details > summary { cursor: pointer; }
+/* V2.2: compact discovery and route rows. */
+.route-map-order-note { margin: 0; }
+
+.map-picker-controls {
+  display: grid;
+  align-items: end;
+  gap: var(--space-sm);
+  grid-template-columns: minmax(0, 1fr);
+}
+.map-picker-views, .quest-board-scopes { gap: var(--space-xs); }
+.map-picker-onboarding { padding: var(--space-sm); border-inline-start: 2px solid var(--color-rule); }
+.map-picker-list { display: grid; gap: var(--space-xs); min-width: 0; margin: 0; padding: 0; }
+.map-picker-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 1 1 100%;
+  min-width: 0;
+  min-height: var(--control);
+  padding: var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  text-decoration: none;
+}
+.map-picker-card:hover { border-color: var(--color-accent-2); background: var(--color-paper-3); }
+.map-picker-card__copy { display: grid; justify-items: start; gap: var(--space-2xs); min-width: 0; overflow-wrap: anywhere; }
+.map-picker-card__copy small, .map-picker-card__action { font-size: var(--text-sm); }
+.map-picker-card__action { display: flex; align-items: center; color: var(--color-answer-text); }
+.map-picker-card__label { display: none; }
+@media (min-width: 46rem) {
+  .map-picker-controls { grid-template-columns: minmax(0, 2.5fr) minmax(0, 1fr); }
+  .map-picker-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 70rem) { .map-picker-card__label { display: inline; } }
+
+.map-side-steps { gap: var(--space-xs); }
+.arcade-screen .map-side-step { display: grid; gap: var(--space-2xs) var(--space-md); padding: var(--space-xs) var(--space-sm); }
+.map-side-step h3 { font-size: 1.05rem; }
+.map-side-step__meta { gap: var(--space-2xs) var(--space-sm); }
+.map-side-step__cost { display: block; margin: 0; font-size: var(--text-sm); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.rpg-step-details > summary, .map-fold > summary { width: fit-content; padding: var(--space-xs) 0; cursor: pointer; font-size: var(--text-sm); }
+.map-fold { padding: 0 var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-card); }
+.map-fold[open] { padding-block-end: var(--space-sm); }
+@media (min-width: 52rem) {
+  .map-side-step { grid-template-columns: minmax(0, 1fr) auto; }
+  .map-side-step__meta { grid-column: 1; }
+  .map-side-step .rpg-step-details { grid-column: 1 / -1; }
+  .map-side-step:not(:has(details[open])) .rpg-step-details { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+
+.passport-detail-wide { grid-column: span 2; }
+.journal-empty { justify-items: start; gap: var(--space-xs); }
+.journal-status-label span { background: var(--color-muted); }
+.journal-status-label[data-status="preparing"] span { background: var(--color-accent); }
+.journal-status-label[data-status="submitted"] span { background: var(--color-success); }
+.journal-deadlines time, .data-overview-facts dd, .passport-stats dd { font-variant-numeric: tabular-nums; }
+
+.organizer-settings-grid .organizer-measure-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 48rem) {
+  .organizer-settings-grid .organizer-measure-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 68rem) {
+  .organizer-settings-grid .organizer-measure-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.organizer-measure-list > li { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.organizer-measure-list > li > fieldset { height: 100%; }
+.data-file-control { align-items: center; gap: var(--space-xs) var(--space-sm); }
+.data-file-picker { position: relative; overflow: clip; gap: var(--space-xs); cursor: pointer; }
+.data-file-picker:focus-within { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.data-file-picker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.data-file-control > span { min-width: 0; overflow-wrap: anywhere; }

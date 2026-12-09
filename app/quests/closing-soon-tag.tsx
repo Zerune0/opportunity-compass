@@ -7,5 +7,5 @@ import { useQuestT } from "./quest-i18n";
 export function ClosingSoonTag({ deadline, today }: { deadline: string | null; today: string }) {
     const { t } = useQuestT();
     const notice = deadlineNotice(deadline, today, t);
-    return notice ? <StatusTag tone="warning" title={t("quests.closing.hint")}>{notice}</StatusTag> : null;
+    return notice ? <StatusTag className="quest-deadline-warning" tone="warning" title={t("quests.closing.hint")}>{notice}</StatusTag> : null;
 }

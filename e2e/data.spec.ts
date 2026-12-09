@@ -61,3 +61,29 @@ test("Your data: a file that is not a backup changes nothing", async ({ page }) 
   await expect(page.getByText(/Nothing was changed\./)).toBeVisible();
   await expect(storedProfile(page)).toContainText("Sample student Leo");
 });
+
+test("Your data: file choice follows the site language and opens from the keyboard", async ({ page }) => {
+  await page.goto("/data");
+  for (const [language, choose, empty] of [
+    ["es", "Seleccionar archivo", "Ningún archivo seleccionado"],
+    ["zh", "选择文件", "尚未选择文件"],
+    ["en", "Choose file", "No file selected"],
+  ]) {
+    await page.evaluate(value => localStorage.setItem("oc:v1:language", value), language);
+    await page.reload();
+    const picker = page.getByLabel(new RegExp(`^${choose}`));
+    await expect(page.getByText(choose, { exact: true })).toBeVisible();
+    await expect(page.getByText(empty, { exact: true })).toBeVisible();
+    await picker.focus();
+    await expect(picker).toBeFocused();
+  }
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.keyboard.press("Enter"),
+  ]);
+  await chooser.setFiles({
+    name: "invalid-backup.json", mimeType: "application/json", buffer: Buffer.from("{}"),
+  });
+  await expect(page.getByText("invalid-backup.json")).toBeVisible();
+  await expect(page.getByText(/Nothing was changed\./)).toBeVisible();
+});

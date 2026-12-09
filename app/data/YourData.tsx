@@ -67,6 +67,7 @@ export function YourData() {
   const [deleteMessage, setDeleteMessage] = useState<Notice | null>(null);
   const [exportTooLarge, setExportTooLarge] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [fileName, setFileName] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   /** Clear the file picker so choosing the same file again fires a change event. */
@@ -112,6 +113,7 @@ export function YourData() {
   async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
+    setFileName(file?.name ?? "");
     setPending(null);
     if (!file) {
       setImportMessage(null);
@@ -154,6 +156,7 @@ export function YourData() {
       return;
     }
     setPending(null);
+    setFileName("");
     setImportMessage({ key: "data.import.done", values: { name: pending.fileName } });
   }
 
@@ -218,10 +221,14 @@ export function YourData() {
       <QuestCard aria-labelledby="import-title">
         <h2 id="import-title"><ArcadeIcon name="upload" />{t("data.import.title")}</h2>
         <p>{t("data.import.intro")}</p>
-        <label className="rpg-field">
-          {t("data.import.file")}
-          <input ref={fileInput} type="file" accept="application/json,.json" onChange={chooseFile} />
-        </label>
+        <div className="rpg-row data-file-control">
+          <label className="v2-outline-button data-file-picker">
+            <ArcadeIcon name="upload" /><span aria-hidden="true">{t("v22.data.choose")}</span>
+            <input ref={fileInput} type="file" accept="application/json,.json" aria-label={`${t("v22.data.choose")} · ${t("data.import.file")}`}
+              aria-describedby="data-file-name" onChange={chooseFile} />
+          </label>
+          <span id="data-file-name" className="rpg-small rpg-muted">{fileName ? <bdi>{fileName}</bdi> : t("v22.data.none")}</span>
+        </div>
         <p role="status" className="rpg-small">{noticeText(importMessage)}</p>
         {pending && incoming && (
           <div className="rpg-stack">
@@ -293,7 +300,7 @@ export function YourData() {
       <QuestCard className="data-danger" aria-labelledby="delete-title">
         <h2 id="delete-title"><ArcadeIcon name="trash" />{t("data.delete.title")}</h2>
         <p>{t("data.delete.intro")} <StatusTag tone="danger">{t("data.delete.irreversible")}</StatusTag></p>
-        <RpgButton variant="secondary" onClick={deleteAll}>{t("data.delete.button")}</RpgButton>
+        <RpgButton variant="danger" onClick={deleteAll}>{t("data.delete.button")}</RpgButton>
         <p role="status" className="rpg-small">{noticeText(deleteMessage)}</p>
       </QuestCard>
 

@@ -147,7 +147,11 @@ export function JournalPage() {
                           <span><JournalTaskTitle title={task.title} /><small><Data>{opportunity.title}</Data></small></span>
                         </label>
                       </li>,
-                    )}</ul> : <p>{t("journal.noNextAction")} <Link href="/quests">{t("Quest Board")}</Link></p>}
+                    )}</ul> : <div className="rpg-stack journal-empty">
+                      <p>{t("journal.noNextAction")}</p>
+                      {!active.length && <p className="rpg-small rpg-muted">{t("v22.journal.emptyHint")}</p>}
+                      <Link href="/quests">{t("Quest Board")}</Link>
+                    </div>}
                     {tasks.length > 4 && <a href="#journal-quests">{t("journal.applications")}</a>}
                   </section>
                   <section className="rpg-card"><h2>{t("journal.upcomingDeadlines")}</h2>
@@ -163,9 +167,10 @@ export function JournalPage() {
                   <ul className="journal-status-options">{active.slice(0, 4).map(({ entry, opportunity }) =>
                     <li key={entry.id}><button type="button" aria-pressed={entry.id === selected?.entry.id} onClick={() => setSelectedId(entry.id)}>
                       <Data>{opportunity.title}</Data>
-                      <span className="journal-status-label"><span aria-hidden="true" />{label(applicationLabels[entry.application])}</span>
+                      <span className="journal-status-label" data-status={entry.application}><span aria-hidden="true" />{label(applicationLabels[entry.application])}</span>
                     </button></li>,
                   )}</ul>
+                  {active.length > 4 && <p className="rpg-small rpg-muted">{t("v22.journal.showing", { count: 4, total: active.length })}</p>}
                 </section>
                 {selected && <section className="rpg-card journal-current-application">
                   <div className="rpg-row journal-current-header">

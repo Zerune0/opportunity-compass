@@ -39,6 +39,7 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
   // Read before the profile effect below, so the view is known by the time the evidence appears.
   const [view, , viewReady] = useViewPreference();
   const [profile, setProfile] = useState<StudentProfile | null>();
+  const [activeTab, setActiveTab] = useState("profile");
   const [message, setMessage] = useState("");
   // One status line per message: form problems are shown in the open Add evidence dialog, everything else (saved,
   // deleted) on the page, after the dialog has closed.
@@ -141,17 +142,17 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <div>
             <div className="rpg-row passport-name">
               <h2>{profileDisplayName(profile.display_name, t)}</h2>
-              {profile.is_sample && <StatusTag tone="warning">{t("Sample profile")}</StatusTag>}
+              {profile.is_sample && <StatusTag className="rpg-tag--sample">{t("Sample profile")}</StatusTag>}
             </div>
             <p className="rpg-row rpg-muted passport-meta">
               {profile.grade && <span>{t("Grade")} {profile.grade}</span>}
               {profile.region && <span>{regionLabel(profile.region, t)}</span>}
             </p>
-            <a href="#passport-profile-editor" className="passport-profile-link" onClick={() => {
-          const editor = document.querySelector<HTMLDetailsElement>("#passport-profile-editor");
-          if (editor) editor.open = true;
-          window.requestAnimationFrame(() => editor?.querySelector("summary")?.focus());
-        }}>{t("Edit your profile")}</a>
+            {activeTab !== "profile" && <a href="#passport-profile-editor" className="passport-profile-link" onClick={() => {
+              const editor = document.querySelector<HTMLDetailsElement>("#passport-profile-editor");
+              if (editor) editor.open = true;
+              window.requestAnimationFrame(() => editor?.querySelector("summary")?.focus());
+            }}>{t("Edit your profile")}</a>}
           </div>
         </div>
         <dl className="passport-stats">
@@ -160,10 +161,9 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <div><dt>{t("journal.applications")}</dt><dd>{linkContext?.journalIds.length ?? 0}</dd></div>
         </dl>
       </QuestCard>}
-      <Tabs label={t("passport.sections")} tabs={[
+      <Tabs label={t("passport.sections")} onChange={setActiveTab} tabs={[
         { id: "profile", label: t("data.profile"), content: <>
-      <SampleProfiles profile={profile} onChange={changeProfile} />
-      {profile && <QuestCard>
+      {profile && <QuestCard className="passport-current-profile">
         <h2 ref={profileHeadingRef} tabIndex={-1}>{t("Current profile")}</h2>
         <p>{profileDisplayName(profile.display_name, t)}</p>
         <dl className="rpg-facts max-sm:grid-cols-2">
@@ -173,14 +173,15 @@ export function Passport({ opportunityId }: { opportunityId?: string }) {
           <div><dt>{t("Hours per week")}</dt><dd>{profile.hours_per_week_available ?? t("Unknown")}</dd></div>
           <div><dt>{t("Budget (USD)")}</dt><dd>{profile.budget_usd ?? t("Unknown")}</dd></div>
           <div><dt>{t("Transport")}</dt><dd>{profile.transport?.level ? uiLabel(profile.transport.level) : t("Unknown")}</dd></div>
-          <div className="rpg-facts__full"><dt>{t("Devices")}</dt><dd>{profile.devices ? (profile.devices.length ? joinLabels(profile.devices.map((device) => uiLabel(device.replaceAll("_", " "))), t) : uiLabel("none reported")) : t("Unknown")}</dd></div>
-          <div className="rpg-facts__full"><dt>{t("Interests")}</dt><dd>{profile.interests ? joinLabels(profile.interests.map((interest) => fieldLabel(interest, t)), t) : t("Unknown")}</dd></div>
+          <div className="passport-detail-wide"><dt>{t("Devices")}</dt><dd>{profile.devices ? (profile.devices.length ? joinLabels(profile.devices.map((device) => uiLabel(device.replaceAll("_", " "))), t) : uiLabel("none reported")) : t("Unknown")}</dd></div>
+          <div className="passport-detail-wide"><dt>{t("Interests")}</dt><dd>{profile.interests ? joinLabels(profile.interests.map((interest) => fieldLabel(interest, t)), t) : t("Unknown")}</dd></div>
         </dl>
       </QuestCard>}
       {profile !== undefined && <details id="passport-profile-editor" className="profile-editor-disclosure" key={profile?.id ?? "new-profile"} open={profile ? undefined : true}>
         <summary>{profile ? t("Edit your profile") : t("Create your profile")}<span className="rpg-muted rpg-small"> · {t("optional details for more useful assessments")}</span></summary>
         <ProfileEditor profile={profile} onSave={setProfile} />
       </details>}
+      <SampleProfiles profile={profile} onChange={changeProfile} />
         </> },
         { id: "skills", label: t("Skills"), content: <QuestCard>
           <h2>{t("Skills")}</h2>

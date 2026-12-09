@@ -20,6 +20,7 @@ import { deadlineStatus, MATERIAL_NOTE_KEY, MATERIAL_NOTE_LABEL_KEY, recordTarge
 import { RouteSummary } from "./RouteSummary";
 import { relationKind, relationKindLabels, type RelationKind } from "@/lib/path/relation-kind";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { orderRouteSteps } from "./route-order";
 import { RouteDiagram } from "./RouteDiagram";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { Tabs } from "@/components/rpg/Tabs";
@@ -177,7 +178,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
   const questIntro = <section className="map-opportunity">
         <div className="map-quest-info">
           <div className="rpg-row map-meta">
-            {(opportunity.is_sample || profile?.is_sample) && <StatusTag tone="warning">{t("Sample data")}</StatusTag>}
+            {(opportunity.is_sample || profile?.is_sample) && <StatusTag className="rpg-tag--sample">{t("Sample data")}</StatusTag>}
             <h2><ArcadeIcon name="laptop" /><span className="sr-only">{t("Main Quest:")} </span><span lang="en">{opportunity.title}</span></h2>
           </div>
           <p lang="en" className="map-quest-summary">{opportunity.summary}</p>
@@ -314,10 +315,11 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               <h2>{t("Side Quests:")} {ui(route.title)}</h2>
               {route.steps.length === 0 && <p>{t("No preparation steps listed.")}</p>}
               {(() => {
-                const steps = route.steps.map((step) => {
+                const steps = orderRouteSteps(route.steps).map((step, index) => {
                   const prep = opportunity.preparation.find((item) => item.id === step.prep_item_id);
                   return {
                     step,
+                    number: index + 1,
                     prep,
                     fields: stepFields(step, prep),
                     dependencyTitles: step.depends_on.map((id) => (() => { const dependency = route.steps.find((item) => item.id === id); return dependency ? stepTitle(dependency) : id; })()),
@@ -339,8 +341,8 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   {classic ? <table className="rpg-classic-table map-step-table">
                     <caption>{t("Preparation checklist")}</caption>
                     <thead><tr><th scope="col">{t("Step")}</th>{["Why this step", "Time and cost", "Evidence you can record", "Official requirement?", "Dependency"].map((label) => <th key={label} scope="col">{ui(label)}</th>)}</tr></thead>
-                    <tbody>{steps.map((item) => <tr key={item.step.id} id={`route-step-${item.step.id}`} tabIndex={-1}>
-                      <th scope="row">{stepName(item.step)}{competitionLink(item.step)}{item.step.skipped && <div className="rpg-small" style={{ fontWeight: "normal" }}>{t("Skipped, excluded from totals.")}{item.step.skip_reason && <> <DetailDialog label={t("Read why")} subject={t("Skipped: {title}", { title: stepTitle(item.step) })} title={t("Skipped: {title}", { title: stepTitle(item.step) })}><p><EngineText text={item.step.skip_reason ?? ""} /></p></DetailDialog></>}</div>}</th>
+                    <tbody>{steps.map((item) => <tr key={item.step.id} data-step-number={item.number} id={`route-step-${item.step.id}`} tabIndex={-1}>
+                      <th scope="row"><span className="map-classic-number">{item.number}. </span>{stepName(item.step)}{competitionLink(item.step)}{item.step.skipped && <div className="rpg-small" style={{ fontWeight: "normal" }}>{t("Skipped, excluded from totals.")}{item.step.skip_reason && <> <DetailDialog label={t("Read why")} subject={t("Skipped: {title}", { title: stepTitle(item.step) })} title={t("Skipped: {title}", { title: stepTitle(item.step) })}><p><EngineText text={item.step.skip_reason ?? ""} /></p></DetailDialog></>}</div>}</th>
                       {fields(item).map(([label, value]) => {
                         // Short labels in the cells; the longer text opens in a centered card.
                         if (label === "Why this step") return <td data-label={ui(label)} key={label}>
@@ -365,29 +367,28 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                         </td>;
                       })}
                     </tr>)}</tbody>
-                  </table> : <ol className="rpg-stack rpg-steps rpg-trail">{steps.map((item) => <li key={item.step.id}>
-                    <QuestCard id={`route-step-${item.step.id}`} className={item.step.skipped ? "rpg-card--skipped" : ""}>
+                  </table> : <ol className="rpg-stack rpg-steps rpg-trail map-side-steps">{steps.map((item) => <li key={item.step.id}>
+                    <QuestCard id={`route-step-${item.step.id}`} data-step-number={item.number} className={item.step.skipped ? "map-side-step rpg-card--skipped" : "map-side-step"}>
                       <h3>{stepName(item.step)}</h3>
-                      {competitionLink(item.step)}
-                      {item.step.skipped && <p><StatusTag tone="success">{t("Skipped, excluded from totals")}</StatusTag> <EngineText text={item.step.skip_reason ?? ""} /></p>}
                       {(() => {
                         // Always visible: what kind of step it is and its time and cost. The reason, the other facts and
                         // the organizer's words sit behind "Step details", so the list of steps stays short.
                         const value = (label: string) => item.fields.find(([name]) => name === label)?.[1] ?? "Not recorded";
-                        const kind = relationKind(item.step.relation);
                         const why = value("Why this step");
                         const hasSource = item.step.official === "official_requirement" && Boolean(item.prep?.source_text);
+                        const status = stepKind(item.step);
                         return <>
-                          <p className="rpg-row rpg-step-panel__tags">
-                            {why !== "Not recorded" && <span className={`rpg-tag ${relationKindTone[kind]}`}>{ui(relationKindLabels[kind])}</span>}
-                            <span className="rpg-tag">{ui(splitOfficial(value("Official requirement?")).label)}</span>
-                          </p>
-                          <dl className="rpg-step-panel__facts rpg-step-panel__facts--summary">
-                            <div><dt>{t("Time and cost")}</dt><dd>{value("Time and cost")}</dd></div>
-                          </dl>
+                          <div className="rpg-row map-side-step__meta">
+                            <StatusTag tone={stepKindTones[status]}>{t(status === "done" ? "Skipped, excluded from totals" : stepKindLabels[status])}</StatusTag>
+                            <dl className="map-side-step__cost">
+                              <dt className="sr-only">{t("Time and cost")}</dt><dd>{value("Time and cost")}</dd>
+                            </dl>
+                          </div>
                           <details className="rpg-step-details"><summary>{t("Step details")}<span className="sr-only">: {stepName(item.step)}</span></summary>
                             <div className={hasSource ? "rpg-step-panel rpg-step-panel--with-source" : "rpg-step-panel"}>
                               <div className="rpg-stack">
+                                {item.step.skipped && item.step.skip_reason && <p><EngineText text={item.step.skip_reason} /></p>}
+                                {competitionLink(item.step)}
                                 {why !== "Not recorded" && <p className="rpg-step-panel__why"><EngineText text={why} /></p>}
                                 <dl className="rpg-step-panel__facts">
                                   <div><dt>{t("Evidence you can record")}</dt><dd>{ui(value("Evidence you can record"))}{materialNote(item.step)}</dd></div>
@@ -405,7 +406,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
                   </li>)}</ol>}
                   {/* Folded: the steps above are the plan; the weeks are a second view of the same steps. */}
                   {!profile?.hours_per_week_available ? <><h3>{t("Weekly timeline")}</h3><p>{t("Add available weekly hours in the Skill Passport to see a timeline.")}</p></> : timeline.entries.length ? (
-                    <details>
+                    <details className="map-fold">
                       <summary>{t(pluralKey(locale, "map.timeline.title", timeline.weeks), { count: timeline.weeks })}</summary>
                       <ol className="rpg-list">{timeline.entries.map((entry) => <li key={entry.id}><strong>{entry.label}</strong> · {stepName(entry.step)}</li>)}</ol>
                     </details>
@@ -416,7 +417,7 @@ export function AdventureMap({ opportunity: initialOpportunity }: { opportunity?
               </>,
             }))}
           />}
-          {plan.routes.length > 1 && <details className="rpg-card print:hidden">
+          {plan.routes.length > 1 && <details className="map-fold print:hidden">
             <summary>{t("map.compareRoutes")}</summary>
             <ul className="rpg-list">{plan.routes.map(item => <li key={item.id}>
               <strong>{ui(item.title)}</strong> · {item.total_hours} {t("h")} · {money.format(item.total_cost_usd)} · {t(item.feasible_by_deadline === null ? "Deadline feasibility unknown" : item.feasible_by_deadline ? "Fits deadline" : "Exceeds deadline")}

@@ -11,6 +11,7 @@ import OpportunityArchive from "./archive/page";
 import { QuestDetails } from "./[id]/quest-details";
 import { JournalEntryCard } from "../journal/JournalEntryCard";
 
+vi.mock("./use-board-query", () => ({ useBoardQuery: () => "?sample=1" }));
 vi.mock("./use-quest-context", () => ({
     sourceLabels: { official: "Official organizer", trusted_aggregator: "Trusted aggregator", user_posted: "User posted" },
     useQuestContext: vi.fn(),

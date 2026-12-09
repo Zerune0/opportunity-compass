@@ -49,7 +49,7 @@ export function EvidenceCard({ item, ctx, onChange, onDelete, view = "classic" }
         onCancel={() => closeEditor("")} />}
       <p role="status" className="rpg-small">{uiLabel(message)}</p>
       {ctx && <EvidenceLinks item={item} ctx={ctx} onChange={onChange} />}
-      <RpgButton type="button" variant="secondary" onClick={() => onDelete(item)}>{t("Delete evidence: {title}", { title: evidenceTitle(item, t) })}</RpgButton>
+      <RpgButton type="button" variant="danger" onClick={() => onDelete(item)}>{t("Delete evidence: {title}", { title: evidenceTitle(item, t) })}</RpgButton>
   </>;
 
   if (view === "adventure") return (

@@ -709,7 +709,7 @@ function Controls(props: {
 
       <fieldset className="space-y-3">
         <legend className="mb-2 font-medium">{t("organizer.ui.measures_legend")}</legend>
-        <ul className="space-y-3">
+        <ul className="organizer-measure-list">
           {scenario.interventions.map((iv) => {
             const isOn = enabled.includes(iv.id);
             const isReq = required.includes(iv.id);

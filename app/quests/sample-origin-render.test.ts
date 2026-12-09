@@ -7,6 +7,7 @@ import QuestBoard from "./page";
 import { QuestDetails } from "./[id]/quest-details";
 import { JournalEntryCard } from "../journal/JournalEntryCard";
 
+vi.mock("./use-board-query", () => ({ useBoardQuery: () => "?sample=1" }));
 vi.mock("./use-quest-context", () => ({
     sourceLabels: { official: "Official organizer", trusted_aggregator: "Trusted aggregator", user_posted: "User posted" },
     useQuestContext: vi.fn(),
@@ -84,7 +85,7 @@ describe("organizer demo sample copy is not labelled user-posted", () => {
 describe("Quest Creator posts keep their existing wording", () => {
     it("Quest Board card", () => {
         const page = board(connectPost);
-        expect(page).toContain(`<p class="rpg-tag rpg-tag--warning">${POSTED_TAG}</p>`);
+        expect(page).toContain(`<p class="rpg-tag rpg-tag--sample">${POSTED_TAG}</p>`);
         expect(page).toContain("<dt>Source</dt><dd>User posted</dd>");
         expect(page).not.toContain("organizer demo");
     });

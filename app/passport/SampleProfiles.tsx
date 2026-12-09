@@ -287,7 +287,7 @@ export function SampleProfiles({ profile, onChange }: {
       })()}
       <div>
         <RpgButton
-          variant="secondary"
+          variant="danger"
           disabled={!profile || pending !== undefined}
           onClick={(event) => request({ kind: "clear" }, event.currentTarget)}
         > {t("Clear profile")} </RpgButton>
