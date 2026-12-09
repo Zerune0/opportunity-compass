@@ -192,7 +192,7 @@ body::before { opacity: 0; }
 .arcade-screen .map-next-step .v2-primary-button .arcade-icon { color: inherit; }
 .route-map-scroll { background: #0a0b15; }
 .route-map-canvas { background-image: none; }
-.route-map-grid { gap: 1.25rem 2.05rem; }
+.route-map-grid { row-gap: 1.625rem; }
 .route-map-connectors > path { stroke-width: 2; stroke: var(--color-accent-2); opacity: 1; stroke-dasharray: 4 3; animation: map-trace .22s ease-out both; }
 .route-map-connectors marker path { fill: var(--color-accent-2); }
 @keyframes map-trace { from { opacity: 0; } to { opacity: 1; } }
@@ -235,7 +235,11 @@ body::before { opacity: 0; }
 /* The only multi-column rule for the map grid (two columns once the canvas is 30rem wide); the connector routing in
    RouteDiagram.tsx expects one or two columns. */
 @container (min-width: 30rem) {
-  .route-map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1rem; }
+  .route-map-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(2.5rem, 6cqi, 3rem) clamp(2.75rem, 6cqi, 3.5rem);
+    padding: 1rem;
+  }
 }
 @media (max-width: 40rem) {
   .arcade-route-tabs > .quest-tabs__list > [role="tab"] { flex-basis: 8.25rem; }

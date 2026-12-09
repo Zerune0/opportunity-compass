@@ -20,6 +20,11 @@ type Props = {
 
 type Edge = { from: string; to: string };
 type Box = { left: number; right: number; top: number; bottom: number; centerX: number; centerY: number };
+type Connection = Edge & { start: Box; end: Box };
+
+function trackPosition(min: number, max: number, tracks: Connection[], connection: Connection) {
+  return min + (max - min) * (tracks.indexOf(connection) + 1) / (tracks.length + 1);
+}
 
 /** Keep a newly available successor next to its prerequisite when ordering parallel branches. */
 function branchOrder(steps: RouteStep[]) {
@@ -52,34 +57,47 @@ function connectorPaths(canvas: HTMLDivElement, edges: Edge[]) {
       centerX: left + rect.width / 2, centerY: top + rect.height / 2,
     });
   }
+  const connections = edges.flatMap(edge => {
+    const start = boxes.get(edge.from);
+    const end = boxes.get(edge.to);
+    const forward = start && end && (start.top < end.top || (start.top === end.top && start.left < end.left));
+    return forward ? [{ ...edge, start, end }] : [];
+  });
   const columns = Array.from(new Map(Array.from(boxes.values(), box => [box.left, box])).values()).sort((a, b) => a.left - b.left);
-  const singleColumn = columns.length === 1;
-  const centralGutter = columns.length > 1 ? (columns[0].right + columns[1].left) / 2 : 0;
-  return edges.flatMap(({ from, to }, index) => {
-    const start = boxes.get(from);
-    const end = boxes.get(to);
-    if (!start || !end) return [];
-    const lane = (index % 3 - 1) * 4;
-    let path;
-    if (singleColumn) {
-      const side = start.left / 2 + lane;
-      path = `M ${start.left} ${start.centerY + 6} H ${side} V ${end.centerY - 6} H ${end.left - 2}`;
-    } else if (start.top === end.top && end.left > start.right && end.left - start.right < start.right - start.left) {
-      path = `M ${start.right} ${start.centerY} H ${end.left - 2}`;
-    } else if (end.top > start.bottom && end.top - start.bottom < 45) {
-      // Adjacent rows only need the space between their cards.
-      const gap = (start.bottom + end.top) / 2 + lane;
-      path = `M ${start.centerX} ${start.bottom} V ${gap} H ${end.centerX} V ${end.top - 2}`;
-    } else {
-      // Cross rows in the gutters so the connectors never pass under a label.
-      const below = start.bottom + 9 + lane;
-      const above = end.top - 9 + lane;
-      const side = centralGutter + lane;
-      path = start.top === end.top
-        ? `M ${start.centerX} ${start.bottom} V ${below} H ${end.centerX} V ${end.bottom + 2}`
-        : `M ${start.centerX} ${start.bottom} V ${below} H ${side} V ${above} H ${end.centerX} V ${end.top - 2}`;
+  const rows = Array.from(new Map(Array.from(boxes.values(), box => [box.top, box])).values()).sort((a, b) => a.top - b.top);
+  const rowNumber = new Map(rows.map((row, index) => [row.top, index]));
+  const descending = connections.filter(({ start, end }) => end.top > start.top);
+  // Adjacent and longer links share the same set of tracks in each row gap.
+  const rowTracks = rows.slice(0, -1).map((row, index) =>
+    descending.filter(({ start, end }) => start.top === row.top || end.top === rows[index + 1].top),
+  );
+  const throughGutter = descending.filter(({ start, end }) => rowNumber.get(end.top)! - rowNumber.get(start.top)! > 1);
+  const gapY = (index: number, connection: Connection) =>
+    trackPosition(rows[index].bottom + 5, rows[index + 1].top - 5, rowTracks[index], connection);
+
+  return connections.map(connection => {
+    const { from, to, start, end } = connection;
+    if (start.top === end.top) {
+      return { from, to, path: `M ${start.right} ${start.centerY} H ${end.left - 2}` };
     }
-    return [{ from, to, path }];
+    const outgoing = descending.filter(link => link.from === from);
+    const incoming = descending.filter(link => link.to === to);
+    if (columns.length === 1) {
+      const side = trackPosition(5, start.left - 5, connections, connection);
+      const leave = trackPosition(start.centerY, start.centerY + 18, outgoing, connection);
+      const arrive = trackPosition(end.centerY - 18, end.centerY, incoming, connection);
+      return { from, to, path: `M ${start.left} ${leave} H ${side} V ${arrive} H ${end.left - 2}` };
+    }
+    // Separate entry and exit points so arrows with a common node remain individually visible.
+    const startX = trackPosition(start.centerX - 24, start.centerX + 24, outgoing, connection);
+    const endX = trackPosition(end.centerX - 24, end.centerX + 24, incoming, connection);
+    const startRow = rowNumber.get(start.top)!;
+    const endRow = rowNumber.get(end.top)!;
+    const below = gapY(startRow, connection);
+    const path = endRow === startRow + 1
+      ? `M ${startX} ${start.bottom} V ${below} H ${endX} V ${end.top - 2}`
+      : `M ${startX} ${start.bottom} V ${below} H ${trackPosition(columns[0].right + 5, columns[1].left - 5, throughGutter, connection)} V ${gapY(endRow - 1, connection)} H ${endX} V ${end.top - 2}`;
+    return { from, to, path };
   });
 }
 

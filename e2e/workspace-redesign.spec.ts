@@ -266,10 +266,33 @@ test("desktop map shows the main dependency chain and Next Step side by side", a
   const notebookBox = (await notebook.boundingBox())!;
   const asideBox = (await page.locator(".map-next-step").boundingBox())!;
   expect(pythonBox.y).toBeCloseTo(startBox.y, 0);
-  expect(notebookBox.y).toBeGreaterThan(pythonBox.y);
+  expect(notebookBox.y - (startBox.y + startBox.height)).toBeGreaterThanOrEqual(40);
+  expect(pythonBox.x - (startBox.x + startBox.width)).toBeGreaterThanOrEqual(44);
   expect(notebookBox.x).toBeCloseTo(startBox.x, 0);
   expect(asideBox.x).toBeGreaterThan(notebookBox.x + notebookBox.width);
   await expect.poll(() => diagram.locator(".route-map-connectors > path").count()).toBeGreaterThan(3);
+  const submit = diagram.getByRole("button", { name: /Submit application/ });
+  const arrivalPoints = await submit.evaluate(node => {
+    const canvas = node.closest(".route-map-canvas")!;
+    const origin = canvas.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return [...canvas.querySelectorAll<SVGPathElement>(".route-map-connectors > path")]
+      .map(path => path.getPointAtLength(path.getTotalLength()))
+      .filter(point => Math.abs(point.y - (box.top - origin.top - 2)) < 1 &&
+        point.x > box.left - origin.left && point.x < box.right - origin.left)
+      .map(point => point.x);
+  });
+  expect(arrivalPoints.length).toBeGreaterThan(1);
+  expect(new Set(arrivalPoints.map(Math.round)).size).toBe(arrivalPoints.length);
+
+  const stepCards = await page.locator(".rpg-steps > li").all();
+  expect(stepCards.length).toBeGreaterThan(1);
+  for (const card of stepCards) {
+    await expect(card.getByText("Time and cost", { exact: true })).toBeVisible();
+    await expect(card.getByText("Evidence you can record", { exact: true })).toBeVisible();
+    await expect(card.getByText("Depends on", { exact: true })).toBeVisible();
+    await expect(card.locator("summary", { hasText: "Step details" })).toHaveCount(0);
+  }
 });
 
 test("Journal edits its real task title and completes it from the overview", async ({ page }) => {
