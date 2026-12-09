@@ -292,7 +292,8 @@ body::before { opacity: 0; }
 .quest-board .quest-card-list > .rpg-card:hover { border-color: var(--color-accent); }
 .passport-sample-list { display: grid; gap: var(--space-sm); padding: 0; margin: 0; }
 .passport-sample-background { padding-block-start: var(--space-xs); border-block-start: 1px solid var(--color-rule); }
-.passport-sample-background h4 { font-size: var(--text-sm); color: var(--color-ink); }
+.passport-sample-background > summary { font-size: var(--text-sm); color: var(--color-ink); cursor: pointer; }
+.passport-sample-background[open] > summary { margin-block-end: var(--space-xs); }
 
 /* Skill Passport */
 .passport-workspace .passport-summary { gap: .8rem 1rem; }
@@ -477,3 +478,8 @@ body::before { opacity: 0; }
   .quest-category-shortcuts > .rpg-button { padding-inline: .55rem; font-size: var(--text-sm); }
   .evidence-filters > * { flex-basis: 7rem; }
 }
+
+/* Map step cards: the time-and-cost fact stays visible as one compact box; the rest opens under "Step details". */
+.rpg-step-panel__facts--summary { display: flex; flex-wrap: wrap; margin-block: var(--space-xs); }
+.rpg-step-panel__facts--summary > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-xs); padding: var(--space-xs) var(--space-sm); }
+.rpg-step-details > summary { cursor: pointer; }

@@ -315,11 +315,18 @@ test("desktop map shows the main dependency chain and Next Step side by side", a
 
   const stepCards = await page.locator(".rpg-steps > li").all();
   expect(stepCards.length).toBeGreaterThan(1);
+  // Each step card shows its kind and time and cost; the rest stays folded under "Step details" until opened.
   for (const card of stepCards) {
+    await expect(card.getByRole("heading", { level: 3 })).toBeVisible();
+    await expect(card.locator(".rpg-step-panel__tags .rpg-tag").first()).toBeVisible();
     await expect(card.getByText("Time and cost", { exact: true })).toBeVisible();
+    await expect(card.getByText("Evidence you can record", { exact: true })).toBeHidden();
+    await expect(card.getByText("Depends on", { exact: true })).toBeHidden();
+    const summary = card.locator("summary", { hasText: "Step details" });
+    await expect(summary).toHaveCount(1);
+    await summary.click();
     await expect(card.getByText("Evidence you can record", { exact: true })).toBeVisible();
     await expect(card.getByText("Depends on", { exact: true })).toBeVisible();
-    await expect(card.locator("summary", { hasText: "Step details" })).toHaveCount(0);
   }
 });
 

@@ -222,60 +222,69 @@ export function SampleProfiles({ profile, onChange }: {
           </div>
         </QuestCard>
       )}
-      <ul className="rpg-plain-list passport-sample-list">
-        {sampleProfiles.map(({ profile: sample, problems }) => (
-          <li key={sample.id}>
-            <QuestCard className="rpg-stack" aria-labelledby={`sample-${sample.id}-name`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="rpg-stack min-w-0">
-                  <div className="rpg-row">
-                    <h3 id={`sample-${sample.id}-name`}>{sampleStudentName(sample.display_name, t)}</h3>
-                    <StatusTag tone="warning">{t("Sample")}</StatusTag>
+      {/* A compact list: who each sample is in one line; the background stays behind its disclosure.
+          Once a profile is loaded, the list folds away (that step is done) and can be reopened to switch. */}
+      {(() => {
+        const list = (
+          <ul className="rpg-plain-list passport-sample-list">
+            {sampleProfiles.map(({ profile: sample, problems }) => (
+              <li key={sample.id}>
+                <QuestCard className="rpg-stack" aria-labelledby={`sample-${sample.id}-name`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="rpg-stack min-w-0">
+                      <div className="rpg-row">
+                        <h3 id={`sample-${sample.id}-name`}>{sampleStudentName(sample.display_name, t)}</h3>
+                        <StatusTag tone="warning">{t("Sample")}</StatusTag>
+                      </div>
+                      <p className="rpg-small">{sampleSummary(sample, t, ui)}</p>
+                    </div>
+                    {problems.length === 0 && (
+                      <RpgButton
+                        disabled={!ready || pending !== undefined}
+                        onClick={(event) => request({ kind: "load", profile: sample }, event.currentTarget)}
+                      >
+                        {t("Load {name}", { name: sampleStudentName(sample.display_name, t) })}
+                      </RpgButton>
+                    )}
                   </div>
-                  <p className="rpg-small">{sampleSummary(sample, t, ui)}</p>
-                </div>
-                {problems.length === 0 && (
-                  <RpgButton
-                    disabled={!ready || pending !== undefined}
-                    onClick={(event) => request({ kind: "load", profile: sample }, event.currentTarget)}
-                  >
-                    {t("Load {name}", { name: sampleStudentName(sample.display_name, t) })}
-                  </RpgButton>
-                )}
-              </div>
-              {sample.id === "sample-maya" && (
-                <section className="rpg-stack passport-sample-background">
-                  <h4>{t("About Maya · background and goals")}</h4>
-                  <div className="rpg-stack">
-                    <p>{t("Maya is a fictional 16-year-old student in grade 11 at Example Bay High School in urban California. She is a US citizen from a low-income family and is a first-generation student.")}</p>
-                    <p>{t("She is interested in computer science and climate. She has started learning Python through introductory exercises on her phone. This is self-reported learning; no project portfolio or independently verified evidence is recorded.")}</p>
-                    <p>{t("She works after school and studies in short sessions. Her recorded availability is four hours per week, with a budget of $20. She has a smartphone, but no laptop is recorded.")}</p>
-                    <p>{t("She takes the bus and can travel up to 45 minutes each way. Opportunities need to fit her time, budget, transport and device access as well as her academic eligibility.")}</p>
-                    <p>{t("Use this sample to explore a practical next step in her interests and see how organizer support can change what is reachable. This background is fictional demo context, not an assessment of a real student.")}</p>
-                  </div>
-                </section>
-              )}
-              {additionalBackgrounds[sample.id] && (
-                <section className="rpg-stack passport-sample-background">
-                  <h4>{t("About {name} · background and goals", { name: additionalBackgrounds[sample.id].name })}</h4>
-                  <div className="rpg-stack">
-                    {additionalBackgrounds[sample.id].paragraphs.map((paragraph) => (
-                      <p key={paragraph}>{ui(paragraph)}</p>
-                    ))}
-                    <p>{t("This background is fictional demo context, not an assessment of a real student.")}</p>
-                  </div>
-                </section>
-              )}
-              {problems.length > 0 && (
-                <div>
-                  <p>{t("This sample profile cannot be loaded:")}</p>
-                  <ul className="rpg-list">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
-                </div>
-              )}
-            </QuestCard>
-          </li>
-        ))}
-      </ul>
+                  {sample.id === "sample-maya" && (
+                    <details className="passport-sample-background">
+                      <summary>{t("About Maya · background and goals")}</summary>
+                      <div className="rpg-stack">
+                        <p>{t("Maya is a fictional 16-year-old student in grade 11 at Example Bay High School in urban California. She is a US citizen from a low-income family and is a first-generation student.")}</p>
+                        <p>{t("She is interested in computer science and climate. She has started learning Python through introductory exercises on her phone. This is self-reported learning; no project portfolio or independently verified evidence is recorded.")}</p>
+                        <p>{t("She works after school and studies in short sessions. Her recorded availability is four hours per week, with a budget of $20. She has a smartphone, but no laptop is recorded.")}</p>
+                        <p>{t("She takes the bus and can travel up to 45 minutes each way. Opportunities need to fit her time, budget, transport and device access as well as her academic eligibility.")}</p>
+                        <p>{t("Use this sample to explore a practical next step in her interests and see how organizer support can change what is reachable. This background is fictional demo context, not an assessment of a real student.")}</p>
+                      </div>
+                    </details>
+                  )}
+                  {additionalBackgrounds[sample.id] && (
+                    <details className="passport-sample-background">
+                      <summary>{t("About {name} · background and goals", { name: additionalBackgrounds[sample.id].name })}</summary>
+                      <div className="rpg-stack">
+                        {additionalBackgrounds[sample.id].paragraphs.map((paragraph) => (
+                          <p key={paragraph}>{ui(paragraph)}</p>
+                        ))}
+                        <p>{t("This background is fictional demo context, not an assessment of a real student.")}</p>
+                      </div>
+                    </details>
+                  )}
+                  {problems.length > 0 && (
+                    <div>
+                      <p>{t("This sample profile cannot be loaded:")}</p>
+                      <ul className="rpg-list">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+                    </div>
+                  )}
+                </QuestCard>
+              </li>
+            ))}
+          </ul>
+        );
+        return profile
+          ? <details><summary>{t("Switch to another sample student ({count})", { count: sampleProfiles.length })}</summary>{list}</details>
+          : list;
+      })()}
       <div>
         <RpgButton
           variant="secondary"
