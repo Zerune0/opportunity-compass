@@ -3743,7 +3743,6 @@
   "connect.cloud.review.reason.quest.deadline_passed": "The application deadline has passed",
   "connect.cloud.publisher.quest_reason.deadline_passed": "The application deadline has passed.",
   "shell.more": "More",
-  "quests.board.preview": "Selected opportunity",
   "quests.board.fullDetails": "Open full details",
   "passport.sections": "Passport sections",
   "passport.linkedEvidence": "Linked evidence: {count}",

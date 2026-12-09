@@ -98,6 +98,13 @@
   border-radius: var(--radius-card);
 }
 .quest-card__more-facts, .quest-board .quest-card__actions > :is(a, button) { position: relative; z-index: 1; }
+/* Text sits above the stretched title link, so it can be selected and copied; the card's empty areas and the title
+   still open the preview. */
+.quest-board .quest-card :is(.quest-card__summary, .quest-card__organizer, .quest-card__facts dd, .quest-card__reason) {
+  position: relative;
+  z-index: 1;
+  cursor: text;
+}
 .quest-board .quest-card__actions { margin-block-start: auto; }
 html:has(.quest-board-detail[open]) { overflow: hidden; }
 .quest-board-detail.rpg-dialog {

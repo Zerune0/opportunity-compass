@@ -123,7 +123,7 @@ export function QuestAssessment({ opportunity, context, embedded = false }: {
  </section>
  <h2 className="quest-assessment-title">{t("quests.assessment.title")}</h2>
  <QuestTabs syncUrl={!embedded} tabs={[
-  { id: "eligibility", label: t("quests.tabs.eligibility"), content: <>
+  { id: "eligibility", label: t("quests.tabs.eligibility"), badge: eligibility ? t(eligibilityKeys[eligibility.overall]) : undefined, content: <>
  <div className="quest-overview">
  <section className="rpg-card" style={{ minWidth: 0 }}><h2>{organizerDemo ? t("quests.elig.organizerDemoTitle") : posted ? t("quests.elig.posterTitle") : opportunity.is_sample ? t("quests.elig.catalogSampleTitle") : t("quests.elig.officialTitle")}</h2>{!posted && opportunity.is_sample && <p className="rpg-muted">{t("quests.elig.catalogSampleNote")}</p>}{posted && <p className="rpg-muted">{organizerDemo ? t("quests.elig.organizerDemoNote") : t("quests.elig.posterNote")}</p>}<p>{!opportunity.requirements.length ? (posted ? t("quests.elig.noneRecorded") : t("quests.compare.noOfficialRequirements")) : eligibility ? t(eligibilityKeys[eligibility.overall]) : t("quests.elig.noProfile")}</p>
  {!opportunity.requirements.length && <p>{posted ? t("quests.elig.noneEntered") : t("quests.elig.noneOfficialEntered")} {t("quests.elig.confirm")}</p>}
