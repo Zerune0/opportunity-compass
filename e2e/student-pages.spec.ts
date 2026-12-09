@@ -132,7 +132,8 @@ for (const view of ["adventure", "classic"] as const) {
       await expect(card.getByRole("heading", { name: stepTitle, exact: true })).toBeVisible();
       await expect(card.getByRole("heading", { level: 2 })).toBeFocused();
     } else {
-      await expect(routes.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${stepTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }) })).toBeFocused();
+      await expect(node).toHaveAttribute("data-step-number", "1");
+      await expect(routes.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^1\\. ${stepTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }) })).toBeFocused();
     }
 
     // Other opportunities are folded, with a count.
