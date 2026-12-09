@@ -290,14 +290,21 @@ test("Journal edits its real task title and completes it from the overview", asy
   await expect(task).not.toBeChecked();
 
   await page.getByRole("tab", { name: "Overview" }).click();
+  // Maya's Overview lists two tasks (the Python step is covered by her course): the edited statement, then the notebook.
   const nextAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "Next action" }) });
-  const before = await nextAction.getByRole("checkbox").count();
+  const notebook = nextAction.getByRole("checkbox", { name: /Explore one public climate dataset/ });
+  await expect(nextAction.getByRole("checkbox")).toHaveCount(2);
+  // A task follows: focus moves to it, and the status line says what was done (the task title is marked English).
   await page.getByRole("checkbox", { name: /Review the sample statement/ }).click();
   await expect(page.getByRole("checkbox", { name: /Review the sample statement/ })).toHaveCount(0);
-  // Focus moves to the task now in its place (or the heading when none is left), and the status line says what was done.
   await expect(nextAction.getByRole("status")).toHaveText("Marked done: Review the sample statement");
-  if (before > 1) await expect(nextAction.getByRole("checkbox").first()).toBeFocused();
-  else await expect(nextAction.getByRole("heading", { name: "Next action" })).toBeFocused();
+  await expect(nextAction.getByRole("status").locator('[lang="en"]')).toHaveText("Review the sample statement");
+  await expect(notebook).toBeFocused();
+  // No task left: focus moves to the Next action heading.
+  await notebook.click();
+  await expect(nextAction.getByRole("checkbox")).toHaveCount(0);
+  await expect(nextAction.getByRole("status")).toContainText("Explore one public climate dataset");
+  await expect(nextAction.getByRole("heading", { name: "Next action" })).toBeFocused();
   await page.getByRole("tab", { name: /^Applications/ }).click();
   await expect(task).toBeChecked();
 });
@@ -328,5 +335,6 @@ test("Connect with sharing on offers a real Stop sharing button that turns it of
   await stop.click();
   await expect(page.getByRole("status")).toContainText("Stopped sharing everything");
   await expect(page.getByText("Sharing is off", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Choose what to share", exact: true })).toBeVisible();
+  // The pressed button is gone; focus moves to the link that replaced it, not to the page body.
+  await expect(page.getByRole("link", { name: "Choose what to share", exact: true })).toBeFocused();
 });

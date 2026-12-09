@@ -59,7 +59,9 @@ export function JournalPage() {
   const [selectedId, setSelectedId] = useState<string>();
   // Overview "Next action": ticking a task removes it from the list, so focus moves to the task now in its place (or
   // the heading when none is left) and a status line says what was done.
-  const [taskStatus, setTaskStatus] = useState("");
+  // The ticked task's title (stored English catalog text) for the status line; cleared first so the same title is
+  // announced again when it is ticked again.
+  const [doneTitle, setDoneTitle] = useState<string>();
   const focusTaskAt = useRef<number>(undefined);
   const nextActionList = useRef<HTMLUListElement>(null);
   const nextActionHeading = useRef<HTMLHeadingElement>(null);
@@ -125,14 +127,19 @@ export function JournalPage() {
                 <div className="rpg-stack">
                   <section className="rpg-card">
                     <h2 ref={nextActionHeading} tabIndex={-1}>{t("journal.nextAction")}</h2>
-                    <p role="status" className="sr-only">{taskStatus}</p>
+                    <p role="status" className="sr-only">{doneTitle && (() => {
+                      const [before, after = ""] = t("journal.overview.taskDone", { title: "\u0000" }).split("\u0000");
+                      return <>{before}<span lang="en">{doneTitle}</span>{after}</>;
+                    })()}</p>
                     {next ? <ul ref={nextActionList} className="rpg-list journal-overview-tasks">{tasks.slice(0, 4).map(({ entry, task, opportunity }, index) =>
                       <li key={`${entry.id}:${task.id}`}>
                         <label className="rpg-check">
                           <input type="checkbox" checked={task.done} onChange={event => {
                             toggleJournalTask(profile.id, entry.opportunity_id, task.id, event.target.checked, context.today);
                             if (event.target.checked) {
-                              setTaskStatus(t("journal.overview.taskDone", { title: splitTaskTitle(task.title).title }));
+                              const title = splitTaskTitle(task.title).title;
+                              setDoneTitle(undefined);
+                              window.setTimeout(() => setDoneTitle(title), 50);
                               focusTaskAt.current = index;
                             }
                             refresh();

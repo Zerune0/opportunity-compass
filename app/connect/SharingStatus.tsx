@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { useTranslation } from "@/components/rpg/translation";
 import { protectionFor } from "@/lib/connect/protection";
@@ -19,6 +19,14 @@ export function SharingStatus() {
   const { t } = useTranslation();
   const [sharing, setSharing] = useState<boolean>();
   const [result, setResult] = useState<"done" | "failed">();
+  // Stop sharing removes the button the user just pressed: focus then moves to the link that replaces it.
+  const focusChooseLink = useRef(false);
+  const chooseLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (sharing !== false || !focusChooseLink.current) return;
+    focusChooseLink.current = false;
+    chooseLink.current?.focus();
+  }, [sharing]);
   useEffect(() => {
     const refresh = () => setSharing(readSharing());
     const timer = window.setTimeout(refresh);
@@ -39,6 +47,7 @@ export function SharingStatus() {
     }
     clearShareSettings(profile.id, localToday());
     const stillSharing = readSharing();
+    focusChooseLink.current = !stillSharing;
     setSharing(stillSharing);
     setResult(stillSharing ? "failed" : "done");
   }
@@ -52,7 +61,7 @@ export function SharingStatus() {
           <p id="connect-sharing-help" className="rpg-small rpg-muted">{t("connect.home.share_desc")}</p>
         </div>
         {/* Off: a plain link to the per-field settings. On: a real button that stops sharing (clearShareSettings). */}
-        {sharing === false && <Link href="/connect/talent#share-heading" className="v2-outline-button connect-sharing__action"
+        {sharing === false && <Link ref={chooseLink} href="/connect/talent#share-heading" className="v2-outline-button connect-sharing__action"
           aria-describedby="connect-sharing-help">{t("arcade.connect.choose")} <ArcadeIcon name="arrow" /></Link>}
         {sharing === true && <button type="button" className="v2-outline-button connect-sharing__action"
           aria-describedby="connect-sharing-help" onClick={stopSharing}>{t("arcade.connect.stop")}</button>}
