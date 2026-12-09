@@ -5,7 +5,13 @@ test("manifest, favicon and Apple touch icons load at their declared sizes", asy
   await page.goto("/");
   const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
   expect(manifestHref).toBeTruthy();
-  const manifest = await (await page.request.get(manifestHref!)).json() as { icons: { src: string; sizes: string; purpose?: string }[] };
+  const manifest = await (await page.request.get(manifestHref!)).json() as {
+    icons: { src: string; sizes: string; purpose?: string }[]; background_color: string; theme_color: string;
+  };
+  // Manifest colours match the page's theme colour (the --color-paper token), which the opaque icons use too.
+  const themeColor = await page.locator('meta[name="theme-color"]').getAttribute("content");
+  expect(themeColor).toBe("#0d0e19");
+  expect([manifest.background_color, manifest.theme_color]).toEqual([themeColor, themeColor]);
   expect(manifest.icons.map(icon => icon.purpose ?? "any")).toEqual(["any", "any", "maskable"]);
   // The maskable icon is its own file (logo inside the safe zone), not the "any" icon reused.
   expect(new Set(manifest.icons.map(icon => icon.src)).size).toBe(3);
