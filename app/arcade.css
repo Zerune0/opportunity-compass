@@ -360,20 +360,8 @@ body::before { opacity: 0; }
 .connect-sharing__row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .connect-settings-link { display: inline-flex; align-items: center; align-self: start; min-height: 44px; gap: .4rem; }
 .connect-settings-link .arcade-icon { width: .85rem; }
-.connect-switch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: end;
-  flex: none;
-  inline-size: 3rem;
-  min-block-size: 44px;
-  border: 1px solid var(--color-accent-2);
-  border-radius: 999px;
-  padding: .25rem;
-  background: #11454d;
-  cursor: pointer;
-}
-.connect-switch > span { inline-size: 1.12rem; block-size: 1.12rem; border-radius: 50%; background: var(--color-ink); }
+.connect-sharing__action { flex: none; gap: .4rem; }
+.connect-sharing__action .arcade-icon { width: .85rem; color: inherit; }
 .data-workspace, .data-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
 .data-overview-facts { gap: 0; }
 .data-overview-facts > div {
@@ -408,7 +396,6 @@ body::before { opacity: 0; }
 .arcade-screen .route-map-diagram .map-opportunity { grid-template-columns: minmax(0, 1fr); }
 .route-map-diagram .map-head-actions { gap: .4rem .6rem; }
 .route-map-diagram .map-head-actions > a { min-height: var(--control); padding: .35rem .65rem; font-size: var(--text-sm); }
-.connect-switch[aria-checked="false"] { justify-content: start; border-color: var(--arcade-control-border); background: var(--color-paper-3); }
 .journal-task-actions { justify-content: space-between; }
 .journal-task-edit { align-items: end; padding-block: .5rem; }
 .journal-task-edit label { flex: 1 1 12rem; }

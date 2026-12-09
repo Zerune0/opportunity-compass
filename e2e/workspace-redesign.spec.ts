@@ -287,9 +287,28 @@ test("Journal edits its real task title and completes it from the overview", asy
 test("Connect starts with sharing off and opens the per-field settings", async ({ page }) => {
   await loadSampleStudent(page, "Maya");
   await page.goto("/connect");
-  const toggle = page.getByRole("switch", { name: "Share selected profile information" });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await toggle.click();
+  // Off: a plain link (no switch role) that opens the per-field settings.
+  await expect(page.getByText("Sharing is off", { exact: true })).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop sharing" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Choose what to share", exact: true }).click();
   await expect(page).toHaveURL(/\/connect\/talent#share-heading$/);
   await expect(page.getByRole("heading", { name: "What I share" })).toBeVisible();
+});
+
+test("Connect with sharing on offers a real Stop sharing button that turns it off", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/connect/talent#share-heading");
+  const share = page.getByRole("region", { name: "What I share" });
+  // A protected (younger) profile first ticks a confirmation, which unlocks the item checkboxes; either way, share one item.
+  await share.getByRole("checkbox").first().check();
+  const next = share.getByRole("checkbox").nth(1);
+  if (await next.isEnabled() && !(await next.isChecked())) await next.check();
+  await page.goto("/connect");
+  await expect(page.getByText("Sharing selected profile information", { exact: true })).toBeVisible();
+  const stop = page.getByRole("button", { name: "Stop sharing" });
+  await stop.click();
+  await expect(page.getByRole("status")).toContainText("Stopped sharing everything");
+  await expect(page.getByText("Sharing is off", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Choose what to share", exact: true })).toBeVisible();
 });

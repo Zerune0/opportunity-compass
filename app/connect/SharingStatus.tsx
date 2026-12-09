@@ -51,18 +51,11 @@ export function SharingStatus() {
           <p><strong>{sharing === undefined ? t("arcade.connect.loading") : t(sharing ? "arcade.connect.enabled" : "arcade.connect.disabled")}</strong></p>
           <p id="connect-sharing-help" className="rpg-small rpg-muted">{t("connect.home.share_desc")}</p>
         </div>
-        {sharing !== undefined && <Link href="/connect/talent#share-heading" role="switch" aria-checked={sharing}
-          aria-label={t("arcade.connect.toggle")} aria-describedby="connect-sharing-help" className="connect-switch"
-          onClick={event => {
-            if (!sharing || !readSharing()) return;
-            event.preventDefault();
-            stopSharing();
-          }}
-          onKeyDown={event => {
-            if (event.key !== " ") return;
-            event.preventDefault();
-            event.currentTarget.click();
-          }}><span aria-hidden="true" /></Link>}
+        {/* Off: a plain link to the per-field settings. On: a real button that stops sharing (clearShareSettings). */}
+        {sharing === false && <Link href="/connect/talent#share-heading" className="v2-outline-button connect-sharing__action"
+          aria-describedby="connect-sharing-help">{t("arcade.connect.choose")} <ArcadeIcon name="arrow" /></Link>}
+        {sharing === true && <button type="button" className="v2-outline-button connect-sharing__action"
+          aria-describedby="connect-sharing-help" onClick={stopSharing}>{t("arcade.connect.stop")}</button>}
       </div>
       <Link href="/connect/talent#share-heading" className="connect-settings-link">{t("connect.talent.share_heading")} <ArcadeIcon name="arrow" /></Link>
       {result && <p role="status">{t(result === "failed" ? "connect.talent.stop_failed" : "connect.talent.stop_done")}</p>}
