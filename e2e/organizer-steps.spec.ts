@@ -18,6 +18,13 @@ test("sample What-if step bar: upcoming steps are text, reached steps stay click
   await expect(steps.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "step");
   await expect(steps.getByText("(Not started)")).toHaveCount(2);
   await expect(page).toHaveTitle("Step 1 of 3: Settings – Organizer (Simulated) – Opportunity Compass");
+  // "See results" comes after the settings in DOM (reading and tab) order, not before them.
+  const seeResultsAfterSettings = await page.evaluate(() => {
+    const settings = document.getElementById("controls-heading");
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent?.includes("See results"));
+    return Boolean(settings && button && settings.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(seeResultsAfterSettings).toBe(true);
 
   await page.getByRole("button", { name: "See results" }).click();
   await expect(page).toHaveURL(/[?&]step=2/);

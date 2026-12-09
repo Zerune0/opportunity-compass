@@ -32,7 +32,7 @@ test("zh: sample What-if steps 1–3 are in Chinese, keep the sample / simulated
   const errors = collectConsoleErrors(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openIn(page, "zh", "/organizer");
-  await expect(page.getByRole("heading", { level: 1, name: "主办方假设分析" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "主办方", exact: true })).toBeVisible();
   await expect(page.getByText("模拟结果，不代表真实影响。")).toBeVisible();
   // The one-line bottom line is visible; the full definition is in the InfoTip panel (closed).
   await expect(page.getByRole("note").filter({ hasText: "可达不等于录取。" }).first()).toBeVisible();
@@ -57,12 +57,12 @@ test("zh: sample What-if steps 1–3 are in Chinese, keep the sample / simulated
 
 test("switching language on step 1 keeps the typed budget and translates the error", async ({ page }) => {
   await openIn(page, "es", "/organizer");
-  await expect(page.getByRole("heading", { level: 1, name: "Análisis de escenarios para organizadores" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Organizadores", exact: true })).toBeVisible();
   const budget = page.getByLabel("Presupuesto (USD, Muestra)");
   await budget.fill("");
   await expect(page.getByText("Ingresa un presupuesto (dólares estadounidenses, 0 o más).").first()).toBeVisible();
   await page.getByRole("combobox", { name: /Language|语言|Idioma/ }).selectOption("zh");
-  await expect(page.getByRole("heading", { level: 1, name: "主办方假设分析" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "主办方", exact: true })).toBeVisible();
   await expect(page.getByText("请输入预算（美元，0 或以上）。").first()).toBeVisible();
   await page.getByLabel("预算（美元，示例）").fill("250");
   await page.getByRole("combobox", { name: /Language|语言|Idioma/ }).selectOption("es");

@@ -8,11 +8,18 @@ test("keyboard navigation opens map steps and switches Quest Details tabs", asyn
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/map\\?opp=${DEMO_OPPORTUNITY_ID}$`));
 
-  const map = page.locator(".rpg-route-svg");
-  const start = map.getByRole("listitem", { name: /Start here/ });
-  await start.focus();
+  const map = page.locator(".route-map-grid");
+  // Start and destination are labels, not tab stops: the first step is the one step button in the tab order.
+  await expect(map.locator('[data-map-id="map-start"]')).not.toHaveAttribute("tabindex");
+  await expect(map.locator('[data-map-id="map-end"]')).not.toHaveAttribute("tabindex");
+  await expect(map.locator('[tabindex="0"]')).toHaveCount(1);
+  const firstStep = map.getByRole("button", { name: /Finish an intro Python exercise set/ });
+  await expect(firstStep).toHaveAttribute("tabindex", "0");
+  await firstStep.focus();
   await page.keyboard.press("ArrowDown");
-  const firstStep = map.getByRole("listitem", { name: /Step 2 of/ });
+  await expect(firstStep).not.toBeFocused();
+  await expect(map.locator('[tabindex="0"]')).toBeFocused();
+  await page.keyboard.press("Home");
   await expect(firstStep).toBeFocused();
   await page.keyboard.press("Enter");
   const stepDetails = page.locator(".map-next-step");
@@ -82,10 +89,10 @@ test("reduced-motion preference removes heading and map motion", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/map");
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
-  expect(await page.locator(".rpg-head h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
+  expect(await page.locator(".arcade-heading h1").evaluate((el) => getComputedStyle(el, "::after").animationName)).toBe("none");
 
   await page.getByRole("button", { name: "Load Sample student Maya and show the map" }).click();
-  const mapNode = page.locator(".rpg-map-node rect").first();
+  const mapNode = page.locator(".rpg-map-node").first();
   await expect(mapNode).toBeVisible();
   const motion = await mapNode.evaluate((el) => {
     const style = getComputedStyle(el);

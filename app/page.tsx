@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArcadeIcon } from "@/components/rpg/ArcadeIcon";
 import { InfoTip } from "@/components/rpg/InfoTip";
 import { isDemoMode } from "@/lib/data";
 import { T } from "@/components/rpg/translation";
@@ -18,11 +19,11 @@ export default function Home() {
   // 正式模式下首页不放 Connect 入口：本地示例演示只在演示模式里有意义，真实 Connect 等有审核人员后再开放。
   const showConnect = isDemoMode();
   return (
-    <div className="rpg-stack home-refresh">
+    <div className="arcade-screen rpg-stack home-refresh">
       <section className="home-hero" aria-labelledby="home-title">
         <div className="rpg-stack home-intro">
-        <p className="home-eyebrow"><T id="home.eyebrow" /></p>
-        <h1 id="home-title"><T id="home.title.line1" /><br /><span><T id="home.title.line2" /></span></h1>
+        <p className="home-eyebrow"><ArcadeIcon name="compass" /><T id="home.eyebrow" /></p>
+        <h1 id="home-title"><T id="home.title.line1" /><br /><span className="home-title-accent"><T id="home.title.line2" /></span></h1>
         <p className="home-description"><T id="home.description" /></p>
         <div className="rpg-row home-actions">
           <Link href="/quests" className="rpg-button rpg-button--primary"><T id="home.cta.explore" /> <span aria-hidden="true">→</span></Link>
@@ -30,19 +31,19 @@ export default function Home() {
         </div>
         <p className="rpg-small rpg-muted"><T id="home.noAccount" /></p>
         </div>
-        <details className="home-demo">
-          <summary><T id="home.demo.summary" /> <span className="rpg-muted"> · <T id="home.demo.count" /></span></summary>
+        <section className="home-demo" aria-labelledby="home-demo-title">
+          <h2 id="home-demo-title"><T id="home.demo.summary" /></h2>
           <ol className="home-demo-steps">{steps.map(([href, title, note]) => <li key={title}><Link href={href}><T id={title} /></Link><p className="rpg-muted"><T id={note} /></p></li>)}</ol>
           <p className="rpg-small rpg-muted"><T id="home.demo.boundary" /></p>
-        </details>
+        </section>
       </section>
 
       <section aria-labelledby="journey-title" className="rpg-stack">
         <h2 id="journey-title"><T id="home.journey.title" /></h2>
         <div className="home-journey">
-          <article><span className="home-number" aria-hidden="true">01</span><h3><T id="home.journey.discover.title" /></h3><p><T id="home.journey.discover.body" /></p><Link href="/quests"><T id="home.journey.discover.link" /> →</Link></article>
-          <article><span className="home-number" aria-hidden="true">02</span><h3><T id="home.journey.understand.title" /></h3><p><T id="home.journey.understand.body" /></p><Link href="/quests"><T id="home.journey.understand.link" /> →</Link></article>
-          <article><span className="home-number" aria-hidden="true">03</span><h3><T id="home.journey.prepare.title" /></h3><p><T id="home.journey.prepare.body" /></p><Link href="/map"><T id="home.journey.prepare.link" /> →</Link></article>
+          <article><ArcadeIcon name="search" /><h3><T id="home.journey.discover.title" /></h3><p><T id="home.journey.discover.body" /></p><Link href="/quests"><T id="home.journey.discover.link" /> →</Link></article>
+          <article><ArcadeIcon name="book" /><h3><T id="home.journey.understand.title" /></h3><p><T id="home.journey.understand.body" /></p><Link href="/quests"><T id="home.journey.understand.link" /> →</Link></article>
+          <article><ArcadeIcon name="flag" /><h3><T id="home.journey.prepare.title" /></h3><p><T id="home.journey.prepare.body" /></p><Link href="/map"><T id="home.journey.prepare.link" /> →</Link></article>
         </div>
       </section>
 

@@ -3,10 +3,11 @@
 import { useTranslation } from "@/components/rpg/translation";
 
 import Link from "next/link";
+import { useState, type FormEvent } from "react";
 import { QuestCard, StatusTag } from "@/components/rpg";
 import { evidenceCoveringTask, resolveRecordDate } from "@/lib/journal";
 import { alreadyCoveredReason } from "@/lib/path";
-import { recordJournalEvent, removeJournalEntry, toggleJournalTask } from "@/lib/store";
+import { getJournalEntry, recordJournalEvent, removeJournalEntry, toggleJournalTask, upsertJournalEntry } from "@/lib/store";
 import { journalOfficialUrl } from "@/lib/official-link";
 import { CONNECT_POST_TAG, ORGANIZER_DEMO_JOURNAL_NOTE, ORGANIZER_DEMO_TAG, sampleOrigin } from "@/lib/sample-origin";
 import type { JournalEntry, JournalEvent, Opportunity, StudentProfile, ViewPreference } from "@/lib/types";
@@ -14,7 +15,7 @@ import { translateEngineText } from "@/messages/engine";
 import { FeedbackForm } from "./FeedbackForm";
 import { StatusLines } from "./StatusLines";
 import { eventLabels } from "./labels";
-import { JournalTaskTitle } from "../quests/journal-task-title";
+import { JournalTaskTitle, splitTaskTitle, SUGGESTED_TASK_MARKER } from "../quests/journal-task-title";
 
 /** Events that usually only happen after an application is submitted. */
 const AFTER_SUBMISSION: readonly JournalEvent[] = [
@@ -45,6 +46,31 @@ export function JournalEntryCard({ entry, opportunity, profileId, profile, today
   // Sample / user-posted records and placeholder addresses (example.com) are never shown as an official page.
   const officialUrl = journalOfficialUrl(opportunity, entry.official_url);
   const headingId = `journal-entry-${entry.id}`;
+  const [editingTask, setEditingTask] = useState<string>();
+  const [taskMessage, setTaskMessage] = useState<"saved" | "failed">();
+
+  function saveTask(event: FormEvent<HTMLFormElement>, taskId: string) {
+    event.preventDefault();
+    const value = String(new FormData(event.currentTarget).get("taskTitle") ?? "").trim();
+    const current = getJournalEntry(profileId, entry.opportunity_id);
+    const task = current?.tasks.find(item => item.id === taskId);
+    if (!current || !task || !value) {
+      setTaskMessage("failed");
+      return;
+    }
+    const nextTitle = splitTaskTitle(task.title).suggested ? value + SUGGESTED_TASK_MARKER : value;
+    upsertJournalEntry({
+      ...current,
+      tasks: current.tasks.map(item => item.id === taskId ? { ...item, title: nextTitle } : item),
+    });
+    const saved = getJournalEntry(profileId, entry.opportunity_id)?.tasks.some(item => item.id === taskId && item.title === nextTitle);
+    setTaskMessage(saved ? "saved" : "failed");
+    if (saved) {
+      setEditingTask(undefined);
+      onChange();
+      document.getElementById(`${headingId}-toggle-${taskId}`)?.focus();
+    }
+  }
 
   function record(event: JournalEvent, chosenDate: string) {
     // Never record a future date: the date input has max = today, and anything else falls back to today.
@@ -116,17 +142,34 @@ export function JournalEntryCard({ entry, opportunity, profileId, profile, today
               const coveredText = covering.length > 0 ? translateEngineText(locale, alreadyCoveredReason(covering)) : null;
               return (
                 <li key={task.id} data-covered={coveredText ? "true" : undefined}>
+                  <div className="rpg-row journal-task-actions">
                   <label className="rpg-check">
                     <input type="checkbox" checked={task.done} onChange={(event) => toggleTask(task.id, event.target.checked)} />
                     <span><JournalTaskTitle title={task.title} /></span>
                     <span className="rpg-muted rpg-small">{task.done ? (task.done_on ? t("Done on {date}", { date: task.done_on }) : t("Done"))
                       : coveredText ? <><StatusTag tone="success">{t("journal.task.coveredByEvidence")}</StatusTag> {coveredText}</> : t("Not done")}</span>
                   </label>
+                  <button type="button" id={`${headingId}-toggle-${task.id}`} className="v2-outline-button" aria-label={t("arcade.journal.editTask", { title: splitTaskTitle(task.title).title })}
+                    aria-expanded={editingTask === task.id} aria-controls={`${headingId}-edit-${task.id}`}
+                    onClick={() => {
+                      setTaskMessage(undefined);
+                      setEditingTask(current => current === task.id ? undefined : task.id);
+                    }}>{t("Edit")}</button>
+                  </div>
+                  <div id={`${headingId}-edit-${task.id}`} hidden={editingTask !== task.id}>
+                    {editingTask === task.id && <form className="rpg-row journal-task-edit" onSubmit={event => saveTask(event, task.id)}>
+                      <label className="rpg-field">{t("arcade.journal.taskTitle")}
+                        <input name="taskTitle" defaultValue={splitTaskTitle(task.title).title} maxLength={180} required />
+                      </label>
+                      <button type="submit" className="v2-primary-button">{t("Save changes")}</button>
+                    </form>}
+                  </div>
                 </li>
               );
             })}
           </ul>
         )}
+        {taskMessage && <p role="status">{t(taskMessage === "saved" ? "arcade.journal.taskSaved" : "arcade.journal.taskFailed")}</p>}
       </section>
 
       <details>

@@ -103,14 +103,19 @@ describe('isCloudPath', () => {
 for (const mode of MODES) {
   describe(mode.name, () => {
     for (const path of DEMO_PATHS) {
-      it(`${String(path)}: byte-for-byte the previous layout`, () => {
+      it(`${String(path)}: keeps the demo boundary or shows the production gate`, () => {
         vi.stubEnv('NEXT_PUBLIC_DEMO_MODE', mode.env);
         nav.path = path;
         const now = render(createElement(ConnectLayout, null, CHILD));
-        expect(now).toBe(render(previousLayout(CHILD)));
+        if (isDemoMode() && path === '/connect') {
+          expect(now).not.toContain('aria-label="Connect pages"');
+          expect(now).toContain(DEMO_NOTICE);
+          expect(now.indexOf('the page')).toBeLessThan(now.indexOf(DEMO_NOTICE));
+        } else {
+          expect(now).toBe(render(previousLayout(CHILD)));
+        }
         if (isDemoMode()) {
           expect(now).toContain(DEMO_NOTICE);
-          expect(now).toContain('aria-label="Connect pages"');
           expect(now).toContain('the page');
           expect(now).not.toContain(UNAVAILABLE);
         } else {

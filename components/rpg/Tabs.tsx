@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-export type TabItem = { id: string; label: string; badge?: string; content: ReactNode };
+import { ArcadeIcon, type ArcadeIconName } from "./ArcadeIcon";
+
+export type TabItem = { id: string; label: string; badge?: string; icon?: ArcadeIconName; caption?: string; content: ReactNode };
 
 /** The tab named in ?<param>= when it exists, otherwise the first tab. */
 export function tabFromSearch(search: string, ids: readonly string[], param = "tab"): string {
@@ -56,18 +58,21 @@ export function urlForTabLink(href: string, ids: readonly string[], id: string, 
  *   aria-hidden. Not an aria-label (the name must keep the visible text, axe label-content-name-mismatch), and not a
  *   separate sr-only ", " between label and badge: that span is out of flow, so browsers put a space before it and
  *   read "My quests , 2". One complete sr-only text does not depend on font size or on how the parts are laid out.
+ *   An optional icon is decorative (aria-hidden); an optional caption is a visible subtitle under the label and, with
+ *   a badge, is left out of the name so it stays "Learning first, 5 h".
  * - ArrowLeft / ArrowRight / Home / End move between tabs.
  * - `keepAll` (default): every panel stays rendered; inactive ones are hidden on screen and printed.
  *   With keepAll false, only the active panel has content (for panels that must not exist twice, such as ids).
  * Styles: the `.quest-tabs` classes in app/globals.css.
  */
-export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
+export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange, className = "" }: {
   tabs: TabItem[];
   /** Accessible name of the tab list. */
   label: string;
   param?: string;
   keepAll?: boolean;
   onChange?: (id: string) => void;
+  className?: string;
 }) {
   const ids = tabs.map((t) => t.id);
   const [chosen, setChosen] = useState(ids[0]);
@@ -125,7 +130,7 @@ export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
 
   const panelClass = "quest-tabs__panel rpg-stack rpg-stack--loose";
   return (
-    <div className="quest-tabs">
+    <div className={`quest-tabs ${className}`}>
       <div ref={listRef} role="tablist" aria-label={label} className="quest-tabs__list print:hidden" onKeyDown={onKey}>
         {tabs.map((t) => (
           <button
@@ -139,11 +144,12 @@ export function Tabs({ tabs, label, param = "tab", keepAll = true, onChange }: {
             tabIndex={active === t.id ? 0 : -1}
             onClick={() => choose(t.id)}
           >
+            {t.icon && <ArcadeIcon name={t.icon} />}
             {t.badge ? <>
-              <span aria-hidden="true">{t.label}</span>
+              <span aria-hidden="true">{t.caption ? <span className="arcade-tab-copy">{t.label}<small>{t.caption}</small></span> : t.label}</span>
               <span aria-hidden="true" className="quest-tabs__badge">{t.badge}</span>
               <span className="sr-only">{`${t.label}, ${t.badge}`}</span>
-            </> : t.label}
+            </> : t.caption ? <span className="arcade-tab-copy">{t.label}<small>{t.caption}</small></span> : t.label}
           </button>
         ))}
       </div>

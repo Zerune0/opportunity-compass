@@ -124,7 +124,8 @@ test("demo main line: sample map → details → journal → evidence → map �
 
   await test.step("Quest Journal: steps the map skips are not current tasks, and show as covered", async () => {
     await page.goto("/journal");
-    const current = page.locator("section").filter({ has: page.getByRole("heading", { name: "Current tasks" }) });
+    // The redesigned Overview lists the current tasks under "Next action".
+    const current = page.locator("section").filter({ has: page.getByRole("heading", { name: "Next action" }) });
     await expect(current).toContainText("Write a short statement of interest");
     // Same skips as the map: the notebook (new evidence) and the Python set (Maya's course) are done with evidence.
     await expect(current).not.toContainText("Explore one public climate dataset in a short notebook");

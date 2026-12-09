@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_OPPORTUNITY_ID, loadSampleStudent, settle, storeKey } from "./helpers";
+import { DEMO_OPPORTUNITY_ID, DEMO_OPPORTUNITY_TITLE, loadSampleStudent, settle, storeKey } from "./helpers";
 
 test("desktop board previews an opportunity in place and preserves filters through full details", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -89,7 +89,6 @@ test("home page has one copy of the sample demo steps", async ({ page }) => {
   await settle(page);
   const main = page.getByRole("main");
   await expect(main.getByText("How the sample demo works")).toHaveCount(1);
-  await main.getByText("How the sample demo works").click();
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toHaveCount(1);
   await expect(main.getByRole("link", { name: "Load a sample profile" })).toBeVisible();
 });
@@ -171,23 +170,171 @@ for (const language of ["en", "zh"] as const) {
     if (language === "zh") await page.evaluate((key) => localStorage.setItem(key, "zh"), storeKey("language"));
     await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
     await settle(page);
-    const svg = page.locator("svg.rpg-route-svg").first();
-    await expect(svg).toBeVisible();
-    const report = await svg.evaluate((element: SVGSVGElement) => {
-      const scale = element.getBoundingClientRect().width / element.viewBox.baseVal.width;
-      return [...element.querySelectorAll<SVGGElement>(".rpg-map-node")].flatMap((node) => {
-        const box = node.querySelector("rect")!.getBoundingClientRect();
-        return [...node.querySelectorAll<SVGTextElement>("text.rpg-map-node-title, text.rpg-map-node-kind")].map((text) => {
-          const rect = text.getBoundingClientRect();
-          return { text: text.textContent, px: parseFloat(getComputedStyle(text).fontSize) * scale, inside: rect.left >= box.left - 1 && rect.right <= box.right + 1 };
-        });
-      });
+    const grid = page.locator(".route-map-grid");
+    await expect(grid).toBeVisible();
+    const report = await grid.evaluate((element) => {
+      const nodes = [...element.querySelectorAll<HTMLElement>(".rpg-map-node")];
+      return {
+        columns: new Set(nodes.map(node => node.getBoundingClientRect().left)).size,
+        labels: nodes.flatMap(node => {
+          const box = node.getBoundingClientRect();
+          return [...node.querySelectorAll<HTMLElement>(".rpg-map-node-title, .rpg-map-node-kind")].map(label => {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const rect = range.getBoundingClientRect();
+            return { text: label.textContent, px: parseFloat(getComputedStyle(label).fontSize), inside: rect.left >= box.left - 1 && rect.right <= box.right + 1 };
+          });
+        }),
+      };
     });
-    expect(report.length).toBeGreaterThan(4);
-    for (const label of report) {
+    expect(report.columns).toBe(1);
+    expect(report.labels.length).toBeGreaterThan(4);
+    for (const label of report.labels) {
       expect(label.px, label.text!).toBeGreaterThanOrEqual(12);
       expect(label.inside, label.text!).toBe(true);
     }
+    await expect(grid.getByText("Explore one public climate dataset in a short notebook", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 }
+
+test("desktop board wraps categories and scrolls the list and detail together", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/quests");
+  await settle(page);
+  const box = page.locator(".quest-category-shortcuts");
+  await expect(box.getByRole("button").last()).toBeVisible();
+  const categories = await box.evaluate(element => ({
+    wraps: new Set([...element.querySelectorAll("button")].map(button => button.offsetTop)).size > 1,
+    overflow: element.scrollWidth > element.clientWidth,
+  }));
+  expect(categories).toEqual({ wraps: true, overflow: false });
+  const workspace = page.locator(".quest-board-workspace");
+  const positions = () => workspace.evaluate(element => Array.from(element.children, child => child.getBoundingClientRect().top));
+  const before = await positions();
+  expect(before[0]).toBeCloseTo(before[1], 0);
+  await page.evaluate(() => window.scrollBy(0, 720));
+  await expect.poll(async () => (await positions())[0]).toBeLessThan(before[0] - 300);
+  const after = await positions();
+  expect(after[0] - before[0]).toBeCloseTo(after[1] - before[1], 0);
+});
+
+test("board cards for records that are not official show their source outside the folded facts", async ({ page }) => {
+  await page.goto("/quests");
+  await settle(page);
+  const card = page.locator(".quest-card").filter({ has: page.getByRole("link", { name: DEMO_OPPORTUNITY_TITLE }) });
+  await expect(card).toHaveCount(1);
+  const facts = card.locator(".quest-card__more-facts");
+  await expect(facts).not.toHaveAttribute("open");
+  const source = card.locator(".quest-card__facts").first().getByText("Source", { exact: true });
+  await expect(source).toBeVisible();
+  await expect(facts.getByText("Source", { exact: true })).toHaveCount(0);
+});
+
+test("passport profile shortcut and evidence status filter work from the redesigned library", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/passport?tab=evidence");
+  const library = page.getByRole("region", { name: "Saved evidence" });
+  await expect(library.getByRole("heading", { name: "Evidence library", exact: true })).toBeVisible();
+  await library.getByRole("button", { name: "Add evidence", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add evidence" });
+  await form.getByLabel("Title").fill("Layout check");
+  await form.locator('select[name="status"]').selectOption("evidence_attached");
+  await form.getByRole("button", { name: "Save evidence" }).click();
+  await expect(library.getByRole("heading", { name: "Layout check" })).toBeVisible();
+  const statusFilter = library.getByRole("combobox", { name: /^Evidence status/ });
+  await statusFilter.selectOption("unverified");
+  await expect(library.getByRole("heading", { name: "Layout check" })).toHaveCount(0);
+  await statusFilter.selectOption("evidence_attached");
+  await expect(library.getByRole("heading", { name: "Layout check" })).toBeVisible();
+  await page.getByRole("link", { name: "Edit your profile" }).click();
+  await expect(page.getByRole("tab", { name: "Profile" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#passport-profile-editor > summary")).toBeFocused();
+});
+
+test("desktop map shows the main dependency chain and Next Step side by side", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await loadSampleStudent(page, "Maya");
+  await page.goto(`/map?opp=${DEMO_OPPORTUNITY_ID}`);
+  const diagram = page.locator(".rpg-map-diagram");
+  const start = diagram.locator('[data-map-id="map-start"]');
+  const python = diagram.getByRole("button", { name: /Finish an intro Python exercise set/ });
+  const notebook = diagram.getByRole("button", { name: /Explore one public climate dataset in a short notebook/ });
+  await expect(notebook).toBeVisible();
+  const startBox = (await start.boundingBox())!;
+  const pythonBox = (await python.boundingBox())!;
+  const notebookBox = (await notebook.boundingBox())!;
+  const asideBox = (await page.locator(".map-next-step").boundingBox())!;
+  expect(pythonBox.y).toBeCloseTo(startBox.y, 0);
+  expect(notebookBox.y).toBeGreaterThan(pythonBox.y);
+  expect(notebookBox.x).toBeCloseTo(startBox.x, 0);
+  expect(asideBox.x).toBeGreaterThan(notebookBox.x + notebookBox.width);
+  await expect.poll(() => diagram.locator(".route-map-connectors > path").count()).toBeGreaterThan(3);
+});
+
+test("Journal edits its real task title and completes it from the overview", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto(`/quests/${DEMO_OPPORTUNITY_ID}`);
+  await page.getByRole("button", { name: "Add to my Quest Journal" }).click();
+  await expect(page.getByText("In your Quest Journal")).toBeVisible();
+
+  await page.goto("/journal");
+  await page.getByRole("link", { name: "View or edit" }).click();
+  await expect(page).toHaveURL(/[?&]tab=quests/);
+  await page.getByRole("button", { name: /^Edit task:/ }).first().click();
+  await page.getByRole("textbox", { name: "Task title" }).fill("Review the sample statement");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Task updated.")).toBeVisible();
+  await page.reload();
+  const task = page.getByRole("checkbox", { name: /Review the sample statement/ });
+  await expect(task).not.toBeChecked();
+
+  await page.getByRole("tab", { name: "Overview" }).click();
+  // Maya's Overview lists two tasks (the Python step is covered by her course): the edited statement, then the notebook.
+  const nextAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "Next action" }) });
+  const notebook = nextAction.getByRole("checkbox", { name: /Explore one public climate dataset/ });
+  await expect(nextAction.getByRole("checkbox")).toHaveCount(2);
+  // A task follows: focus moves to it, and the status line says what was done (the task title is marked English).
+  await page.getByRole("checkbox", { name: /Review the sample statement/ }).click();
+  await expect(page.getByRole("checkbox", { name: /Review the sample statement/ })).toHaveCount(0);
+  await expect(nextAction.getByRole("status")).toHaveText("Marked done: Review the sample statement");
+  await expect(nextAction.getByRole("status").locator('[lang="en"]')).toHaveText("Review the sample statement");
+  await expect(notebook).toBeFocused();
+  // No task left: focus moves to the Next action heading.
+  await notebook.click();
+  await expect(nextAction.getByRole("checkbox")).toHaveCount(0);
+  await expect(nextAction.getByRole("status")).toContainText("Explore one public climate dataset");
+  await expect(nextAction.getByRole("heading", { name: "Next action" })).toBeFocused();
+  await page.getByRole("tab", { name: /^Applications/ }).click();
+  await expect(task).toBeChecked();
+});
+
+test("Connect starts with sharing off and opens the per-field settings", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/connect");
+  // Off: a plain link (no switch role) that opens the per-field settings.
+  await expect(page.getByText("Sharing is off", { exact: true })).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop sharing" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Choose what to share", exact: true }).click();
+  await expect(page).toHaveURL(/\/connect\/talent#share-heading$/);
+  await expect(page.getByRole("heading", { name: "What I share" })).toBeVisible();
+});
+
+test("Connect with sharing on offers a real Stop sharing button that turns it off", async ({ page }) => {
+  await loadSampleStudent(page, "Maya");
+  await page.goto("/connect/talent#share-heading");
+  const share = page.getByRole("region", { name: "What I share" });
+  // A protected (younger) profile first ticks a confirmation, which unlocks the item checkboxes; either way, share one item.
+  await share.getByRole("checkbox").first().check();
+  const next = share.getByRole("checkbox").nth(1);
+  if (await next.isEnabled() && !(await next.isChecked())) await next.check();
+  await page.goto("/connect");
+  await expect(page.getByText("Sharing selected profile information", { exact: true })).toBeVisible();
+  const stop = page.getByRole("button", { name: "Stop sharing" });
+  await stop.click();
+  await expect(page.getByRole("status")).toContainText("Stopped sharing everything");
+  await expect(page.getByText("Sharing is off", { exact: true })).toBeVisible();
+  // The pressed button is gone; focus moves to the link that replaced it, not to the page body.
+  await expect(page.getByRole("link", { name: "Choose what to share", exact: true })).toBeFocused();
+});

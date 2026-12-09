@@ -116,7 +116,8 @@ async function importAndOpenWhatIf(page: Page, students: number, content: string
   await expect(result.getByRole("heading", { name: "Your imported list — it stays in this browser and is never uploaded." })).toBeVisible();
   await result.getByRole("link", { name: "Plan support (What-if)", exact: true }).click();
   await expect(page).toHaveURL(/\/organizer\?source=imported$/);
-  await expect(page.getByRole("heading", { level: 1, name: "What-if on your imported list" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Organizer", exact: true })).toBeVisible();
+  await expect(page.getByText("What-if on your imported list", { exact: true })).toBeVisible();
   await expect(page.getByText(new RegExp(`Students in the list: ${students}\\.$`))).toBeVisible();
 }
 

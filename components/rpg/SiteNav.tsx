@@ -1,5 +1,6 @@
 "use client";
 
+import { ArcadeIcon } from "./ArcadeIcon";
 import { LanguagePicker, useTranslation } from "./translation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +18,7 @@ export function SiteNav({ items }: SiteNavProps) {
   const { t, label, locale } = useTranslation();
   const pathname = usePathname() ?? "";
   const more = useRef<HTMLDetailsElement>(null);
+  const display = useRef<HTMLDetailsElement>(null);
   const showViewToggle = viewToggleApplies(pathname);
   const quickPaths = ["/quests", "/map", "/passport", "/journal"];
   const desktopList = useRef<HTMLUListElement>(null);
@@ -35,8 +37,9 @@ export function SiteNav({ items }: SiteNavProps) {
   useEffect(() => {
     // The "More" menu closes when a click lands outside it.
     function onPointerDown(event: PointerEvent) {
-      const menu = more.current;
-      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+      for (const menu of [more.current, display.current]) {
+        if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+      }
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -55,6 +58,23 @@ export function SiteNav({ items }: SiteNavProps) {
   return (
     <>
       <ul ref={desktopList} className="shell-links desktop-links" lang={locale}>{items.map(renderItem)}</ul>
+      <span className="shell-landscape" aria-hidden="true" />
+      {showViewToggle && <details className="desktop-view-choice arcade-desktop-settings" ref={display}
+        onBlur={event => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || !event.currentTarget.open) return;
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }}>
+        <summary className="arcade-icon-button"><ArcadeIcon name="settings" /><span className="sr-only">{t("View preference")}</span></summary>
+        <div className="arcade-display-panel" onClick={event => {
+          if ((event.target as HTMLElement).closest("a")) event.currentTarget.closest("details")?.removeAttribute("open");
+        }}>
+          <ViewToggle pathname={pathname} />
+        </div>
+      </details>}
       <LanguagePicker />
       <ul className="shell-links mobile-links" lang={locale}>
         {items.filter(item => quickPaths.includes(item.href)).map(renderItem)}
@@ -78,7 +98,6 @@ export function SiteNav({ items }: SiteNavProps) {
           </details>
         </li>
       </ul>
-      {showViewToggle && <div className="desktop-view-choice"><ViewToggle pathname={pathname} /></div>}
     </>
   );
 }

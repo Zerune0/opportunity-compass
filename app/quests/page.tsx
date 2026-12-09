@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { ArcadeHeading } from "@/components/rpg/ArcadeHeading";
+import { ArcadeIcon, opportunityIcon } from "@/components/rpg/ArcadeIcon";
 import { PixelLoader } from "@/components/rpg/pixel-loader";
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { readBoardQuery, writeBoardQuery } from "./board-discovery";
@@ -111,7 +113,10 @@ export default function QuestBoard() {
     const pendingPreviewFocus = useRef<string | null>(null);
     function focusPreviewHeading() {
         pendingPreviewFocus.current = null;
-        document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']")?.focus();
+        const heading = document.querySelector<HTMLElement>(".quest-board-detail .rpg-head [tabindex='-1']");
+        // Scroll just enough to show the heading while the two columns remain in the same page flow.
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: "nearest" });
     }
     useEffect(() => {
         if (pendingPreviewFocus.current && pendingPreviewFocus.current === selected?.id) focusPreviewHeading();
@@ -146,9 +151,9 @@ export default function QuestBoard() {
         setNotice("quests.board.saveFailed"); }
     if (!context.loaded) return <PixelLoader label={t("quests.board.loading")} />;
     const archiveLink = <Link href="/quests/archive">{t("quests.board.archiveLink")}</Link>;
-    return <div lang={locale} className="rpg-stack quest-board">
- <h1>{t("Quest Board")}</h1><p>{t("quests.board.intro")}</p>
- <div className="quest-board-search"><label className="rpg-field">{t("quests.board.search")}<input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label><button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}>{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button></div>
+    return <div lang={locale} className="arcade-screen rpg-stack quest-board">
+ <ArcadeHeading icon="trophy" title={t("Quest Board")} description={t("quests.board.intro")} />
+ <div className="quest-board-search"><label className="rpg-field arcade-search"><span className="sr-only">{t("quests.board.search")}</span><ArcadeIcon name="search" /><input type="search" value={filters.q} onChange={e => update("q", e.target.value)} placeholder={t("quests.board.searchPlaceholder")} /></label><button type="button" className="rpg-button rpg-button--secondary quest-filter-toggle" aria-expanded={filtersExpanded} aria-controls="quest-filters" onClick={() => setFiltersExpanded(expanded => !expanded)}><ArcadeIcon name="filter" />{filtersExpanded ? t("quests.board.hideFilters") : t("quests.board.showFilters")}{activeFilterCount > 0 && t("quests.board.activeSuffix", { count: activeFilterCount })}</button></div>
  <div className="rpg-row quest-category-shortcuts" role="group" aria-label={t("quests.board.categoryGroup")}>
  <button type="button" className="rpg-button rpg-button--secondary" aria-pressed={!filters.category} onClick={() => update("category", "")}>{t("quests.board.allTypes")}</button>
  {Object.keys(categories).map(value => <button key={value} type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.category === value} onClick={() => update("category", value)}>{categoryText(value, t)}</button>)}
@@ -165,7 +170,6 @@ export default function QuestBoard() {
  <label className="rpg-check"><input type="checkbox" checked={filters.remote} onChange={e => update("remote", e.target.checked)}/>{t("quests.board.remote")}</label>
  <label className="rpg-check"><input type="checkbox" checked={filters.free} onChange={e => update("free", e.target.checked)}/>{t("quests.board.free")}</label>
  <label className="rpg-check"><input type="checkbox" checked={filters.savedOnly} onChange={e => update("savedOnly", e.target.checked)}/>{t("quests.board.savedOnly")}</label>
- <label className="rpg-field">{t("quests.board.sort")}<select value={sort} onChange={e => setSort(e.target.value)}><option value="deadline">{t("quests.board.sortDeadline")}</option><option value="match">{t("quests.board.sortMatch")}</option></select></label>
  <button type="button" className="rpg-button rpg-button--secondary" onClick={() => saveBoardQuery(emptyFilters, "deadline")}>{t("quests.board.reset")}</button></fieldset>
  {activeLabels.length > 0 && <p className="rpg-muted">{t("quests.board.activeFilters", { list: "" })}{activeNodes}</p>}
  {filters.maxFee && <p className="rpg-muted">{t(hiddenUnknownFees === 1 ? "quests.board.hiddenFees.one" : "quests.board.hiddenFees.other", { count: hiddenUnknownFees })}</p>}
@@ -173,30 +177,44 @@ export default function QuestBoard() {
  {filters.closingSoon && <p className="rpg-muted">{t("quests.board.closingSoonNote")}</p>}
  {filters.hours && <p className="rpg-muted">{t("quests.board.hoursNote")}</p>}
  {sort === "match" && <p>{t("quests.board.matchNote")}{!context.profile && <> <Link href="/passport">{t("quests.board.matchProfileLink")}</Link>{t("quests.board.matchProfileAfter")}</>}</p>}
- <div className="rpg-row quest-board-tools"><button type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.savedOnly} onClick={() => update("savedOnly", !filters.savedOnly)}>{t("quests.board.savedOnly")}</button>{archiveLink}<p role="status">{countLine(page, t)} {notice && t(notice)}</p></div>
+ <div className="quest-board-tools">
+   <div className="rpg-row quest-list-sort"><p role="status">{countLine(page, t)} {notice && t(notice)}</p>
+     <label className="rpg-field"><span className="sr-only">{t("quests.board.sort")}</span><select value={sort} onChange={e => setSort(e.target.value)}><option value="deadline">{t("quests.board.sortDeadline")}</option><option value="match">{t("quests.board.sortMatch")}</option></select></label>
+   </div>
+   <div className="rpg-row"><button type="button" className="rpg-button rpg-button--secondary" aria-pressed={filters.savedOnly} onClick={() => update("savedOnly", !filters.savedOnly)}>{t("quests.board.savedOnly")}</button>{archiveLink}</div>
+ </div>
  {!allItems.length && <p>{t("quests.board.noResults")}</p>}
  <SavedComparison context={context} enabled={filters.savedOnly} />
  <div className={!showTable && selected ? "quest-board-workspace" : "rpg-stack"}>
  <div className="rpg-stack quest-board-results">
+
  {showTable ? <QuestTable items={items} explanations={explanations} hasProfile={!!context.profile} showReasons={sort === "match"} saved={saved} loaded={context.loaded} today={context.today} onToggleSaved={toggle} /> :
  <ul className="rpg-route-grid quest-card-list">
  {items.map((o, index) => { const isSaved = saved.includes(o.id); const saveText = isSaved ? t("quests.save.saved") : t("quests.save.saveOpportunity"); const localTag = localRecordText(o, t);
  return <li key={o.id} data-board-index={index} data-selected={selected?.id === o.id} className="rpg-card rpg-stack quest-card" style={{ minWidth: 0 }}>
- <p className="rpg-row quest-card__tags"><span className="rpg-tag">{categoryText(o.category, t)}</span><ClosingSoonTag deadline={o.deadline} today={context.today} /></p>
- {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
- <div><h2 className="quest-card__title"><Link href={detailsHref(o.id)} lang={dataLang}
+ <div className="quest-card__heading"><ArcadeIcon name={opportunityIcon(o.category)} /><div><h2 className="quest-card__title"><Link href={detailsHref(o.id)} lang={dataLang}
    aria-current={canPreview && selected?.id === o.id ? "true" : undefined}
    onClick={(event) => {
      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
          !canPreview) return;
      event.preventDefault();
      selectPreview(o.id);
-   }}>{o.title}</Link></h2><p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p></div>
+   }}>{o.title}<ArcadeIcon name="arrow" /></Link></h2>
+ <p className="rpg-row quest-card__tags"><span className="rpg-tag">{categoryText(o.category, t)}</span><span className="rpg-tag">{formatAndLocationText(o, t)}</span><ClosingSoonTag deadline={o.deadline} today={context.today} /></p>
+ {localTag ? <p className="rpg-tag rpg-tag--warning">{localTag}</p> : o.is_sample && <p className="rpg-tag rpg-tag--warning">{t("quests.tag.sampleOpportunity")}</p>}
+ <p className="rpg-small rpg-muted" lang={dataLang}>{o.organizer}</p></div></div>
  {/* The full summary, fields and notes are on the details page; phones hide the summary, wider screens show two lines. */}
  <p className="quest-card__summary" lang={dataLang}>{o.summary}</p>
- <dl className="quest-card__facts"><dt>{t("quests.label.deadline")}</dt><dd>{deadlineText(o, t)}</dd><dt>{t("quests.label.formatLocation")}</dt><dd>{formatAndLocationText(o, t)}</dd>
- <dt>{t("quests.label.time")}</dt><dd>{hoursText(o, t)}; {durationText(o, t)}</dd>
- <dt>{t("quests.label.fee")}</dt><dd>{feeText(o, t)}</dd>{!showsOfficialLink(o) && <><dt>{t("quests.label.source")}</dt><dd>{sourceText(o, t)}</dd></>}</dl>
+ {/* Records that are not official name their source next to the deadline, outside the folded facts. */}
+ <dl className="quest-card__facts"><dt>{t("quests.label.deadline")}</dt><dd>{deadlineText(o, t)}</dd>
+   {!showsOfficialLink(o) && <><dt>{t("quests.label.source")}</dt><dd>{sourceText(o, t)}</dd></>}</dl>
+ <details className="quest-card__more-facts">
+   <summary>{t("arcade.quest.facts")}</summary>
+   <dl className="quest-card__facts">
+     <dt>{t("quests.label.time")}</dt><dd>{hoursText(o, t)}; {durationText(o, t)}</dd>
+     <dt>{t("quests.label.fee")}</dt><dd>{feeText(o, t)}</dd>
+   </dl>
+ </details>
  {/* Verified catalog entries keep source and verification date on the details page; records that are not
      official still name their source here. A stale verification still warns. */}
  {verificationAge(o.verified_on, context.today).stale && <VerificationAge opportunity={o} today={context.today} />}
