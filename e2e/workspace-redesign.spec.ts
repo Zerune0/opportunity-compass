@@ -296,7 +296,7 @@ test("phone Back closes the board overlay instead of leaving the Quest Board, an
 
 test("a linked board preview closes to its card, or to the board heading when the card is not shown", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  // A real card on the first page of the board, read at run time (a hard-coded id breaks when its deadline passes).
+  // The first card on the board (real or sample), read at run time (a hard-coded id breaks when its deadline passes).
   await page.goto("/quests");
   await settle(page);
   const shownId = await page.locator("[data-quest-id]").first().getAttribute("data-quest-id");
