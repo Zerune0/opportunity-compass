@@ -281,6 +281,10 @@ lead merges every PR (CONTRACT ④). Rollback: promote the previous deployment i
   `source_text` with `Official excerpt: "..."`.
 - AI-suggested opportunity information is never used as data without field-by-field human confirmation.
 - Samples carry `is_sample: true` and are labelled in the UI; test fixtures use `example.com` and live in test files.
+- Sample and placeholder dates are fictional and set far ahead (scenario events: deadline 2028-12-12). `lib/sample-dates.test.ts`
+  uses the real clock and fails when one is less than 60 days away: move the dates later (keep weekdays and order, never
+  change ids or real records) and update README "Known demo limits". e2e tests must not hard-code a real opportunity that
+  has to be open; use `openRealOpportunity` in `e2e/workspace-redesign.spec.ts`.
 - Weekly catalog review: `node scripts/opportunities/audit.mjs` (see `scripts/opportunities/README.md`).
 
 ## 8. Team workflow rules
