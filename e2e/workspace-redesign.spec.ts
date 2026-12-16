@@ -1,16 +1,48 @@
-import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
 import { DEMO_OPPORTUNITY_ID, DEMO_OPPORTUNITY_TITLE, loadSampleStudent, settle, storeKey } from "./helpers";
+
+type CatalogOpp = { id: string; title: string; organizer: string; summary: string; fields: string[]; category: string; is_sample?: boolean; deadline: string | null };
+const realCatalog: CatalogOpp[] = (JSON.parse(readFileSync(join(__dirname, "..", "data", "opportunities.json"), "utf8")) as CatalogOpp[])
+  .filter((o) => o.is_sample !== true);
+
+/** The browser's local today, as the board computes it (same as e2e/production-mode.spec.ts). */
+async function browserToday(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+}
+
+/**
+ * A real (non-sample) opportunity that is still on the Quest Board today (deadline null or not passed) and that a search
+ * for its full title, inside its own category, finds alone (same text match as app/quests/board-discovery.ts). Picked at
+ * run time so the test does not break when a hard-coded real deadline passes and the record moves to the archive.
+ * Open-ended records (no deadline) come first, then the latest deadline; ties by id.
+ */
+function openRealOpportunity(today: string): CatalogOpp {
+  const matches = (o: CatalogOpp, q: string) =>
+    [o.title, o.organizer, o.summary, ...o.fields, ...o.fields.map((f) => f.replaceAll("_", " "))].some((t) => t.toLowerCase().includes(q));
+  const candidates = realCatalog
+    .filter((o) => o.deadline === null || o.deadline >= today)
+    .filter((o) => realCatalog.filter((other) => other.category === o.category && matches(other, o.title.trim().toLowerCase())).length === 1)
+    .sort((a, b) => (a.deadline ?? "9999-99-99") === (b.deadline ?? "9999-99-99") ? a.id.localeCompare(b.id) : (b.deadline ?? "9999-99-99").localeCompare(a.deadline ?? "9999-99-99"));
+  expect(candidates.length, "data/opportunities.json has no open real opportunity to pick").toBeGreaterThan(0);
+  return candidates[0];
+}
 
 test("desktop board opens a modal, returns focus when closed, and preserves filters through full details", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/quests");
   await settle(page);
-  await page.getByRole("searchbox", { name: "Search opportunities" }).fill("laboratory");
-  const listing = page.locator(".quest-card__title a").filter({ hasText: /Science Undergraduate Laboratory Internships/ }).first();
+  const target = openRealOpportunity(await browserToday(page));
+  await page.getByRole("searchbox", { name: "Search opportunities" }).fill(target.title);
+  const listing = page.locator(".quest-card__title a").filter({ hasText: target.title }).first();
   await expect(listing).toBeVisible();
   const title = await listing.innerText();
   await listing.click();
-  await expect(page).toHaveURL(/\/quests\?[^#]*preview=doe-suli-summer-2027/);
+  await expect(page).toHaveURL(new RegExp(`/quests[?][^#]*preview=${target.id}`));
   const preview = page.getByRole("dialog", { name: title });
   await expect(preview.getByRole("heading", { name: title, exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -23,7 +55,7 @@ test("desktop board opens a modal, returns focus when closed, and preserves filt
   await preview.getByRole("link", { name: "Open full details" }).click();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Back to Quest Board" }).click();
-  await expect(page.getByRole("searchbox", { name: "Search opportunities" })).toHaveValue("laboratory");
+  await expect(page.getByRole("searchbox", { name: "Search opportunities" })).toHaveValue(target.title);
 });
 
 test("phone navigation keeps primary destinations visible and opens an opportunity overlay", async ({ page }) => {
@@ -38,10 +70,11 @@ test("phone navigation keeps primary destinations visible and opens an opportuni
   await expect(navigation.getByRole("link", { name: "Organizer" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(navigation.getByRole("link", { name: "Organizer" })).toBeHidden();
-  await page.getByRole("searchbox").fill("laboratory");
-  await page.locator(".quest-card__title a").filter({ hasText: /Science Undergraduate Laboratory Internships/ }).first().click();
-  await expect(page).toHaveURL(/\/quests\?[^#]*preview=doe-suli-summer-2027/);
-  const preview = page.getByRole("dialog", { name: /Science Undergraduate Laboratory Internships/ });
+  const target = openRealOpportunity(await browserToday(page));
+  await page.getByRole("searchbox").fill(target.title);
+  await page.locator(".quest-card__title a").filter({ hasText: target.title }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/quests[?][^#]*preview=${target.id}`));
+  const preview = page.getByRole("dialog", { name: target.title });
   await expect(preview).toBeVisible();
   await preview.getByRole("button", { name: "Close", exact: true }).click();
   await expect(preview).toBeHidden();
@@ -263,14 +296,19 @@ test("phone Back closes the board overlay instead of leaving the Quest Board, an
 
 test("a linked board preview closes to its card, or to the board heading when the card is not shown", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/quests?preview=doe-suli-summer-2027");
+  // The first card on the board (real or sample), read at run time (a hard-coded id breaks when its deadline passes).
+  await page.goto("/quests");
+  await settle(page);
+  const shownId = await page.locator("[data-quest-id]").first().getAttribute("data-quest-id");
+  expect(shownId).toBeTruthy();
+  await page.goto(`/quests?preview=${shownId}`);
   await settle(page);
   const preview = page.getByRole("dialog");
   await expect(preview).toBeVisible();
   await preview.getByRole("button", { name: "Close", exact: true }).click();
   await expect(preview).toBeHidden();
   await expect(page).not.toHaveURL(/[?&]preview=/);
-  await expect(page.locator('[data-quest-id="doe-suli-summer-2027"] .quest-card__title a')).toBeFocused();
+  await expect(page.locator(`[data-quest-id="${shownId}"] .quest-card__title a`)).toBeFocused();
 
   // The 20th result is past the first ten, so its card is not on the page: focus goes to the board heading.
   const hiddenId = await page.evaluate(async () => {
@@ -304,7 +342,9 @@ test("board card text can be selected, and only a press and release on the backd
   expect(await onTop(card.locator(".quest-card__facts dd").first())).toBe(true);
   await organizer.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await organizer.dblclick();
+  // Double-click the first word: the organizer line is wider than its text, so its centre can be empty space.
+  const organizerBox = (await organizer.boundingBox())!;
+  await organizer.dblclick({ position: { x: 4, y: organizerBox.height / 2 } });
   expect(await page.evaluate(() => window.getSelection()?.toString().trim().length ?? 0)).toBeGreaterThan(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -327,7 +367,9 @@ test("board card text can be selected, and only a press and release on the backd
 
 test("Classic View drops a stale preview parameter", async ({ page }) => {
   await page.addInitScript(({ key }) => localStorage.setItem(key, JSON.stringify("classic")), { key: storeKey("view_preference") });
-  await page.goto("/quests?preview=doe-suli-summer-2027");
+  await page.goto("/quests");
+  const target = openRealOpportunity(await browserToday(page));
+  await page.goto(`/quests?preview=${target.id}`);
   await settle(page);
   await expect(page.locator("table.rpg-classic-table")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -521,20 +563,22 @@ test("map picker narrows real opportunities, remembers saves, and keeps samples 
   await more.click();
   await expect(cards).toHaveCount(20);
   await expect(cards.nth(10)).toBeFocused();
-  await results.getByRole("searchbox", { name: "Search opportunities" }).fill("Cooke");
-  await results.getByRole("combobox").selectOption("scholarship");
+  const target = openRealOpportunity(await browserToday(page));
+  await results.getByRole("searchbox", { name: "Search opportunities" }).fill(target.title);
+  await results.getByRole("combobox").selectOption(target.category);
   await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toContainText("Jack Kent Cooke Foundation");
+  await expect(cards.first()).toContainText(target.title);
+  await expect(cards.first()).toContainText(target.organizer);
   await expect(results.getByText(DEMO_OPPORTUNITY_TITLE)).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Saved opportunities/ }).click();
   await expect(results.getByText(/Save an opportunity on the Quest Board/)).toBeVisible();
-  await page.goto("/quests?q=Cooke");
-  await page.getByRole("button", { name: /^Save opportunity: Cooke/ }).click();
+  await page.goto(`/quests?q=${encodeURIComponent(target.title)}`);
+  await page.getByRole("button", { name: `Save opportunity: ${target.title}`, exact: true }).click();
   await page.goto("/map");
   await expect(page.getByRole("button", { name: /^Saved opportunities/ })).toHaveAttribute("aria-pressed", "true");
   await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toContainText("Cooke");
+  await expect(cards.first()).toContainText(target.title);
 
   await page.getByRole("button", { name: "Sample maps" }).click();
   await expect(cards).toHaveCount(0);
