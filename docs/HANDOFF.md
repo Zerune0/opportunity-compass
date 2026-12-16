@@ -56,7 +56,7 @@ Live site: <https://opportunity-compass-six.vercel.app>, deployed by Vercel from
 | Switch | Where | Effect |
 |---|---|---|
 | `NEXT_PUBLIC_DEMO_MODE` | `isDemoMode()` in `lib/data.ts` | Unset (default) = **demo mode**: the labelled sample opportunity and the one-click sample map are available. `0` or `false` = **production mode**: no `is_sample: true` opportunity appears anywhere (not even by id), and `/connect` (local demo) shows "Connect is not available yet". Sample *profiles* stay in both modes. Build-time value: after changing it, rebuild without cache (`rm -rf .next` locally; on Vercel redeploy without "Use existing Build Cache"). |
-| `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `cloudConfigured()` in `lib/auth/cloud-config.ts` | Both non-empty = cloud features exist (sign-in on `/account`, sync, organizer cloud, outcome sharing, evidence review client). Either empty = no sign-in anywhere, everything stays in the browser, and no Supabase code or request is made. |
+| `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `cloudConfigured()` in `lib/auth/cloud-config.ts` | Both non-empty = cloud features exist (sign-in on `/account`, sync, organizer cloud, outcome sharing, evidence review client). Either empty = no sign-in anywhere, everything stays in the browser, no Supabase request is made and no cloud UI is shown (the client library is still bundled). |
 
 Further switches: `NEXT_PUBLIC_CONNECT_CLOUD=1` opens `/connect/cloud/*` (also needs Supabase); `NEXT_PUBLIC_SENTRY_DSN`
 turns on error monitoring in production builds. Which variables the live Vercel project has set is a Vercel setting
@@ -195,7 +195,7 @@ that the organizer/Connect area (`lib/joint/`, `app/organizer/`, `data/scenarios
 
 | Path | What it is | Owner |
 |---|---|---|
-| `app/` | Next.js routes; root `layout.tsx`, `page.tsx` (home), error pages, `manifest.ts`, global CSS | lead (layout, home); B (`globals.css`, `tokens.css`, `base.css`) |
+| `app/` | Next.js routes; root `layout.tsx`, `page.tsx` (home), error pages, `manifest.ts`, global CSS | lead (layout, home; error pages and `manifest.ts` are not named in CONTRACT ③); B (`globals.css`, `tokens.css`, `base.css`) |
 | `app/quests/` | Quest Board, `[id]` details, `archive/`, corrections | A |
 | `app/map/` | Adventure Map, Classic view, replay, engine translation tests | B |
 | `app/passport/` | Skill Passport | B |
@@ -207,7 +207,7 @@ that the organizer/Connect area (`lib/joint/`, `app/organizer/`, `data/scenarios
 | `app/about/`, `app/guide/`, `app/admin/intake/` | About, Guide, dev-only intake | A |
 | `components/rpg/` | Shared UI (nav, cards, InfoTip, dialogs, view preference, language) | B |
 | `components/MonitoringStart.tsx` | Starts Sentry when configured | not listed in CONTRACT ③ (Sentry work is L4, lead) |
-| `lib/` | Engines and shared code (table above) | lead: types, store, data, validation, eligibility, reachability, path, gap, match, planner, sync, auth, outcomes, root files and tests; Charles: organizer-import, blind-spots, organizer-cloud, evidence-review; organizer/Connect area held by the lead: joint, connect; A: intake; `lib/metrics/` split (solver metrics Charles, student metrics lead); security, monitoring: lead (CONTRACT ⑧) |
+| `lib/` | Engines and shared code (table above) | lead: types, store, data, validation, eligibility, reachability, path, gap, match, planner, sync, auth, outcomes, root files and tests (some root files are not named in CONTRACT ③); Charles: organizer-import, blind-spots, organizer-cloud, evidence-review; organizer/Connect area held by the lead: joint, connect; A: intake; `lib/metrics/` split (solver metrics Charles, student metrics lead); security, monitoring: lead (CONTRACT ⑧) |
 | `data/opportunities.json` | 40 verified real opportunities + 1 labelled sample | A |
 | `data/profiles.json` | 4 sample profiles (`is_sample: true`) | lead |
 | `data/scenarios/` | 3 sample organizer scenarios | Charles |
@@ -218,7 +218,7 @@ that the organizer/Connect area (`lib/joint/`, `app/organizer/`, `data/scenarios
 | `supabase/migrations/` | SQL migrations | lead (`0001`–`0003`); Charles (`connect_*`, `organizer_*`, `evidence_review_*`) |
 | `e2e/` | Playwright specs (main flow, layout, accessibility, i18n, production mode, privacy, offline, ...) | lead |
 | `scripts/opportunities/` | Weekly catalog audit (`audit.mjs`, `npm run test:scripts`) | A |
-| `tests/` | Reserved, empty (unit tests live next to the code) | not listed |
+| `tests/` | Only a README (unit tests live next to the code) | not listed |
 | `docs/` | Plans, acceptance records, operations; this file | not listed; each record is kept by its author, this file by the lead |
 | `.github/` | CI workflow and Dependabot config | lead |
 | `CONTRACT.md`, `AGENTS.md`, `README.md` | Contract, agent rules, overview | lead (`CONTRACT.md` per CONTRACT ③; the other two not listed) |
@@ -318,13 +318,15 @@ lead merges every PR (CONTRACT ④). Rollback: promote the previous deployment i
 |---|---|---|
 | PR #145 (teammate B): "B6: connect adult Passport evidence review to backend" | Draft. Waits on B6 live acceptance against the Supabase dev project (the lead invites B to the Supabase organization and sends the configuration privately) and on B2/B4 real-device checks (needs someone with an iPhone and an Android phone). | `docs/b6-live-acceptance.md` (Chinese), `docs/b2-manual-checklist.md`, `docs/b4-manual-checklist.md` |
 | B5 live acceptance | Outcome consent, submission and withdrawal still need a run against a configured test project. | `docs/b-acceptance-2026-12-05.md` |
-| Translation gaps | `lib/gap` explanations (about 276 distinct sentences) and 7 `findAlternatives` reasons still show in English on zh/es pages. Eligibility, reachability and match sentences are done (PR #166). | `app/map/engine-sentence-coverage.test.ts`, `messages/engine.ts` |
+| Translation gaps | `lib/gap` explanations (about 276 distinct sentences, measured once on 2026-12-09 over the 4 sample students × the catalog; not covered by a test yet) and 7 `findAlternatives` reasons still show in English on zh/es pages. Eligibility, reachability and match sentences are done (PR #166). | `app/map/engine-sentence-coverage.test.ts`, `messages/engine.ts` |
 | Accounts and roles plan | Draft, **not approved**; review planned for the week of 2026-12-14. No code until approved. | `docs/plans/accounts-and-roles-plan.md` (Chinese) |
 | Reviewer UI for evidence | Open decision. Today evidence review is done by SQL. | `docs/b6-live-acceptance.md` |
 | Custom SMTP | Open decision. Supabase's default mail only sends to organization members, so email sign-in cannot open to students yet. | `docs/backend-setup.md` step 5 |
 | Before accounts open to real students | Legal review of the draft terms/privacy; backup and retention plan (Supabase Pro keeps daily backups 7 days; 30 days needs PITR or own dumps); Supabase Pro plan ($25/month as of 2026-11-30, needs approval); GitHub required-checks and Dependabot security-update settings. As of this writing every box in the `docs/operations.md` pre-launch checklist is unchecked and `LEGAL_IS_DRAFT` is `true`. The CI file mentions required checks "in the main ruleset", but whether that ruleset is configured is a GitHub setting not visible here. | `docs/operations.md` (Chinese), `lib/auth/legal.ts` |
 | Small nits | No regression test for the eligibility badge; a possible brief flash of the Classic-view preview on Quests; `public/icons/compass-16.png` is not referenced anywhere. | — |
 | Backlog | Teammate A's grade-range data; WebKit accessibility check; `reviewPublisherRefusal` ordering. | — |
+
+**Not in the repo.** The lead keeps private working notes (progress log, cost and incident records, task briefs) outside the repo; `docs/operations.md` and `docs/backend-setup.md` mention `PROGRESS.md`, which is one of them. Ask the lead (Zerune0) for anything those notes hold, and for access to the Supabase dev project: access is given by organization invite, and the configuration is sent privately, never in a chat or issue.
 
 ## 10. Reading order and doc index
 

@@ -17,9 +17,9 @@
   impact. Reachable is not admitted.
 - No leaderboards, loot boxes or daily check-ins. Game progress never locks a real opportunity.
 - No AI in decisions. Eligibility, reachability, routes, gaps, matching and solving are pure, deterministic,
-  tested functions in `lib/`. The product calls no AI model; do not add one.
+  tested functions in `lib/`. The product calls no AI model; never add one to a decision, and add none anywhere without the lead's approval.
 - Results must not depend on school name or display name. Keep the fairness tests passing.
-- Never commit secrets or put them in chat, issues or PRs. Keys only in `.env.local` / Vercel. Never read
+- Never commit secrets or put them in chat, issues or PRs. Keys only in `.env` / `.env.local` (gitignored) and Vercel. Never read
   `.env.local` unless the user asks.
 - Only edit files your task allows and your area owns (CONTRACT ③). Do not change `CONTRACT.md` or `lib/types.ts`
   without the lead's approval. Stop and report a conflict instead of changing a shared convention.
