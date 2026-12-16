@@ -17,7 +17,7 @@
       "official_url": "https://example.com/placeholder-inperson-event",
       "verified_on": "2026-11-17",
       "verified_by": "Placeholder data (not verified, not a real opportunity)",
-      "deadline": "2026-12-15",
+      "deadline": "2028-12-12",
       "deadline_note": "Placeholder date",
       "recurring_annually": null,
       "location": {
@@ -36,8 +36,8 @@
       "time_commitment": {
         "hours_per_week": 4,
         "total_weeks": 1,
-        "start_date": "2027-01-09",
-        "end_date": "2027-01-09",
+        "start_date": "2029-01-06",
+        "end_date": "2029-01-06",
         "note": "Placeholder: all day Saturday"
       },
       "required_devices": [
@@ -72,7 +72,7 @@
     }
   ],
   "opportunity_time_slots": {
-    "placeholder-inperson-event": "2027-01-09-day"
+    "placeholder-inperson-event": "2029-01-06-day"
   },
   "interventions": [
     {
