@@ -1,4 +1,6 @@
 # Implementation roadmap
+> **Historical document.** For the current state (backend, accounts, i18n, open work) read [HANDOFF.md](HANDOFF.md).
+
 This is a proposed sequence, not a delivery schedule or completed work. The full frozen product scope remains in product-scope.md.
 
 1. Define source-backed records, uncertainty states, synthetic fixtures and acceptance criteria.
