@@ -1,4 +1,6 @@
 # Source and decisions
+> **Historical document.** For the current state (backend, accounts, i18n, open work) read [HANDOFF.md](HANDOFF.md).
+
 - 2026-11-17: user confirmed Opportunity_Compass_最终融合版_项目说明书.pdf as the final product definition (15 pages).
 - This repository summarizes that document. The original remains with the user; it is not automatically uploaded.
 - Preserve student discovery, understanding, growth and application as the main journey. Organizer functionality is supporting.
