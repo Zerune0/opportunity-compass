@@ -96,7 +96,7 @@ function visibleText(html: string): string {
   return decode(`${text} ${attrs.join(' ')}`).replace(/\s+/g, ' ');
 }
 
-/** 中文页面里允许出现的拉丁字母词：代码、状态名、字段名、度量符号；day 来自示例数据的时段标签（如 2027-01-09-day）。 */
+/** 中文页面里允许出现的拉丁字母词：代码、状态名、字段名、度量符号；day 来自示例数据的时段标签（如 2029-01-06-day）。 */
 const ZH_ALLOWED = new Set(['Opportunity', 'Compass', 'OPTIMAL', 'INFEASIBLE', 'SEARCH_LIMIT_REACHED', 'UNSUPPORTED_INPUT', 'loss_cap', 'min_gain', 'max_search_nodes', 'requires', 'alloc', 'day']);
 /** 西班牙文页面里不该出现的常见英文词（西班牙文里也用的词如 plan、no、total 不在内）. */
 const ES_ENGLISH = /\b(the|and|with|pairs|students?|reachable|support|measures|budget|settings|results|sample|simulated|verification|required|eligible|capacity|approved|pending|fairness|floors?|which|this|that|from|after|before|only|cannot|would|Read why|Details)\b/;

@@ -2518,7 +2518,7 @@
     "official_url": "https://example.com/sample-climate-code-club",
     "verified_on": "2026-11-20",
     "verified_by": "Sample record (fictional, written by the team for the demo)",
-    "deadline": "2027-01-15",
+    "deadline": "2029-01-12",
     "deadline_note": null,
     "recurring_annually": true,
     "location": {
@@ -2536,8 +2536,8 @@
       "hours_per_week": 3,
       "total_weeks": 6,
       "note": "Sample record: one 90-minute online session and about 90 minutes of practice each week.",
-      "start_date": "2027-02-01",
-      "end_date": "2027-03-14"
+      "start_date": "2029-01-29",
+      "end_date": "2029-03-11"
     },
     "required_devices": [],
     "requirements": [
